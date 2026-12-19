@@ -7,7 +7,9 @@ import {
   shiftedKeyFor,
 } from './music';
 import { drawGraph, followLow, pushPoint, startLow, type LivePoint } from './graph';
+import { DialState, describeCents, drawDial } from './dial';
 import { midiToName } from './note';
+import { rootNoteName } from './tone';
 import pitchWorkletUrl from './pitch-worklet?worker&url';
 import type { OrpheusSet, Song } from './types';
 import { esc, icon, icons, topBar } from './ui';
@@ -46,8 +48,33 @@ export function mountPitch(root: HTMLElement): () => void {
   let low = startLow(null);
   let frame = 0;
   let resizeObserver: ResizeObserver | null = null;
+  const dial = new DialState();
+  let lastFrameAt = 0;
+  let dialTimer = 0;
+
+  function updateReadout(): void {
+    const centsEl = document.getElementById('pitch-cents');
+    const hzEl = document.getElementById('pitch-hz');
+    const noteEl = document.getElementById('pitch-note');
+    const text = dial.live ? describeCents(dial.cents) : 'Sing a note';
+    if (centsEl && centsEl.textContent !== text) centsEl.textContent = text;
+    if (centsEl) centsEl.classList.toggle('in-tune', dial.inTune);
+    const hz = dial.live ? `${Math.round(dial.hz)} Hz` : '\u00a0';
+    if (hzEl && hzEl.textContent !== hz) hzEl.textContent = hz;
+    const name = dial.live ? midiToName(dial.note) : '';
+    if (noteEl && noteEl.textContent !== name) noteEl.textContent = name;
+  }
 
   function drawNow(): void {
+    const dialCanvas = document.getElementById('pitch-dial') as HTMLCanvasElement | null;
+    if (dialCanvas) {
+      const names = Array.from({ length: 12 }, (_, i) => rootNoteName(i, set?.accidentals ?? 'sharp'));
+      const nowMs = performance.now();
+      dial.step(lastFrameAt ? (nowMs - lastFrameAt) / 1000 : 0);
+      lastFrameAt = nowMs;
+      drawDial(dialCanvas, dial, names);
+      updateReadout();
+    }
     const canvas = document.getElementById('pitch-graph') as HTMLCanvasElement | null;
     if (!canvas) return;
     drawGraph(canvas, { points, now: context?.currentTime ?? points[points.length - 1]?.time ?? 0, low, key: currentKey() });
@@ -136,15 +163,7 @@ export function mountPitch(root: HTMLElement): () => void {
   function resetPitchDisplay(): void {
     showingNote = false;
     lastMidi = null;
-    const noteEl = document.getElementById('pitch-note');
-    const centsEl = document.getElementById('pitch-cents');
-    const marker = document.getElementById('cents-marker');
-    if (noteEl) {
-      noteEl.textContent = 'Sing a note';
-      noteEl.classList.add('idle');
-    }
-    if (centsEl) centsEl.textContent = ' ';
-    if (marker) (marker as HTMLElement).style.left = '50%';
+    dial.setTarget(null);
     updateKeyIndicator();
   }
 
@@ -153,19 +172,9 @@ export function mountPitch(root: HTMLElement): () => void {
     low = followLow(low, midi);
     pushPoint(points, { time, midi });
     showingNote = true;
-    const nearest = Math.round(midi);
-    const cents = Math.max(-50, Math.min(50, Math.round((midi - nearest) * 100)));
-    const noteEl = document.getElementById('pitch-note');
-    const centsEl = document.getElementById('pitch-cents');
-    const marker = document.getElementById('cents-marker') as HTMLElement | null;
-    if (noteEl) {
-      noteEl.textContent = midiToName(nearest);
-      noteEl.classList.remove('idle');
-    }
-    if (centsEl) {
-      centsEl.textContent = Math.abs(cents) <= 5 ? 'In tune' : cents > 0 ? `${cents} cents sharp` : `${-cents} cents flat`;
-    }
-    if (marker) marker.style.left = `${50 + (cents / 50) * 50}%`;
+    dial.setTarget(midi);
+    window.clearTimeout(dialTimer);
+    dialTimer = window.setTimeout(() => dial.setTarget(null), 300);
     updateKeyIndicator();
     window.clearTimeout(silenceTimer);
     silenceTimer = window.setTimeout(() => {
@@ -256,6 +265,7 @@ export function mountPitch(root: HTMLElement): () => void {
       micOn = true;
       micBusy = false;
       points = [];
+      lastFrameAt = 0;
       if (!frame) frame = requestAnimationFrame(loop);
       updateMicButton();
       updateKeyIndicator();
@@ -278,6 +288,9 @@ export function mountPitch(root: HTMLElement): () => void {
     micBusy = false;
     micOn = false;
     window.clearTimeout(silenceTimer);
+    window.clearTimeout(dialTimer);
+    dial.reset();
+    lastFrameAt = 0;
     if (worklet) {
       try {
         worklet.port.onmessage = null;
@@ -352,16 +365,16 @@ export function mountPitch(root: HTMLElement): () => void {
           <button type="button" class="primary mic-btn" id="mic-button">${icon(icons.mic, 24)} <span id="mic-text">Start mic</span></button>
           <div class="error" id="mic-error" role="alert" hidden></div>
         </section>
+        <section class="card pitch-readout">
+          <div class="sr-only" id="pitch-note" aria-live="polite"></div>
+          <canvas id="pitch-dial" class="pitch-dial" aria-label="Tuner dial: needle left is flat, right is sharp"></canvas>
+          <div class="pitch-cents" id="pitch-cents">Sing a note</div>
+          <div class="muted small pitch-hz" id="pitch-hz">&nbsp;</div>
+          <div class="key-indicator neutral" id="key-indicator" role="status">Mic off</div>
+        </section>
         <section class="card graph-card">
           <canvas id="pitch-graph" class="pitch-graph" aria-label="Your pitch over the last few seconds"></canvas>
           <div class="muted small graph-hint">Your voice is the blue line. Shaded rows are the notes of the song's scale; the brightest is the root.</div>
-        </section>
-        <section class="card pitch-readout">
-          <div class="pitch-note idle" id="pitch-note" aria-live="polite">Sing a note</div>
-          <div class="pitch-cents" id="pitch-cents">&nbsp;</div>
-          <div class="cents-track" aria-hidden="true"><span class="cents-center"></span><span class="cents-marker" id="cents-marker"></span></div>
-          <div class="cents-labels muted small"><span>Flat</span><span>In tune</span><span>Sharp</span></div>
-          <div class="key-indicator neutral" id="key-indicator" role="status">Mic off</div>
         </section>
       </main>`;
     const select = document.getElementById('pitch-song');

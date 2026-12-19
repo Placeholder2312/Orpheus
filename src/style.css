@@ -820,3 +820,31 @@ h3 {
   text-decoration: none;
   font-size: 15px;
 }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.pitch-dial {
+  display: block;
+  width: 100%;
+  height: 262px;
+}
+
+.pitch-cents {
+  min-height: 30px;
+}
+
+.pitch-cents.in-tune {
+  color: var(--accent);
+}
+
+.pitch-hz {
+  min-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
