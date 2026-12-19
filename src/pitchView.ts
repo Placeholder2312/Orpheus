@@ -9,6 +9,7 @@ import {
 import { drawGraph, followLow, pushPoint, startLow, type LivePoint } from './graph';
 import { DialState, describeCents, drawDial } from './dial';
 import { midiToName } from './note';
+import { WakeLockHolder } from './wakeLock';
 import { rootNoteName } from './tone';
 import pitchWorkletUrl from './pitch-worklet?worker&url';
 import type { OrpheusSet, Song } from './types';
@@ -34,6 +35,7 @@ export function mountPitch(root: HTMLElement): () => void {
   let set: OrpheusSet | null = null;
   let selectedId = '';
   let micOn = false;
+  const wake = new WakeLockHolder();
   let micBusy = false;
   let micRun = 0;
   let context: AudioContext | null = null;
@@ -263,6 +265,7 @@ export function mountPitch(root: HTMLElement): () => void {
       createdCtx = null;
       acquired = null;
       micOn = true;
+      wake.set(true);
       micBusy = false;
       points = [];
       lastFrameAt = 0;
@@ -284,6 +287,7 @@ export function mountPitch(root: HTMLElement): () => void {
   }
 
   function stopMic(): void {
+    wake.set(false);
     micRun++;
     micBusy = false;
     micOn = false;
@@ -418,5 +422,6 @@ export function mountPitch(root: HTMLElement): () => void {
     if (frame) cancelAnimationFrame(frame);
     resizeObserver?.disconnect();
     stopMic();
+    wake.dispose();
   };
 }

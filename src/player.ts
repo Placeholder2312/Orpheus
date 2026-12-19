@@ -1,5 +1,6 @@
 import SignalsmithStretch, { type StretchNode } from 'signalsmith-stretch';
 import { MAX_SHIFT, MIN_SHIFT } from './music';
+import { WakeLockHolder } from './wakeLock';
 
 export type PlayerState = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error';
 
@@ -58,8 +59,11 @@ export class TrackPlayer {
     return this.state === 'loading';
   }
 
+  private wake = new WakeLockHolder();
+
   private setState(state: PlayerState): void {
     this.state = state;
+    this.wake.set(state === 'playing' || state === 'loading');
     this.events.onState(state);
   }
 
@@ -272,6 +276,7 @@ export class TrackPlayer {
 
   destroy(): void {
     this.destroyed = true;
+    this.wake.dispose();
     this.runId++;
     this.stopNodes();
     this.context?.close().catch(() => {});
