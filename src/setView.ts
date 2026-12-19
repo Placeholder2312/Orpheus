@@ -1,5 +1,5 @@
 import { downloadAudioToCache, isAudioCached, loadSet } from './data';
-import { BOX_GAP, fitBoxWidths, formatTime, songStartTimes } from './layout';
+import { BOX_GAP, fitBoxWidths, formatTime } from './layout';
 import { getStoredShift, keyLabel, songKey } from './music';
 import { shiftKey } from './key';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
@@ -117,9 +117,8 @@ export function mountSet(root: HTMLElement): () => void {
     if (!alive) return;
     currentSet = result.set;
     const { set, offline } = result;
-    const starts = songStartTimes(set.songs);
     const boxes = set.songs
-      .map((song, index) => {
+      .map((song) => {
         const key = songKey(song);
         const shift = getStoredShift(song.id);
         const keyText = key ? keyLabel(shiftKey(key, shift), set.accidentals) : '';
@@ -129,7 +128,7 @@ export function mountSet(root: HTMLElement): () => void {
           : '';
         return `<a class="song-box" href="/song/${encodeURIComponent(song.id)}" data-nav data-duration="${song.duration > 0 ? song.duration : 0}">
           <span class="box-top">
-            <span class="box-start">${formatTime(starts[index])}</span>
+            <span class="box-start" title="Song length">${song.duration > 0 ? formatTime(song.duration) : '–:––'}</span>
             ${savedCheck}
           </span>
           <span class="box-title">${esc(song.title || 'Untitled')}</span>

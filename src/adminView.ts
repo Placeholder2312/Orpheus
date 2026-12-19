@@ -189,7 +189,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     return `<li class="song-item">
       <div class="song-info">
         <div class="song-title">${esc(title)}</div>
-        <div class="muted small">${esc(songKeyLabel(song, current.accidentals))} · ${formatTime(song.duration)}${song.singers.length ? ` · ${esc(song.singers.join(', '))}` : ''}</div>
+        <div class="muted small">${esc(songKeyLabel(song, current.accidentals))} · ${song.duration > 0 ? formatTime(song.duration) : (song.instrumental ? 'length missing, re-upload the MP3' : 'no audio')}${song.singers.length ? ` · ${esc(song.singers.join(', '))}` : ''}</div>
         ${warnings ? `<div class="warnings">${warnings}</div>` : ''}
       </div>
       <div class="song-actions">
