@@ -1,6 +1,6 @@
-import { json, requireAdmin, type Env } from '../../_lib/shared';
+import { json, requireAdmin, storageWriteError, type Env } from '../../_lib/shared';
 
-const MAX_BYTES = 25 * 1024 * 1024;
+const MAX_BYTES = 20 * 1024 * 1024;
 
 function looksLikeMp3(bytes: Uint8Array): boolean {
   if (bytes.length < 3) return false;
@@ -35,9 +35,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
   const file = entry as File;
   if (file.size === 0) return json({ error: 'The file is empty.' }, 400);
-  if (file.size > MAX_BYTES) return json({ error: 'MP3 files must be 25 MB or smaller.' }, 413);
+  if (file.size > MAX_BYTES) return json({ error: 'MP3 files must be 20 MB or smaller.' }, 413);
 
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
   if (!looksLikeMp3(bytes)) {
     return json({ error: 'That file is not audio. Please upload an MP3.' }, 415);
   }
@@ -46,13 +47,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const hash8 = toHex(new Uint8Array(digest)).slice(0, 8);
   const id = crypto.randomUUID().replace(/-/g, '').slice(0, 10);
   const key = `audio/${id}-${hash8}.mp3`;
-  await env.BUCKET.put(key, bytes, {
-    httpMetadata: {
-      contentType: 'audio/mpeg',
-      cacheControl: 'public, max-age=31536000, immutable',
-    },
-    customMetadata: { sha256: toHex(new Uint8Array(digest)), id },
-  });
+  try {
+    await env.STORE.put(key, buffer);
+  } catch (error) {
+    return json({ error: storageWriteError(error) }, 503);
+  }
 
   return json({ key }, 201);
 };

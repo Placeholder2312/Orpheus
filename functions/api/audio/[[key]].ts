@@ -13,13 +13,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ params, env }) => {
     return json({ error: 'Not found' }, 404);
   }
 
-  const object = await env.BUCKET.get(key);
-  if (!object) return json({ error: 'Not found' }, 404);
+  const buffer = await env.STORE.get(key, 'arrayBuffer');
+  if (!buffer) return json({ error: 'Not found' }, 404);
 
   const headers = new Headers();
-  headers.set('Content-Type', object.httpMetadata?.contentType ?? 'audio/mpeg');
+  headers.set('Content-Type', 'audio/mpeg');
   headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-  headers.set('ETag', object.httpEtag);
-  headers.set('Content-Length', String(object.size));
-  return new Response(object.body, { status: 200, headers });
+  headers.set('Content-Length', String(buffer.byteLength));
+  return new Response(buffer, { status: 200, headers });
 };

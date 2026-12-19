@@ -234,7 +234,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         </label>
       </div>
       <div class="field">
-        <span class="label">Backing track (MP3, max 25 MB)</span>
+        <span class="label">Backing track (MP3, max 20 MB)</span>
         <label class="btn file-btn" for="f-file">${icon(icons.upload)}<span>${draft.instrumental ? 'Replace MP3' : 'Choose MP3'}</span></label>
         <input id="f-file" class="sr-only" type="file" accept="audio/mpeg,.mp3" ${disabled} />
         ${draft.instrumental ? `<div class="muted small">Current file: ${esc(draft.instrumental)} · ${formatTime(draft.duration)}</div>` : ''}
@@ -410,7 +410,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       return;
     }
     if (file.size > MAX_MP3_BYTES) {
-      draft.upload = { ...idleUpload(), error: 'MP3 files must be 25 MB or smaller.' };
+      draft.upload = { ...idleUpload(), error: 'MP3 files must be 20 MB or smaller.' };
       render();
       return;
     }

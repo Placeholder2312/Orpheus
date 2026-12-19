@@ -1,0 +1,8 @@
+name = "orpheus"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-12-19"
+compatibility_flags = ["nodejs_compat"]
+
+[[kv_namespaces]]
+binding = "STORE"
+id = "420da42d91734ffe8e28539844ba091c"

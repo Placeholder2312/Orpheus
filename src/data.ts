@@ -3,7 +3,7 @@ import type { KeyMode } from './key';
 
 export const PASSWORD_KEY = 'orpheus.adminPassword';
 export const SET_KEY = 'orpheus.set.v1';
-export const MAX_MP3_BYTES = 25 * 1024 * 1024;
+export const MAX_MP3_BYTES = 20 * 1024 * 1024;
 export const AUDIO_CACHE_NAME = 'orpheus-audio-v1';
 
 export function defaultSet(): OrpheusSet {
@@ -148,7 +148,7 @@ export function uploadMp3(
       }
       let message = `Upload failed (${xhr.status}).`;
       if (xhr.status === 401) message = 'Wrong password (or ADMIN_PASSWORD is not set).';
-      else if (xhr.status === 413) message = 'MP3 files must be 25 MB or smaller.';
+      else if (xhr.status === 413) message = 'MP3 files must be 20 MB or smaller.';
       else if (xhr.status === 415) message = 'That file is not audio. Please choose an MP3.';
       else {
         try {

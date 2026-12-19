@@ -1,4 +1,4 @@
-import { json, requireAdmin, type ApiSet, type Env } from '../../_lib/shared';
+import { json, requireAdmin, storageWriteError, type ApiSet, type Env } from '../../_lib/shared';
 
 interface StoredSong {
   id: string;
@@ -105,38 +105,31 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   const checked = validateSet(body);
   if (!checked.ok) return json({ error: checked.error }, 400);
 
-  let previous: ApiSet | null = null;
-  const current = await env.BUCKET.get('set.json');
+  let previous: ApiSet = { version: 0, accidentals: 'sharp', songs: [] };
+  let previousText = JSON.stringify(previous);
+  const current = await env.STORE.get('set.json');
   if (current) {
     try {
-      const parsed = (await current.json()) as ApiSet;
+      const parsed = JSON.parse(current) as ApiSet;
       if (parsed && typeof parsed === 'object' && Array.isArray(parsed.songs)) {
         previous = parsed;
+        previousText = current;
       }
     } catch {
-      previous = null;
+      // keep the default previous copy when the stored set is invalid JSON
     }
-  }
-  if (!previous) {
-    previous = { version: 0, accidentals: 'sharp', songs: [] };
-  } else {
-    // Keep the exact previous bytes when the stored set was valid JSON.
-    const again = await env.BUCKET.get('set.json');
-    if (again) await env.BUCKET.put('set.prev.json', await again.arrayBuffer());
-  }
-  if (!current) {
-    await env.BUCKET.put('set.prev.json', JSON.stringify(previous), {
-      httpMetadata: { contentType: 'application/json' },
-    });
   }
 
   const next: ApiSet = {
-    version: (previous.version || 0) + 1,
+    version: (typeof previous.version === 'number' ? previous.version : 0) + 1,
     accidentals: checked.accidentals,
     songs: checked.songs,
   };
-  await env.BUCKET.put('set.json', JSON.stringify(next), {
-    httpMetadata: { contentType: 'application/json' },
-  });
+  try {
+    await env.STORE.put('set.prev.json', previousText);
+    await env.STORE.put('set.json', JSON.stringify(next));
+  } catch (error) {
+    return json({ error: storageWriteError(error) }, 503);
+  }
   return json(next);
 };

@@ -1,5 +1,5 @@
 export interface Env {
-  BUCKET: R2Bucket;
+  STORE: KVNamespace;
   ADMIN_PASSWORD?: string;
 }
 
@@ -21,6 +21,17 @@ export function json(data: unknown, status = 200): Response {
       'cache-control': 'no-store',
     },
   });
+}
+
+export const KV_LIMIT_MESSAGE =
+  'Workers KV free limit reached. The free plan allows 1,000 writes per day and 1 GB of stored data; try again after the daily reset (00:00 UTC) or remove unused audio.';
+
+export function storageWriteError(error: unknown): string {
+  const detail = error instanceof Error ? error.message : String(error ?? '');
+  if (/limit|quota|exceed|too many|429|maximum|capacity|write|size|storage/i.test(detail)) {
+    return KV_LIMIT_MESSAGE;
+  }
+  return 'Could not save to storage. Please try again. If the Workers KV free limit was reached (1,000 writes per day or 1 GB total), try again after 00:00 UTC.';
 }
 
 /** Returns an error response when the request is not an authenticated admin request. */
