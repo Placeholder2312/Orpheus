@@ -32,6 +32,7 @@ interface Draft {
   mode: KeyMode;
   instrumental: string;
   duration: number;
+  lyrics: string;
   upload: UploadState;
 }
 
@@ -55,6 +56,7 @@ function draftToSong(draft: Draft): Song {
     mode: draft.tonic === null ? null : draft.mode,
     instrumental: draft.instrumental,
     duration: draft.duration,
+    lyrics: draft.lyrics,
   };
 }
 
@@ -228,6 +230,10 @@ export function mountAdmin(root: HTMLElement): () => void {
         <span class="label">Singers (comma separated)</span>
         <input id="f-singers" type="text" autocomplete="off" value="${esc(draft.singersText)}" placeholder="Alex, Sam" ${disabled} />
       </label>
+      <label class="field">
+        <span class="label">Lyrics</span>
+        <textarea id="f-lyrics" rows="10" placeholder="Lyrics, notes or cues. Line breaks are kept." ${disabled}>${esc(draft.lyrics)}</textarea>
+      </label>
       <div class="field-row">
         <label class="field grow">
           <span class="label">Key tonic</span>
@@ -378,6 +384,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     const draft = editing;
     const title = root.querySelector<HTMLInputElement>('#f-title');
     const singers = root.querySelector<HTMLInputElement>('#f-singers');
+    const lyrics = root.querySelector<HTMLTextAreaElement>('#f-lyrics');
     const tonic = root.querySelector<HTMLSelectElement>('#f-tonic');
     const mode = root.querySelector<HTMLSelectElement>('#f-mode');
     const file = root.querySelector<HTMLInputElement>('#f-file');
@@ -393,6 +400,9 @@ export function mountAdmin(root: HTMLElement): () => void {
     singers?.addEventListener('input', () => {
       draft.singersText = singers.value;
       refreshWarnings();
+    });
+    lyrics?.addEventListener('input', () => {
+      draft.lyrics = lyrics.value;
     });
     tonic?.addEventListener('change', () => {
       draft.tonic = tonic.value === '' ? null : Number(tonic.value);
@@ -426,6 +436,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           mode: song.mode ?? 'major',
           instrumental: song.instrumental,
           duration: song.duration,
+          lyrics: song.lyrics,
           upload: idleUpload(),
         }
       : {
@@ -437,6 +448,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           mode: 'major',
           instrumental: '',
           duration: 0,
+          lyrics: '',
           upload: idleUpload(),
         };
     render();

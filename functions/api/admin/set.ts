@@ -17,6 +17,7 @@ interface StoredSong {
   mode: 'major' | 'minor' | null;
   instrumental: string;
   duration: number;
+  lyrics: string;
 }
 
 function validateSet(body: unknown):
@@ -99,6 +100,14 @@ function validateSet(body: unknown):
       return { ok: false, error: `Song ${i} duration must be a non-negative number.` };
     }
 
+    if (song.lyrics !== undefined && typeof song.lyrics !== 'string') {
+      return { ok: false, error: `Song ${i} lyrics must be a string.` };
+    }
+    const lyrics = typeof song.lyrics === 'string' ? song.lyrics : '';
+    if (lyrics.length > 20000) {
+      return { ok: false, error: `Song ${i} lyrics are too long (20,000 characters max).` };
+    }
+
     songs.push({
       id: song.id.trim(),
       title: song.title,
@@ -107,6 +116,7 @@ function validateSet(body: unknown):
       mode,
       instrumental: song.instrumental.trim(),
       duration: song.duration,
+      lyrics,
     });
   }
 

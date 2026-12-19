@@ -38,7 +38,8 @@ function normalizeSong(raw: unknown): Song | null {
     typeof value.duration === 'number' && Number.isFinite(value.duration) && value.duration > 0
       ? value.duration
       : 0;
-  return { id: value.id, title, singers, tonic, mode, instrumental, duration };
+  const lyrics = typeof value.lyrics === 'string' ? value.lyrics : '';
+  return { id: value.id, title, singers, tonic, mode, instrumental, duration, lyrics };
 }
 
 export function parseSet(raw: unknown): OrpheusSet {

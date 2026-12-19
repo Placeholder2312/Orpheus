@@ -12,6 +12,8 @@ export interface Song {
   mode: KeyMode | null;
   instrumental: string;
   duration: number;
+  /** Plain text shown under the player; line breaks are kept. */
+  lyrics: string;
 }
 
 export interface OrpheusSet {

@@ -284,6 +284,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           <div id="player-status" class="muted small" role="status">Ready</div>
           <div id="player-error" class="error" role="alert" hidden></div>
         </section>
+        ${song.lyrics.trim() ? `<section class="card lyrics-card"><div class="lyrics">${esc(song.lyrics.trim())}</div></section>` : ''}
       </main>`;
 
     const playButton = document.getElementById('play-button');
