@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { keyName, shiftKey } from './key';
 import { hzToMidi, midiToHz, midiToName, pitchClassName } from './note';
-import { clampShift, keyLabel, shiftedKeyFor } from './music';
+import { clampShift, isInKey, keyLabel, shiftedKeyFor } from './music';
 
 describe('key and shift math', () => {
   it('names keys with sharps by default', () => {
@@ -42,6 +42,15 @@ describe('key and shift math', () => {
     expect(keyLabel({ tonic: 10, mode: 'minor' }, 'flat')).toBe('Bb minor');
     expect(keyLabel({ tonic: 3, mode: 'major' }, 'flat')).toBe('Eb major');
     expect(keyLabel({ tonic: 3, mode: 'major' }, 'sharp')).toBe('D# major');
+  });
+
+  it('checks in-key notes against a shifted key', () => {
+    const cMinor = { tonic: 0, mode: 'minor' as const };
+    expect(isInKey(60, cMinor)).toBe(true);
+    expect(isInKey(63, cMinor)).toBe(true);
+    expect(isInKey(64, cMinor)).toBe(false);
+    expect(isInKey(69, { tonic: 9, mode: 'minor' })).toBe(true);
+    expect(isInKey(68, { tonic: 9, mode: 'minor' })).toBe(false);
   });
 
   it('uses the copied note math', () => {

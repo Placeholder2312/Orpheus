@@ -1,5 +1,6 @@
 import './style.css';
 import { mountAdmin } from './adminView';
+import { mountPitch } from './pitchView';
 import { mountSet } from './setView';
 import { mountSong } from './songView';
 
@@ -35,8 +36,7 @@ function render(): void {
     }
     cleanup = mountSong(root, id);
   } else if (path === '/pitch' || path === '/pitch/') {
-    // Pitch screen is added in batch 3.
-    location.replace('/');
+    cleanup = mountPitch(root);
   } else {
     cleanup = mountSet(root);
   }

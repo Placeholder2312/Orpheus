@@ -1,0 +1,351 @@
+import { loadSet } from './data';
+import type { KeyGuess } from './key';
+import {
+  getStoredShift,
+  isInKey,
+  keyLabel,
+  shiftedKeyFor,
+} from './music';
+import { midiToName } from './note';
+import pitchWorkletUrl from './pitch-worklet?worker&url';
+import type { OrpheusSet, Song } from './types';
+import { esc, icon, icons, topBar } from './ui';
+
+function describeMicError(caught: unknown): string {
+  const name = caught instanceof DOMException ? caught.name : '';
+  if (name === 'NotAllowedError' || name === 'SecurityError') {
+    return 'Microphone permission was denied. Allow microphone access for this site in Chrome, then tap Start mic again.';
+  }
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+    return 'No microphone was found on this device.';
+  }
+  if (name === 'NotReadableError') {
+    return 'The microphone is busy or could not be opened.';
+  }
+  if (caught instanceof Error && caught.message) return caught.message;
+  return 'Could not start the microphone.';
+}
+
+export function mountPitch(root: HTMLElement): () => void {
+  let alive = true;
+  let set: OrpheusSet | null = null;
+  let selectedId = '';
+  let micOn = false;
+  let micBusy = false;
+  let micRun = 0;
+  let context: AudioContext | null = null;
+  let stream: MediaStream | null = null;
+  let source: MediaStreamAudioSourceNode | null = null;
+  let worklet: AudioWorkletNode | null = null;
+  let mute: GainNode | null = null;
+  let silenceTimer = 0;
+  let lastMidi: number | null = null;
+  let showingNote = false;
+
+  root.innerHTML = `${topBar('pitch')}<main class="page"><div class="card row muted">${icon(icons.loader)} Loading…</div></main>`;
+
+  function currentSong(): Song | null {
+    return set?.songs.find((song) => song.id === selectedId) ?? null;
+  }
+
+  function currentKey(): KeyGuess | null {
+    const song = currentSong();
+    if (!song) return null;
+    return shiftedKeyFor(song, getStoredShift(song.id));
+  }
+
+  function updateKeyIndicator(): void {
+    const el = document.getElementById('key-indicator');
+    if (!el) return;
+    if (!micOn) {
+      el.className = 'key-indicator neutral';
+      el.textContent = 'Mic off';
+      return;
+    }
+    if (!showingNote || lastMidi === null) {
+      el.className = 'key-indicator neutral';
+      el.textContent = 'Waiting for voice…';
+      return;
+    }
+    const song = currentSong();
+    const key = currentKey();
+    if (!song) {
+      el.className = 'key-indicator neutral';
+      el.textContent = 'No song selected';
+      return;
+    }
+    if (!key) {
+      el.className = 'key-indicator neutral';
+      el.textContent = 'No key set';
+      return;
+    }
+    if (isInKey(lastMidi, key)) {
+      el.className = 'key-indicator in-key';
+      el.textContent = 'In key';
+    } else {
+      el.className = 'key-indicator out-of-key';
+      el.textContent = 'Out of key';
+    }
+  }
+
+  function updateKeyText(): void {
+    const el = document.getElementById('pitch-key');
+    if (!el) return;
+    const song = currentSong();
+    if (!song) {
+      el.textContent = 'No song selected — note and cents still work.';
+      updateKeyIndicator();
+      return;
+    }
+    const key = currentKey();
+    const accidentals = set?.accidentals ?? 'sharp';
+    if (!key) {
+      el.textContent = `${song.title || 'Untitled'} has no key set; in-key check unavailable.`;
+    } else {
+      const shift = getStoredShift(song.id);
+      const shiftText = shift === 0 ? '' : ` · shifted ${shift > 0 ? '+' : ''}${shift}`;
+      el.textContent = `${song.title || 'Untitled'} · ${keyLabel(key, accidentals)}${shiftText}`;
+    }
+    updateKeyIndicator();
+  }
+
+  function resetPitchDisplay(): void {
+    showingNote = false;
+    lastMidi = null;
+    const noteEl = document.getElementById('pitch-note');
+    const centsEl = document.getElementById('pitch-cents');
+    const marker = document.getElementById('cents-marker');
+    if (noteEl) noteEl.textContent = '—';
+    if (centsEl) centsEl.textContent = '—';
+    if (marker) (marker as HTMLElement).style.left = '50%';
+    updateKeyIndicator();
+  }
+
+  function onPitch(midi: number): void {
+    lastMidi = midi;
+    showingNote = true;
+    const nearest = Math.round(midi);
+    const cents = Math.max(-50, Math.min(50, Math.round((midi - nearest) * 100)));
+    const noteEl = document.getElementById('pitch-note');
+    const centsEl = document.getElementById('pitch-cents');
+    const marker = document.getElementById('cents-marker') as HTMLElement | null;
+    if (noteEl) noteEl.textContent = midiToName(nearest);
+    if (centsEl) centsEl.textContent = `${cents > 0 ? '+' : ''}${cents}¢`;
+    if (marker) marker.style.left = `${50 + (cents / 50) * 50}%`;
+    updateKeyIndicator();
+    window.clearTimeout(silenceTimer);
+    silenceTimer = window.setTimeout(() => {
+      if (micOn) resetPitchDisplay();
+    }, 700);
+  }
+
+  function updateMicButton(): void {
+    const text = document.getElementById('mic-text');
+    if (text) text.textContent = micOn ? 'Stop mic' : micBusy ? 'Starting…' : 'Start mic';
+  }
+
+  function showMicError(message: string): void {
+    const el = document.getElementById('mic-error');
+    if (!el) return;
+    el.hidden = false;
+    el.textContent = message;
+  }
+
+  function syncSelect(): void {
+    const select = document.getElementById('pitch-song') as HTMLSelectElement | null;
+    if (select) select.value = selectedId;
+  }
+
+  async function startMic(): Promise<void> {
+    if (micBusy || micOn) return;
+    const errorEl = document.getElementById('mic-error');
+    if (errorEl) {
+      errorEl.hidden = true;
+      errorEl.textContent = '';
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      showMicError('Microphone is not supported in this browser.');
+      return;
+    }
+    if (!window.isSecureContext) {
+      showMicError('Microphone needs HTTPS or localhost.');
+      return;
+    }
+    const run = ++micRun;
+    micBusy = true;
+    updateMicButton();
+    let acquired: MediaStream | null = null;
+    let createdCtx: AudioContext | null = null;
+    try {
+      const ctx = new AudioContext();
+      createdCtx = ctx;
+      const resume = ctx.resume().catch(() => {});
+      acquired = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
+      });
+      if (!alive || run !== micRun) {
+        acquired.getTracks().forEach((track) => track.stop());
+        void ctx.close().catch(() => {});
+        return;
+      }
+      if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') {
+        throw new Error('AudioWorklet is not supported in this browser.');
+      }
+      await ctx.audioWorklet.addModule(pitchWorkletUrl);
+      await resume;
+      if (!alive || run !== micRun) {
+        acquired.getTracks().forEach((track) => track.stop());
+        void ctx.close().catch(() => {});
+        return;
+      }
+      const src = ctx.createMediaStreamSource(acquired);
+      const node = new AudioWorkletNode(ctx, 'pitch-processor');
+      const silent = ctx.createGain();
+      silent.gain.value = 0;
+      node.port.onmessage = (event: MessageEvent<{ midi: number; t: number }>) => {
+        if (alive && micOn && run === micRun) onPitch(event.data.midi);
+      };
+      src.connect(node);
+      node.connect(silent);
+      silent.connect(ctx.destination);
+      context = ctx;
+      stream = acquired;
+      source = src;
+      worklet = node;
+      mute = silent;
+      createdCtx = null;
+      acquired = null;
+      micOn = true;
+      micBusy = false;
+      updateMicButton();
+      updateKeyIndicator();
+    } catch (caught) {
+      acquired?.getTracks().forEach((track) => track.stop());
+      if (createdCtx) void createdCtx.close().catch(() => {});
+      if (!alive || run !== micRun) return;
+      micOn = false;
+      showMicError(describeMicError(caught));
+    } finally {
+      if (run === micRun) {
+        micBusy = false;
+        if (alive) updateMicButton();
+      }
+    }
+  }
+
+  function stopMic(): void {
+    micRun++;
+    micBusy = false;
+    micOn = false;
+    window.clearTimeout(silenceTimer);
+    if (worklet) {
+      try {
+        worklet.port.onmessage = null;
+      } catch {
+        // already detached
+      }
+    }
+    try {
+      source?.disconnect();
+    } catch {
+      // already disconnected
+    }
+    try {
+      worklet?.disconnect();
+    } catch {
+      // already disconnected
+    }
+    try {
+      mute?.disconnect();
+    } catch {
+      // already disconnected
+    }
+    stream?.getTracks().forEach((track) => track.stop());
+    stream = null;
+    source = null;
+    worklet = null;
+    mute = null;
+    const oldContext = context;
+    context = null;
+    if (oldContext) void oldContext.close().catch(() => {});
+    resetPitchDisplay();
+    updateMicButton();
+    const errorEl = document.getElementById('mic-error');
+    if (errorEl) {
+      errorEl.hidden = true;
+      errorEl.textContent = '';
+    }
+  }
+
+  function render(): void {
+    if (!alive || !set) return;
+    const options = [
+      `<option value="">No song</option>`,
+      ...set.songs.map(
+        (song) =>
+          `<option value="${esc(song.id)}"${song.id === selectedId ? ' selected' : ''}>${esc(song.title || 'Untitled')}${song.singers.length ? ` — ${esc(song.singers.join(', '))}` : ''}</option>`,
+      ),
+    ].join('');
+    root.innerHTML = `${topBar('pitch')}
+      <main class="page">
+        <div class="screen-head">
+          <div>
+            <h1>Pitch</h1>
+            <p class="muted small">Live note from your microphone.</p>
+          </div>
+        </div>
+        <section class="card">
+          <label class="field">
+            <span class="label">Song</span>
+            <select id="pitch-song" ${set.songs.length ? '' : 'disabled'}>${options}</select>
+          </label>
+          <div class="muted small" id="pitch-key"></div>
+        </section>
+        <section class="card pitch-readout">
+          <div class="pitch-note" id="pitch-note" aria-live="polite">—</div>
+          <div class="pitch-cents" id="pitch-cents">—</div>
+          <div class="cents-track" aria-hidden="true"><span class="cents-center"></span><span class="cents-marker" id="cents-marker"></span></div>
+          <div class="cents-labels muted small"><span>-50¢</span><span>0</span><span>+50¢</span></div>
+          <div class="key-indicator neutral" id="key-indicator" role="status">Mic off</div>
+        </section>
+        <section class="card">
+          <button type="button" class="primary mic-btn" id="mic-button">${icon(icons.mic, 24)} <span id="mic-text">Start mic</span></button>
+          <div class="error" id="mic-error" role="alert" hidden></div>
+        </section>
+      </main>`;
+    const select = document.getElementById('pitch-song');
+    select?.addEventListener('change', () => {
+      selectedId = (select as HTMLSelectElement).value;
+      updateKeyText();
+    });
+    document.getElementById('mic-button')?.addEventListener('click', () => {
+      if (micOn || micBusy) stopMic();
+      else void startMic();
+    });
+    syncSelect();
+    updateKeyText();
+  }
+
+  void (async () => {
+    const { set: loaded } = await loadSet();
+    if (!alive) return;
+    set = loaded;
+    const params = new URLSearchParams(location.search);
+    const requested = params.get('song');
+    const chosen =
+      loaded.songs.find((song) => song.id === requested) ??
+      loaded.songs.find((song) => song.tonic !== null) ??
+      loaded.songs[0];
+    selectedId = chosen?.id ?? '';
+    render();
+  })();
+
+  return () => {
+    alive = false;
+    stopMic();
+  };
+}

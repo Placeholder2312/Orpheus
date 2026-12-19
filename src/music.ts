@@ -1,4 +1,4 @@
-import { keyName, shiftKey, type KeyGuess } from './key';
+import { keyName, SCALE_STEPS, shiftKey, type KeyGuess } from './key';
 import type { Accidentals, Song } from './types';
 
 const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -55,4 +55,10 @@ export function shiftedKeyFor(
 ): KeyGuess | null {
   const key = songKey(song);
   return key ? shiftKey(key, clampShift(shift)) : null;
+}
+
+export function isInKey(midi: number, key: KeyGuess): boolean {
+  const pitchClass = ((Math.round(midi) % 12) + 12) % 12;
+  const relative = ((pitchClass - key.tonic) % 12 + 12) % 12;
+  return SCALE_STEPS[key.mode].includes(relative);
 }
