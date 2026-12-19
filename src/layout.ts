@@ -1,4 +1,4 @@
-export const MIN_BOX_WIDTH = 84;
+export const MIN_BOX_WIDTH = 92;
 export const BOX_GAP = 6;
 export const PX_PER_SECOND = 4;
 
@@ -75,7 +75,7 @@ export function fitBoxWidths(
 
 export type SetView = 'horizontal' | 'vertical';
 
-export const HORIZONTAL_BOX_HEIGHT = 168;
+export const HORIZONTAL_BOX_HEIGHT = 188;
 export const VERTICAL_MIN_HEIGHT = 76;
 export const VERTICAL_PX_PER_SECOND = 0.6;
 
@@ -97,15 +97,23 @@ export interface SetLayout {
  * Horizontal: boxes side by side, width follows song length.
  * Vertical: boxes stacked, height follows song length, full width.
  */
-export function layoutSet(view: SetView, durations: readonly number[], available: number): SetLayout {
+export function layoutSet(
+  view: SetView,
+  durations: readonly number[],
+  available: number,
+  /** Extra horizontal room after box i (for a transition tape); ignored in the vertical view. */
+  extraGaps: readonly number[] = [],
+): SetLayout {
   const inset = 0;
   const room = Math.max(0, available - inset * 2);
   if (view === 'horizontal') {
-    const widths = fitBoxWidths(durations, room, BOX_GAP);
+    const extra = durations.map((_, i) => (i < durations.length - 1 ? Math.max(0, extraGaps[i] ?? 0) : 0));
+    const extraTotal = extra.reduce((sum, value) => sum + value, 0);
+    const widths = fitBoxWidths(durations, Math.max(0, room - extraTotal), BOX_GAP);
     let x = inset;
-    const boxes = widths.map((width) => {
+    const boxes = widths.map((width, i) => {
       const rect = { left: x, top: inset, width, height: HORIZONTAL_BOX_HEIGHT };
-      x += width + BOX_GAP;
+      x += width + BOX_GAP + extra[i];
       return rect;
     });
     const end = boxes.length ? x - BOX_GAP + inset : available;

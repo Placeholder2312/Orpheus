@@ -1,5 +1,5 @@
 import { downloadAudioToCache, isAudioCached, loadSet, pruneAudioCache } from './data';
-import { formatTime, layoutSet, type SetView } from './layout';
+import { BOX_GAP, formatTime, layoutSet, type SetView } from './layout';
 import { getStoredShift, keyLabel, songKey } from './music';
 import { shiftKey } from './key';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
@@ -34,10 +34,19 @@ export function mountSet(root: HTMLElement): () => void {
     strip.classList.toggle('vertical', view === 'vertical');
     if (view === 'vertical') strip.scrollLeft = 0;
     const boxes = Array.from(track.querySelectorAll<HTMLElement>('.song-box'));
+    // In the horizontal view the tape sits in its own widened gap, overlapping only the box padding.
+    const extraGaps: number[] = boxes.map(() => 0);
+    if (view === 'horizontal') {
+      track.querySelectorAll<HTMLElement>('.transition-tape').forEach((tape) => {
+        const i = Number(tape.dataset.after);
+        if (i >= 0 && i < extraGaps.length) extraGaps[i] = Math.max(0, tape.offsetWidth - BOX_GAP - 16);
+      });
+    }
     const layout = layoutSet(
       view,
       boxes.map((box) => Number(box.dataset.duration) || 0),
       strip.clientWidth,
+      extraGaps,
     );
     track.style.width = `${layout.width}px`;
     track.style.height = `${layout.height}px`;
@@ -74,7 +83,7 @@ export function mountSet(root: HTMLElement): () => void {
     const button = document.getElementById('view-toggle');
     if (!button) return;
     const next = view === 'horizontal' ? 'vertical' : 'horizontal';
-    button.innerHTML = `${icon(next === 'vertical' ? icons.rows : icons.columns)} <span>${next === 'vertical' ? 'Vertical view' : 'Horizontal view'}</span>`;
+    button.innerHTML = `${icon(next === 'vertical' ? icons.rows : icons.columns)} <span>${next === 'vertical' ? 'Vertical' : 'Horizontal'}</span>`;
     button.setAttribute('aria-label', `Switch to ${next} view`);
   }
 
