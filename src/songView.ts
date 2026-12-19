@@ -22,6 +22,29 @@ const ARTWORK = [
   { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
 ];
 
+/** Pasted lyrics are often messy; tidy spacing, then show stanzas with hanging-indent lines. */
+function lyricsHtml(raw: string): string {
+  const text = raw
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t\u00a0]+$/, ''))
+    .join('\n')
+    .replace(/^\n+|\n+$/g, '')
+    .replace(/\n{3,}/g, '\n\n');
+  if (!text) return '';
+  const stanzas = text
+    .split('\n\n')
+    .map(
+      (stanza) =>
+        `<p class="ly-stanza">${stanza
+          .split('\n')
+          .map((line) => `<span class="ly-line">${esc(line.replace(/^[ \t]+/, '')) || '&nbsp;'}</span>`)
+          .join('')}</p>`,
+    )
+    .join('');
+  return `<section class="card lyrics-card"><div class="lyrics">${stanzas}</div></section>`;
+}
+
 export function mountSong(root: HTMLElement, songId: string): () => void {
   let alive = true;
   let player: TrackPlayer | null = null;
@@ -284,7 +307,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           <div id="player-status" class="muted small" role="status">Ready</div>
           <div id="player-error" class="error" role="alert" hidden></div>
         </section>
-        ${song.lyrics.trim() ? `<section class="card lyrics-card"><div class="lyrics">${esc(song.lyrics.trim())}</div></section>` : ''}
+        ${lyricsHtml(song.lyrics)}
       </main>`;
 
     const playButton = document.getElementById('play-button');

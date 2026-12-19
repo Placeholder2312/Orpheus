@@ -879,15 +879,29 @@ h3 {
 
 .lyrics {
   max-width: 36em;
-  margin: 0 auto;
+  margin: 0;
   font-size: clamp(18px, 4.8vw, 22px);
   line-height: 1.6;
   letter-spacing: normal;
   text-align: left;
-  white-space: pre-wrap;
   overflow-wrap: break-word;
   text-wrap: pretty;
   color: var(--text);
+}
+
+.ly-stanza {
+  margin: 0 0 1.15em;
+}
+
+.ly-stanza:last-child {
+  margin-bottom: 0;
+}
+
+/* A wrapped line hangs indented so it is never mistaken for a new lyric line. */
+.ly-line {
+  display: block;
+  padding-left: 1.2em;
+  text-indent: -1.2em;
 }
 
 textarea {
