@@ -863,7 +863,10 @@ h3 {
 }
 
 .offline-status.ready {
-  color: var(--notice);
+  color: var(--muted);
+  font-size: 12px;
+  opacity: 0.6;
+  gap: 5px;
 }
 
 .offline-status.missing {

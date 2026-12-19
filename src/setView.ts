@@ -133,7 +133,7 @@ export function mountSet(root: HTMLElement): () => void {
     const done = total - missing;
     if (missing === 0) {
       el.className = 'offline-status ready';
-      el.innerHTML = `${icon(icons.check, 18)} <span>Ready offline · all ${total} song${total === 1 ? '' : 's'} saved</span>`;
+      el.innerHTML = `${icon(icons.check, 13)} <span>Ready offline · all ${total} song${total === 1 ? '' : 's'} saved</span>`;
     } else if (syncing) {
       el.className = 'offline-status busy';
       el.innerHTML = `<span>Saving for offline · ${done} of ${total} saved…</span>`;
