@@ -3,8 +3,9 @@ import type { Accidentals, Song } from './types';
 
 const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 export const SHIFT_STORAGE_PREFIX = 'orpheus.shift.';
-export const MIN_SHIFT = -4;
-export const MAX_SHIFT = 4;
+/** Generous safety bound (3 octaves each way); effectively no limit for singing use. */
+export const MIN_SHIFT = -36;
+export const MAX_SHIFT = 36;
 
 export function clampShift(value: number): number {
   if (!Number.isFinite(value)) return 0;

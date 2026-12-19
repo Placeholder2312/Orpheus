@@ -26,8 +26,10 @@ describe('key and shift math', () => {
   it('limits per-song shift to plus or minus four semitones', () => {
     expect(clampShift(0)).toBe(0);
     expect(clampShift(3)).toBe(3);
-    expect(clampShift(9)).toBe(4);
-    expect(clampShift(-9)).toBe(-4);
+    expect(clampShift(9)).toBe(9);
+    expect(clampShift(-9)).toBe(-9);
+    expect(clampShift(100)).toBe(36);
+    expect(clampShift(-100)).toBe(-36);
     expect(clampShift(Number.NaN)).toBe(0);
     expect(clampShift(1.6)).toBe(2);
   });

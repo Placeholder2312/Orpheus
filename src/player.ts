@@ -1,4 +1,5 @@
 import SignalsmithStretch, { type StretchNode } from 'signalsmith-stretch';
+import { MAX_SHIFT, MIN_SHIFT } from './music';
 
 export type PlayerState = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error';
 
@@ -9,8 +10,6 @@ export interface PlayerEvents {
   onNotice?: (message: string) => void;
 }
 
-const MIN_SHIFT = -4;
-const MAX_SHIFT = 4;
 
 function disposeStretch(node: StretchNode | null): void {
   if (!node) return;

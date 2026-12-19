@@ -3,6 +3,8 @@ import { shiftKey } from './key';
 import { formatTime } from './layout';
 import {
   clampShift,
+  MAX_SHIFT,
+  MIN_SHIFT,
   getStoredPosition,
   getStoredShift,
   keyLabel,
@@ -194,8 +196,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const key = songKey(song);
     const down = document.getElementById('shift-down') as HTMLButtonElement | null;
     const up = document.getElementById('shift-up') as HTMLButtonElement | null;
-    if (down) down.disabled = !key || shift <= -4;
-    if (up) up.disabled = !key || shift >= 4;
+    if (down) down.disabled = !key || shift <= MIN_SHIFT;
+    if (up) up.disabled = !key || shift >= MAX_SHIFT;
     updateRootToneButton();
   }
 
