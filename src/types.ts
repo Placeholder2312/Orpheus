@@ -17,5 +17,7 @@ export interface Song {
 export interface OrpheusSet {
   version: number;
   accidentals: Accidentals;
+  /** Reference tuning for A4 in Hz. */
+  a4: number;
   songs: Song[];
 }

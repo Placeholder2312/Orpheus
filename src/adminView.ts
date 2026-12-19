@@ -156,6 +156,14 @@ export function mountAdmin(root: HTMLElement): () => void {
           ${accidentalButton('flat', 'Flat ♭')}
         </div>
       </div>
+      <div class="field">
+        <label class="label" for="a4-input">Reference pitch A4 (Hz)</label>
+        <div class="a4-row">
+          <input id="a4-input" type="number" min="400" max="470" step="0.1" inputmode="decimal" value="${esc(String(current.a4))}" ${busy ? 'disabled' : ''} />
+          <button type="button" data-action="save-a4" ${busy ? 'disabled' : ''}>Save</button>
+        </div>
+        <p class="muted small">400-470 Hz (default 440).</p>
+      </div>
     </section>
     <section class="card">
       <div class="section-head">
@@ -300,6 +308,29 @@ export function mountAdmin(root: HTMLElement): () => void {
           if (set && set.accidentals !== value) {
             void commitSet({ ...set, accidentals: value }, `Accidentals set to ${value}s.`);
           }
+        } else if (action === 'save-a4') {
+          if (!set || busy) return;
+          const input = root.querySelector<HTMLInputElement>('#a4-input');
+          const value = Number(input?.value);
+          if (
+            !input ||
+            input.value.trim() === '' ||
+            !Number.isFinite(value) ||
+            value < 400 ||
+            value > 470
+          ) {
+            error = 'Reference pitch A4 must be between 400 and 470 Hz.';
+            render();
+            return;
+          }
+          if (value === set.a4) {
+            error = '';
+            notice = `Reference pitch A4 is already ${value} Hz.`;
+            render();
+            return;
+          }
+          error = '';
+          void commitSet({ ...set, a4: value }, `Reference pitch A4 set to ${value} Hz.`);
         } else if (action === 'add') {
           openEditor();
         } else if (action === 'cancel-edit') {
@@ -332,6 +363,14 @@ export function mountAdmin(root: HTMLElement): () => void {
           );
         }
       });
+    });
+
+    const a4Input = root.querySelector<HTMLInputElement>('#a4-input');
+    a4Input?.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        root.querySelector<HTMLButtonElement>('[data-action="save-a4"]')?.click();
+      }
     });
 
     const form = root.querySelector<HTMLFormElement>('#editor-form');

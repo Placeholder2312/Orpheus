@@ -1,4 +1,13 @@
-import { json, requireAdmin, storageWriteError, type ApiSet, type Env } from '../../_lib/shared';
+import {
+  DEFAULT_A4,
+  MAX_A4,
+  MIN_A4,
+  json,
+  requireAdmin,
+  storageWriteError,
+  type ApiSet,
+  type Env,
+} from '../../_lib/shared';
 
 interface StoredSong {
   id: string;
@@ -11,7 +20,7 @@ interface StoredSong {
 }
 
 function validateSet(body: unknown):
-  | { ok: true; accidentals: 'sharp' | 'flat'; songs: StoredSong[] }
+  | { ok: true; accidentals: 'sharp' | 'flat'; a4: number; songs: StoredSong[] }
   | { ok: false; error: string } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { ok: false, error: 'Body must be a JSON object.' };
@@ -19,6 +28,18 @@ function validateSet(body: unknown):
   const input = body as Record<string, unknown>;
   if (input.accidentals !== 'sharp' && input.accidentals !== 'flat') {
     return { ok: false, error: 'accidentals must be "sharp" or "flat".' };
+  }
+  let a4 = DEFAULT_A4;
+  if (input.a4 !== undefined) {
+    if (
+      typeof input.a4 !== 'number' ||
+      !Number.isFinite(input.a4) ||
+      input.a4 < MIN_A4 ||
+      input.a4 > MAX_A4
+    ) {
+      return { ok: false, error: `a4 must be between ${MIN_A4} and ${MAX_A4} Hz.` };
+    }
+    a4 = input.a4;
   }
   if (!Array.isArray(input.songs)) {
     return { ok: false, error: 'songs must be an array.' };
@@ -89,7 +110,7 @@ function validateSet(body: unknown):
     });
   }
 
-  return { ok: true, accidentals: input.accidentals, songs };
+  return { ok: true, accidentals: input.accidentals, a4, songs };
 }
 
 export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
@@ -105,7 +126,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   const checked = validateSet(body);
   if (!checked.ok) return json({ error: checked.error }, 400);
 
-  let previous: ApiSet = { version: 0, accidentals: 'sharp', songs: [] };
+  let previous: ApiSet = { version: 0, accidentals: 'sharp', a4: DEFAULT_A4, songs: [] };
   let previousText = JSON.stringify(previous);
   const current = await env.STORE.get('set.json');
   if (current) {
@@ -123,6 +144,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   const next: ApiSet = {
     version: (typeof previous.version === 'number' ? previous.version : 0) + 1,
     accidentals: checked.accidentals,
+    a4: checked.a4,
     songs: checked.songs,
   };
   try {

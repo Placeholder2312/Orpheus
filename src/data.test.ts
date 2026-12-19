@@ -7,11 +7,12 @@ describe('storage configuration', () => {
     expect(MAX_MP3_BYTES).toBeLessThan(25 * 1024 * 1024);
   });
 
-  it('parses a stored set safely', () => {
-    expect(parseSet(null)).toEqual({ version: 0, accidentals: 'sharp', songs: [] });
+  it('parses a stored set safely and defaults the A4 reference', () => {
+    expect(parseSet(null)).toEqual({ version: 0, accidentals: 'sharp', a4: 440, songs: [] });
     const set = parseSet({
       version: 3,
       accidentals: 'flat',
+      a4: 432,
       songs: [
         {
           id: 'song-1',
@@ -26,7 +27,10 @@ describe('storage configuration', () => {
     });
     expect(set.version).toBe(3);
     expect(set.accidentals).toBe('flat');
+    expect(set.a4).toBe(432);
     expect(set.songs).toHaveLength(1);
+    expect(parseSet({ version: 1, accidentals: 'sharp', songs: [] }).a4).toBe(440);
+    expect(parseSet({ version: 1, accidentals: 'sharp', a4: 500, songs: [] }).a4).toBe(440);
     expect(set.songs[0].instrumental).toBe('audio/test-12345678.mp3');
   });
 });

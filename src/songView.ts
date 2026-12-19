@@ -9,6 +9,7 @@ import {
   storeShift,
 } from './music';
 import { TrackPlayer, type PlayerState } from './player';
+import { RootTone, rootFrequency, rootNoteName } from './tone';
 import type { OrpheusSet, Song } from './types';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
 
@@ -22,10 +23,13 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let player: TrackPlayer | null = null;
   let song: Song | null = null;
   let accidentals: OrpheusSet['accidentals'] = 'sharp';
+  let a4 = 440;
   let shift = 0;
   let dragging = false;
   let wakeLock: WakeLockSentinel | null = null;
   let lastTimeUpdate = 0;
+  const rootTone = new RootTone();
+  let tonePointer: number | null = null;
 
   root.innerHTML = `${topBar('set')}<main class="page"><div class="card row muted">${icon(icons.loader)} Loading song…</div></main>`;
 
@@ -54,7 +58,11 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   }
 
   function onVisibility(): void {
-    if (document.visibilityState === 'visible' && player?.isPlaying) void acquireWakeLock();
+    if (document.visibilityState !== 'visible') {
+      stopRootTone();
+      return;
+    }
+    if (player?.isPlaying) void acquireWakeLock();
   }
 
   function setMediaMetadata(current: Song): void {
@@ -134,6 +142,43 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     return `Original ${original} → Yours ${yours}`;
   }
 
+  function rootPitchClass(): number | null {
+    if (!song) return null;
+    const key = songKey(song);
+    return key ? shiftKey(key, shift).tonic : null;
+  }
+
+  function stopRootTone(): void {
+    tonePointer = null;
+    rootTone.stop();
+  }
+
+  async function startRootTone(): Promise<void> {
+    const pc = rootPitchClass();
+    if (pc === null) return;
+    try {
+      await rootTone.start(rootFrequency(pc, a4));
+    } catch {
+      stopRootTone();
+    }
+  }
+
+  function updateRootToneButton(): void {
+    const button = document.getElementById('root-tone-button') as HTMLButtonElement | null;
+    if (!button) return;
+    const pc = rootPitchClass();
+    const hint = document.getElementById('root-tone-hint');
+    if (pc === null) {
+      button.textContent = 'Hold to hear —';
+      button.disabled = true;
+      if (hint) hint.textContent = 'Set a key in Admin to use the pitch pipe.';
+      return;
+    }
+    button.textContent = `Hold to hear ${rootNoteName(pc, accidentals)}`;
+    button.disabled = !player || player.isBusy || player.isPlaying;
+    if (hint) hint.textContent = `A4 = ${a4} Hz`;
+  }
+
   function syncShiftUi(): void {
     if (!alive || !song) return;
     const keyEl = document.getElementById('key-display');
@@ -145,6 +190,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const up = document.getElementById('shift-up') as HTMLButtonElement | null;
     if (down) down.disabled = !key || shift <= -4;
     if (up) up.disabled = !key || shift >= 4;
+    updateRootToneButton();
   }
 
   function showError(message: string): void {
@@ -157,6 +203,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   function updateControls(state?: PlayerState): void {
     if (!alive || !player || !song) return;
     if (!state) return;
+    if (state === 'loading' || state === 'playing') stopRootTone();
     const button = document.getElementById('play-button') as HTMLButtonElement | null;
     const playIcon = document.getElementById('play-icon');
     const playText = document.getElementById('play-text');
@@ -168,6 +215,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       status.textContent = stateLabel(state);
       status.className = state === 'error' ? 'error' : 'muted small';
     }
+    updateRootToneButton();
   }
 
   function togglePlayback(): void {
@@ -186,6 +234,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const clamped = clampShift(next);
     if (clamped === shift) return;
     shift = clamped;
+    stopRootTone();
     storeShift(song.id, shift);
     player?.setShift(shift);
     const notice = document.getElementById('shift-notice');
@@ -196,6 +245,9 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   function renderSong(): void {
     if (!alive || !song) return;
     const total = song.duration > 0 ? song.duration : 0;
+    const rootPc = rootPitchClass();
+    const rootLabel = rootPc === null ? 'Hold to hear —' : `Hold to hear ${rootNoteName(rootPc, accidentals)}`;
+    const rootHint = rootPc === null ? 'Set a key in Admin to use the pitch pipe.' : `A4 = ${a4} Hz`;
     root.innerHTML = `${topBar('set')}
       <main class="page">
         <div class="screen-head">
@@ -213,6 +265,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           </div>
           <div id="shift-notice" class="warning-line" role="status" hidden></div>
         </section>
+        <section class="card root-tone-card">
+          <button type="button" class="root-tone-btn" id="root-tone-button" aria-describedby="root-tone-hint" ${rootPc === null ? 'disabled' : ''}>${esc(rootLabel)}</button>
+          <div id="root-tone-hint" class="muted small">${esc(rootHint)}</div>
+        </section>
         <section class="card player">
           <button type="button" class="primary play-btn" id="play-button">
             <span id="play-icon">${icon(icons.play, 24)}</span>
@@ -229,11 +285,62 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const seek = document.getElementById('seek') as HTMLInputElement | null;
     const shiftDown = document.getElementById('shift-down');
     const shiftUp = document.getElementById('shift-up');
+    const rootButton = document.getElementById('root-tone-button') as HTMLButtonElement | null;
     if (!playButton || !seek || !player) return;
 
     playButton.addEventListener('click', togglePlayback);
     shiftDown?.addEventListener('click', () => applyShift(shift - 1));
     shiftUp?.addEventListener('click', () => applyShift(shift + 1));
+
+    if (rootButton) {
+      rootButton.addEventListener('contextmenu', (event) => event.preventDefault());
+      rootButton.addEventListener('pointerdown', (event) => {
+        if (rootButton.disabled || tonePointer !== null) return;
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        event.preventDefault();
+        tonePointer = event.pointerId;
+        try {
+          rootButton.setPointerCapture(event.pointerId);
+        } catch {
+          // pointer capture unavailable
+        }
+        void startRootTone();
+      });
+      const endPointer = (event: PointerEvent) => {
+        if (tonePointer === null || event.pointerId !== tonePointer) return;
+        try {
+          if (rootButton.hasPointerCapture(event.pointerId)) {
+            rootButton.releasePointerCapture(event.pointerId);
+          }
+        } catch {
+          // already released
+        }
+        stopRootTone();
+      };
+      rootButton.addEventListener('pointerup', endPointer);
+      rootButton.addEventListener('pointercancel', endPointer);
+      rootButton.addEventListener('lostpointercapture', (event) => {
+        if (tonePointer === event.pointerId) stopRootTone();
+      });
+      rootButton.addEventListener('keydown', (event) => {
+        if ((event.key === ' ' || event.key === 'Enter') && !event.repeat && !rootButton.disabled) {
+          event.preventDefault();
+          if (tonePointer === null) {
+            tonePointer = -1;
+            void startRootTone();
+          }
+        }
+      });
+      rootButton.addEventListener('keyup', (event) => {
+        if ((event.key === ' ' || event.key === 'Enter') && tonePointer === -1) {
+          event.preventDefault();
+          stopRootTone();
+        }
+      });
+      rootButton.addEventListener('blur', () => {
+        if (tonePointer === -1) stopRootTone();
+      });
+    }
 
     seek.addEventListener('pointerdown', () => {
       dragging = true;
@@ -262,6 +369,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const { set } = await loadSet();
     if (!alive) return;
     accidentals = set.accidentals;
+    a4 = set.a4;
     const found = set.songs.find((item) => item.id === songId);
     if (!found) {
       renderMissing();
@@ -333,6 +441,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   return () => {
     alive = false;
     document.removeEventListener('visibilitychange', onVisibility);
+    stopRootTone();
+    rootTone.destroy();
     void releaseWakeLock();
     clearMediaSession();
     player?.destroy();

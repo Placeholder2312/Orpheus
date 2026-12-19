@@ -6,11 +6,22 @@ export interface Env {
 export interface ApiSet {
   version: number;
   accidentals: 'sharp' | 'flat';
+  a4: number;
   songs: unknown[];
 }
 
+export const DEFAULT_A4 = 440;
+export const MIN_A4 = 400;
+export const MAX_A4 = 470;
+
+export function normalizeA4(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= MIN_A4 && value <= MAX_A4
+    ? value
+    : DEFAULT_A4;
+}
+
 export function defaultSet(): ApiSet {
-  return { version: 0, accidentals: 'sharp', songs: [] };
+  return { version: 0, accidentals: 'sharp', a4: DEFAULT_A4, songs: [] };
 }
 
 export function json(data: unknown, status = 200): Response {

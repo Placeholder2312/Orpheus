@@ -5,9 +5,18 @@ export const PASSWORD_KEY = 'orpheus.adminPassword';
 export const SET_KEY = 'orpheus.set.v1';
 export const MAX_MP3_BYTES = 20 * 1024 * 1024;
 export const AUDIO_CACHE_NAME = 'orpheus-audio-v1';
+export const DEFAULT_A4 = 440;
+export const MIN_A4 = 400;
+export const MAX_A4 = 470;
+
+export function normalizeA4(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= MIN_A4 && value <= MAX_A4
+    ? value
+    : DEFAULT_A4;
+}
 
 export function defaultSet(): OrpheusSet {
-  return { version: 0, accidentals: 'sharp', songs: [] };
+  return { version: 0, accidentals: 'sharp', a4: DEFAULT_A4, songs: [] };
 }
 
 function normalizeSong(raw: unknown): Song | null {
@@ -38,10 +47,11 @@ export function parseSet(raw: unknown): OrpheusSet {
   const accidentals: Accidentals = value.accidentals === 'flat' ? 'flat' : 'sharp';
   const version =
     typeof value.version === 'number' && Number.isFinite(value.version) ? Math.floor(value.version) : 0;
+  const a4 = normalizeA4(value.a4);
   const songs = Array.isArray(value.songs)
     ? value.songs.map(normalizeSong).filter((song): song is Song => song !== null)
     : [];
-  return { version, accidentals, songs };
+  return { version, accidentals, a4, songs };
 }
 
 export function readSavedSet(): OrpheusSet | null {
@@ -113,7 +123,7 @@ export async function putSet(password: string, set: OrpheusSet): Promise<Orpheus
       'Content-Type': 'application/json',
       Authorization: `Bearer ${password}`,
     },
-    body: JSON.stringify({ accidentals: set.accidentals, songs: set.songs }),
+    body: JSON.stringify({ accidentals: set.accidentals, a4: set.a4, songs: set.songs }),
   });
   if (!response.ok) throw new Error(await responseError(response));
   const saved = parseSet(await response.json());
