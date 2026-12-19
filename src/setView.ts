@@ -1,27 +1,123 @@
-import { loadSet } from './data';
+import { downloadAudioToCache, isAudioCached, loadSet } from './data';
 import { boxWidth, formatTime, songStartTimes } from './layout';
-import { esc, icon, icons, topBar } from './ui';
+import { errorMessage, esc, icon, icons, topBar } from './ui';
+import type { OrpheusSet } from './types';
 
 export function mountSet(root: HTMLElement): () => void {
   let alive = true;
-  let currentSet: Awaited<ReturnType<typeof loadSet>> | null = null;
+  let currentSet: OrpheusSet | null = null;
+  let downloading = false;
 
-  async function render(): Promise<void> {
+  if (navigator.storage && typeof navigator.storage.persist === 'function') {
+    void navigator.storage.persist().catch(() => {});
+  }
+
+  async function refreshChecks(): Promise<void> {
+    if (!alive) return;
+    const elements = Array.from(root.querySelectorAll<HTMLElement>('.box-saved'));
+    const keys = Array.from(new Set(elements.map((el) => el.dataset.key ?? '').filter(Boolean)));
+    for (const key of keys) {
+      const cached = await isAudioCached(key);
+      if (!alive) return;
+      for (const el of elements) {
+        if (el.dataset.key === key) el.hidden = !cached;
+      }
+    }
+  }
+
+  function setProgress(done: number, total: number, label: string): void {
+    const wrap = document.getElementById('offline-progress');
+    const bar = document.getElementById('offline-bar');
+    const text = document.getElementById('offline-label');
+    if (wrap) wrap.hidden = false;
+    if (text) text.textContent = label;
+    if (bar) bar.style.width = `${total > 0 ? Math.round((done / total) * 100) : 0}%`;
+  }
+
+  function showOnlineError(message: string): void {
+    const el = document.getElementById('offline-error');
+    if (!el) return;
+    el.hidden = false;
+    el.textContent = message;
+  }
+
+  async function handleDownload(): Promise<void> {
+    if (downloading || !currentSet) return;
+    const songs = currentSet.songs.filter((song) => song.instrumental);
+    const doneEl = document.getElementById('offline-done');
+    const errorEl = document.getElementById('offline-error');
+    const progressWrap = document.getElementById('offline-progress');
+    const button = document.getElementById('download-offline') as HTMLButtonElement | null;
+    const buttonLabel = button?.querySelector('span');
+    if (errorEl) {
+      errorEl.hidden = true;
+      errorEl.textContent = '';
+    }
+    if (doneEl) doneEl.hidden = true;
+    if (!songs.length) {
+      if (errorEl) {
+        errorEl.hidden = false;
+        errorEl.textContent = 'No songs with audio to download yet.';
+      }
+      return;
+    }
+    downloading = true;
+    if (button) button.disabled = true;
+    if (buttonLabel) buttonLabel.textContent = 'Downloading…';
+    let completed = 0;
+    let failed = 0;
+    let firstError = '';
+    const total = songs.length;
+    for (const song of songs) {
+      if (!alive) return;
+      setProgress(completed, total, `Downloading ${completed + 1} of ${total}: ${song.title || 'Untitled'}`);
+      try {
+        await downloadAudioToCache(song.instrumental);
+      } catch (caught) {
+        failed++;
+        if (!firstError) firstError = errorMessage(caught, 'Download failed.');
+      }
+      completed++;
+      await refreshChecks();
+      if (!alive) return;
+      setProgress(completed, total, `Saved ${completed} of ${total}…`);
+    }
+    downloading = false;
+    if (button) button.disabled = false;
+    if (buttonLabel) buttonLabel.textContent = 'Download for offline';
+    if (progressWrap) progressWrap.hidden = true;
+    if (failed > 0) {
+      showOnlineError(`Saved ${total - failed} of ${total}; ${failed} failed. ${firstError}`);
+    } else if (doneEl) {
+      doneEl.hidden = false;
+      doneEl.textContent = `Saved ${total} song${total === 1 ? '' : 's'} for offline.`;
+    }
+    await refreshChecks();
+  }
+
+  async function load(): Promise<void> {
     const result = await loadSet();
     if (!alive) return;
-    currentSet = result;
+    currentSet = result.set;
     const { set, offline } = result;
     const starts = songStartTimes(set.songs);
     const boxes = set.songs
       .map((song, index) => {
         const width = boxWidth(song.duration);
+        const savedCheck = song.instrumental
+          ? `<span class="box-saved" data-key="${esc(song.instrumental)}" title="Saved offline" aria-label="Saved offline" hidden>${icon(icons.check, 16)}</span>`
+          : '';
         return `<a class="song-box" href="/song/${encodeURIComponent(song.id)}" data-nav style="width:${width}px">
-          <span class="box-start">${formatTime(starts[index])}</span>
+          <span class="box-top">
+            <span class="box-start">${formatTime(starts[index])}</span>
+            ${savedCheck}
+          </span>
           <span class="box-title">${esc(song.title || 'Untitled')}</span>
           <span class="box-singers">${song.singers.length ? esc(song.singers.join(', ')) : '<span class="muted">No singers</span>'}</span>
         </a>`;
       })
       .join('');
+    const hasAudio = set.songs.some((song) => song.instrumental);
     root.innerHTML = `${topBar('set')}
       <main class="page">
         <div class="screen-head">
@@ -29,18 +125,27 @@ export function mountSet(root: HTMLElement): () => void {
             <h1>Set</h1>
             <p class="muted small">${set.songs.length} song${set.songs.length === 1 ? '' : 's'}${offline ? ' · offline copy' : ''}</p>
           </div>
-          <button type="button" class="btn" id="download-offline" disabled>${icon(icons.download)} <span>Download for offline</span></button>
+          <button type="button" class="btn" id="download-offline" ${hasAudio ? '' : 'disabled'}>${icon(icons.download)} <span>Download for offline</span></button>
         </div>
         ${offline ? `<div class="warning-line">${icon(icons.alert, 16)} Offline — showing the last saved set.</div>` : ''}
+        <div class="card" id="offline-progress" hidden>
+          <div class="muted small" id="offline-label"></div>
+          <div class="progress"><span id="offline-bar"></span></div>
+        </div>
+        <div class="error" id="offline-error" role="alert" hidden></div>
+        <div class="notice" id="offline-done" role="status" hidden></div>
         <div class="strip-wrap">
           ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order">${boxes}</div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
         </div>
       </main>`;
+    document.getElementById('download-offline')?.addEventListener('click', () => {
+      void handleDownload();
+    });
+    void refreshChecks();
   }
 
-  void render();
+  void load();
   return () => {
     alive = false;
-    void currentSet;
   };
 }

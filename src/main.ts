@@ -55,4 +55,14 @@ document.addEventListener('click', (event) => {
 
 window.addEventListener('popstate', () => render());
 
+if ('serviceWorker' in navigator) {
+  const register = () => {
+    navigator.serviceWorker.register('/sw.js').catch((error) => {
+      console.warn('Service worker registration failed', error);
+    });
+  };
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register);
+}
+
 render();

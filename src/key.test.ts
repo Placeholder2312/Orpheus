@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { keyName, shiftKey } from './key';
 import { hzToMidi, midiToHz, midiToName, pitchClassName } from './note';
-import { keyLabel } from './music';
+import { clampShift, keyLabel, shiftedKeyFor } from './music';
 
-describe('key math', () => {
+describe('key and shift math', () => {
   it('names keys with sharps by default', () => {
     expect(keyName({ tonic: 0, mode: 'major' })).toBe('C major');
     expect(keyName({ tonic: 9, mode: 'minor' })).toBe('A minor');
@@ -21,6 +21,21 @@ describe('key math', () => {
   it('keeps the mode unchanged when shifting', () => {
     expect(shiftKey({ tonic: 2, mode: 'major' }, 4).mode).toBe('major');
     expect(shiftKey({ tonic: 2, mode: 'minor' }, -4).mode).toBe('minor');
+  });
+
+  it('limits per-song shift to plus or minus four semitones', () => {
+    expect(clampShift(0)).toBe(0);
+    expect(clampShift(3)).toBe(3);
+    expect(clampShift(9)).toBe(4);
+    expect(clampShift(-9)).toBe(-4);
+    expect(clampShift(Number.NaN)).toBe(0);
+    expect(clampShift(1.6)).toBe(2);
+  });
+
+  it('shifts a song key for the per-song shift', () => {
+    expect(shiftedKeyFor({ tonic: 9, mode: 'minor' }, 3)).toEqual({ tonic: 0, mode: 'minor' });
+    expect(keyLabel(shiftedKeyFor({ tonic: 9, mode: 'minor' }, 3)!, 'sharp')).toBe('C minor');
+    expect(shiftedKeyFor({ tonic: null, mode: null }, 2)).toBeNull();
   });
 
   it('respects flat accidentals when displaying labels', () => {
