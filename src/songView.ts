@@ -3,9 +3,11 @@ import { shiftKey } from './key';
 import { formatTime } from './layout';
 import {
   clampShift,
+  getStoredPosition,
   getStoredShift,
   keyLabel,
   songKey,
+  storePosition,
   storeShift,
 } from './music';
 import { TrackPlayer, type PlayerState } from './player';
@@ -28,10 +30,13 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let dragging = false;
   let wakeLock: WakeLockSentinel | null = null;
   let lastTimeUpdate = 0;
+  let lastSavedAt = 0;
+  let startPosition = 0;
+  const pitchHref = `/pitch?song=${encodeURIComponent(songId)}`;
   const rootTone = new RootTone();
   let tonePointer: number | null = null;
 
-  root.innerHTML = `${topBar('set')}<main class="page"><div class="card row muted">${icon(icons.loader)} Loading song…</div></main>`;
+  root.innerHTML = `${topBar('set', pitchHref)}<main class="page"><div class="card row muted">${icon(icons.loader)} Loading song…</div></main>`;
 
   async function acquireWakeLock(): Promise<void> {
     if (!('wakeLock' in navigator) || wakeLock || document.visibilityState !== 'visible') return;
@@ -249,12 +254,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const rootPc = rootPitchClass();
     const rootLabel = rootPc === null ? 'Hold to hear —' : `Hold to hear ${rootNoteName(rootPc, accidentals)}`;
     const rootHint = rootPc === null ? 'No key set for this song.' : 'Hold the button to hear your starting note.';
-    root.innerHTML = `${topBar('set')}
+    root.innerHTML = `${topBar('set', pitchHref)}
       <main class="page">
-        <div class="screen-head">
-          <a class="btn" href="/" data-nav>${icon(icons.back)} Set</a>
-          <a class="btn" href="/pitch?song=${encodeURIComponent(song.id)}" data-nav>${icon(icons.mic)} Check pitch</a>
-        </div>
         <section class="song-head">
           <h1>${esc(song.title || 'Untitled')}</h1>
           <p class="muted">${song.singers.length ? esc(song.singers.join(', ')) : 'No singers'}</p>
@@ -276,8 +277,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
             <span id="play-icon">${icon(icons.play, 24)}</span>
             <span id="play-text">Play</span>
           </button>
-          <input id="seek" class="seek" type="range" min="0" max="${total}" step="0.01" value="0" aria-label="Seek" />
-          <div class="time-row muted small"><span id="current-time">0:00</span><span id="total-time">${formatTime(total)}</span></div>
+          <input id="seek" class="seek" type="range" min="0" max="${total}" step="0.01" value="${Math.min(startPosition, total)}" aria-label="Seek" />
+          <div class="time-row muted small"><span id="current-time">${formatTime(startPosition)}</span><span id="total-time">${formatTime(total)}</span></div>
           <div id="player-status" class="muted small" role="status">Ready</div>
           <div id="player-error" class="error" role="alert" hidden></div>
         </section>
@@ -396,8 +397,16 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         const current = document.getElementById('current-time');
         const total = document.getElementById('total-time');
         if (seek) {
-          seek.max = String(duration || 0);
-          seek.value = String(Math.min(time, duration || 0));
+          const length = duration || song?.duration || 0;
+          seek.max = String(length);
+          seek.value = String(Math.min(time, length));
+        }
+        if (song) {
+          const stamp = performance.now();
+          if (stamp - lastSavedAt > 1500) {
+            lastSavedAt = stamp;
+            storePosition(song.id, time, duration || song.duration);
+          }
         }
         if (current) {
           const now = performance.now();
@@ -422,6 +431,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       },
     });
     player.setShift(shift);
+    startPosition = getStoredPosition(found.id, found.duration);
+    if (startPosition > 0) player.seek(startPosition);
     renderSong();
     updateControls('idle');
     setMediaMetadata(song);
@@ -443,6 +454,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   return () => {
     alive = false;
     document.removeEventListener('visibilitychange', onVisibility);
+    if (song && player) storePosition(song.id, player.currentTime(), player.duration || song.duration);
     stopRootTone();
     rootTone.destroy();
     void releaseWakeLock();

@@ -330,6 +330,8 @@ export function mountPitch(root: HTMLElement): () => void {
           `<option value="${esc(song.id)}"${song.id === selectedId ? ' selected' : ''}>${esc(song.title || 'Untitled')}${song.singers.length ? ` — ${esc(song.singers.join(', '))}` : ''}</option>`,
       ),
     ].join('');
+    const fromSong = new URLSearchParams(location.search).get('song');
+    const backSong = fromSong ? set.songs.find((song) => song.id === fromSong) : undefined;
     root.innerHTML = `${topBar('pitch')}
       <main class="page">
         <div class="screen-head">
@@ -344,6 +346,7 @@ export function mountPitch(root: HTMLElement): () => void {
             <select id="pitch-song" ${set.songs.length ? '' : 'disabled'}>${options}</select>
           </label>
           <div class="muted small" id="pitch-key"></div>
+          ${backSong ? `<a class="back-link" href="/song/${encodeURIComponent(backSong.id)}" data-nav>${icon(icons.back, 16)} Back to ${esc(backSong.title || 'song')}</a>` : ''}
         </section>
         <section class="card">
           <button type="button" class="primary mic-btn" id="mic-button">${icon(icons.mic, 24)} <span id="mic-text">Start mic</span></button>

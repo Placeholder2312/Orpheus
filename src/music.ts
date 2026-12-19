@@ -62,3 +62,33 @@ export function isInKey(midi: number, key: KeyGuess): boolean {
   const relative = ((pitchClass - key.tonic) % 12 + 12) % 12;
   return SCALE_STEPS[key.mode].includes(relative);
 }
+
+export const POSITION_STORAGE_PREFIX = 'orpheus.pos.';
+export const POSITION_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+
+/** Where playback stopped for a song, so it can resume after a visit to the pitch screen. */
+export function getStoredPosition(songId: string, duration: number, now = Date.now()): number {
+  try {
+    const raw = localStorage.getItem(POSITION_STORAGE_PREFIX + songId);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as { t?: unknown; at?: unknown };
+    const t = typeof parsed.t === 'number' ? parsed.t : 0;
+    const at = typeof parsed.at === 'number' ? parsed.at : 0;
+    if (!Number.isFinite(t) || t <= 0 || now - at > POSITION_MAX_AGE_MS) return 0;
+    if (duration > 0 && t >= duration - 1) return 0;
+    return t;
+  } catch {
+    return 0;
+  }
+}
+
+export function storePosition(songId: string, seconds: number, duration: number, now = Date.now()): void {
+  try {
+    const nearStart = !Number.isFinite(seconds) || seconds < 1;
+    const nearEnd = duration > 0 && seconds >= duration - 1;
+    if (nearStart || nearEnd) localStorage.removeItem(POSITION_STORAGE_PREFIX + songId);
+    else localStorage.setItem(POSITION_STORAGE_PREFIX + songId, JSON.stringify({ t: seconds, at: now }));
+  } catch {
+    // storage can be unavailable; playback still works
+  }
+}

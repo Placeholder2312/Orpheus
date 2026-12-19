@@ -792,3 +792,14 @@ h3 {
     transition: none;
   }
 }
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  min-height: 44px;
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 15px;
+}

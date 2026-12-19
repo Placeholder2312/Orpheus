@@ -65,7 +65,7 @@ export const icons = {
 
 export type NavSection = 'set' | 'pitch' | 'admin';
 
-export function topBar(active: NavSection): string {
+export function topBar(active: NavSection, pitchHref = '/pitch'): string {
   const link = (href: string, section: NavSection, label: string, node: IconNode) =>
     `<a class="nav-link${active === section ? ' active' : ''}" href="${href}" data-nav>${
       icon(node, 18)
@@ -74,7 +74,7 @@ export function topBar(active: NavSection): string {
     <a class="brand" href="/" data-nav>${icon(Music, 22)}<span>Orpheus</span></a>
     <nav class="nav" aria-label="Main">
       ${link('/', 'set', 'Set', icons.set)}
-      ${link('/pitch', 'pitch', 'Pitch', icons.mic)}
+      ${link(pitchHref, 'pitch', 'Pitch', icons.mic)}
     </nav>
   </header>`;
 }
