@@ -6,6 +6,7 @@ import {
   keyLabel,
   shiftedKeyFor,
 } from './music';
+import { drawGraph, followLow, pushPoint, startLow, type LivePoint } from './graph';
 import { midiToName } from './note';
 import pitchWorkletUrl from './pitch-worklet?worker&url';
 import type { OrpheusSet, Song } from './types';
@@ -41,6 +42,29 @@ export function mountPitch(root: HTMLElement): () => void {
   let silenceTimer = 0;
   let lastMidi: number | null = null;
   let showingNote = false;
+  let points: LivePoint[] = [];
+  let low = startLow(null);
+  let frame = 0;
+  let resizeObserver: ResizeObserver | null = null;
+
+  function drawNow(): void {
+    const canvas = document.getElementById('pitch-graph') as HTMLCanvasElement | null;
+    if (!canvas) return;
+    drawGraph(canvas, { points, now: context?.currentTime ?? points[points.length - 1]?.time ?? 0, low, key: currentKey() });
+  }
+
+  function loop(): void {
+    frame = 0;
+    if (!alive || !micOn) return;
+    drawNow();
+    frame = requestAnimationFrame(loop);
+  }
+
+  function resetGraph(): void {
+    points = [];
+    low = startLow(currentKey());
+    drawNow();
+  }
 
   root.innerHTML = `${topBar('pitch')}<main class="page"><div class="card row muted">${icon(icons.loader)} Loading…</div></main>`;
 
@@ -124,8 +148,10 @@ export function mountPitch(root: HTMLElement): () => void {
     updateKeyIndicator();
   }
 
-  function onPitch(midi: number): void {
+  function onPitch(midi: number, time: number): void {
     lastMidi = midi;
+    low = followLow(low, midi);
+    pushPoint(points, { time, midi });
     showingNote = true;
     const nearest = Math.round(midi);
     const cents = Math.max(-50, Math.min(50, Math.round((midi - nearest) * 100)));
@@ -215,7 +241,7 @@ export function mountPitch(root: HTMLElement): () => void {
       const silent = ctx.createGain();
       silent.gain.value = 0;
       node.port.onmessage = (event: MessageEvent<{ midi: number; t: number }>) => {
-        if (alive && micOn && run === micRun) onPitch(event.data.midi);
+        if (alive && micOn && run === micRun) onPitch(event.data.midi, event.data.t);
       };
       src.connect(node);
       node.connect(silent);
@@ -229,6 +255,8 @@ export function mountPitch(root: HTMLElement): () => void {
       acquired = null;
       micOn = true;
       micBusy = false;
+      points = [];
+      if (!frame) frame = requestAnimationFrame(loop);
       updateMicButton();
       updateKeyIndicator();
     } catch (caught) {
@@ -281,6 +309,10 @@ export function mountPitch(root: HTMLElement): () => void {
     context = null;
     if (oldContext) void oldContext.close().catch(() => {});
     resetPitchDisplay();
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    points = [];
+    drawNow();
     updateMicButton();
     const errorEl = document.getElementById('mic-error');
     if (errorEl) {
@@ -313,6 +345,14 @@ export function mountPitch(root: HTMLElement): () => void {
           </label>
           <div class="muted small" id="pitch-key"></div>
         </section>
+        <section class="card">
+          <button type="button" class="primary mic-btn" id="mic-button">${icon(icons.mic, 24)} <span id="mic-text">Start mic</span></button>
+          <div class="error" id="mic-error" role="alert" hidden></div>
+        </section>
+        <section class="card graph-card">
+          <canvas id="pitch-graph" class="pitch-graph" aria-label="Your pitch over the last few seconds"></canvas>
+          <div class="muted small graph-hint">Your voice is the blue line. Shaded rows are the notes of the song's scale; the brightest is the root.</div>
+        </section>
         <section class="card pitch-readout">
           <div class="pitch-note idle" id="pitch-note" aria-live="polite">–</div>
           <div class="pitch-cents" id="pitch-cents">&nbsp;</div>
@@ -320,15 +360,12 @@ export function mountPitch(root: HTMLElement): () => void {
           <div class="cents-labels muted small"><span>Flat</span><span>In tune</span><span>Sharp</span></div>
           <div class="key-indicator neutral" id="key-indicator" role="status">Mic off</div>
         </section>
-        <section class="card">
-          <button type="button" class="primary mic-btn" id="mic-button">${icon(icons.mic, 24)} <span id="mic-text">Start mic</span></button>
-          <div class="error" id="mic-error" role="alert" hidden></div>
-        </section>
       </main>`;
     const select = document.getElementById('pitch-song');
     select?.addEventListener('change', () => {
       selectedId = (select as HTMLSelectElement).value;
       updateKeyText();
+      resetGraph();
     });
     document.getElementById('mic-button')?.addEventListener('click', () => {
       if (micOn || micBusy) stopMic();
@@ -336,6 +373,14 @@ export function mountPitch(root: HTMLElement): () => void {
     });
     syncSelect();
     updateKeyText();
+    low = startLow(currentKey());
+    const canvas = document.getElementById('pitch-graph');
+    resizeObserver?.disconnect();
+    if (canvas && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => drawNow());
+      resizeObserver.observe(canvas);
+    }
+    drawNow();
   }
 
   void (async () => {
@@ -354,6 +399,8 @@ export function mountPitch(root: HTMLElement): () => void {
 
   return () => {
     alive = false;
+    if (frame) cancelAnimationFrame(frame);
+    resizeObserver?.disconnect();
     stopMic();
   };
 }
