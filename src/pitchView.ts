@@ -140,7 +140,7 @@ export function mountPitch(root: HTMLElement): () => void {
     const centsEl = document.getElementById('pitch-cents');
     const marker = document.getElementById('cents-marker');
     if (noteEl) {
-      noteEl.textContent = '–';
+      noteEl.textContent = 'Sing a note';
       noteEl.classList.add('idle');
     }
     if (centsEl) centsEl.textContent = ' ';
@@ -357,7 +357,7 @@ export function mountPitch(root: HTMLElement): () => void {
           <div class="muted small graph-hint">Your voice is the blue line. Shaded rows are the notes of the song's scale; the brightest is the root.</div>
         </section>
         <section class="card pitch-readout">
-          <div class="pitch-note idle" id="pitch-note" aria-live="polite">–</div>
+          <div class="pitch-note idle" id="pitch-note" aria-live="polite">Sing a note</div>
           <div class="pitch-cents" id="pitch-cents">&nbsp;</div>
           <div class="cents-track" aria-hidden="true"><span class="cents-center"></span><span class="cents-marker" id="cents-marker"></span></div>
           <div class="cents-labels muted small"><span>Flat</span><span>In tune</span><span>Sharp</span></div>

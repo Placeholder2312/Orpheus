@@ -459,10 +459,15 @@ h3 {
   position: relative;
 }
 
-.view-row {
+.set-actions {
   display: flex;
-  justify-content: flex-end;
-  margin: 0 0 8px;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+
+.set-actions .btn {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .set-strip.animating .song-box,
@@ -503,6 +508,7 @@ h3 {
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.01em;
+  min-height: 3.45em;
   overflow-wrap: break-word;
   hyphens: auto;
   display: -webkit-box;
@@ -648,8 +654,18 @@ h3 {
   text-align: center;
 }
 
+.pitch-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: clamp(64px, 22vw, 120px);
+}
+
 .pitch-note.idle {
   color: var(--muted);
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 .pitch-note {
@@ -773,6 +789,7 @@ h3 {
 
 .set-strip.vertical .box-title {
   grid-area: title;
+  min-height: 0;
   -webkit-line-clamp: 2;
 }
 

@@ -145,7 +145,7 @@ export function mountSet(root: HTMLElement): () => void {
     }
     downloading = false;
     if (button) button.disabled = false;
-    if (buttonLabel) buttonLabel.textContent = 'Download for offline';
+    if (buttonLabel) buttonLabel.textContent = 'Save offline';
     if (progressWrap) progressWrap.hidden = true;
     if (failed > 0) {
       showOnlineError(`Saved ${total - failed} of ${total}; ${failed} failed. ${firstError}`);
@@ -189,7 +189,9 @@ export function mountSet(root: HTMLElement): () => void {
             <h1>Set</h1>
             <p class="muted small">${set.songs.length} song${set.songs.length === 1 ? '' : 's'}${offline ? ' · offline copy' : ''}</p>
           </div>
-          <button type="button" class="btn" id="download-offline" ${hasAudio ? '' : 'disabled'}>${icon(icons.download)} <span>Download for offline</span></button>
+        </div>
+        <div class="set-actions"><button type="button" class="btn" id="download-offline" ${hasAudio ? '' : 'disabled'}>${icon(icons.download)} <span>Save offline</span></button>
+          ${set.songs.length ? '<button type="button" class="btn" id="view-toggle"></button>' : ''}
         </div>
         ${offline ? `<div class="warning-line">${icon(icons.alert, 16)} Offline — showing the last saved set.</div>` : ''}
         <div class="card" id="offline-progress" hidden>
@@ -199,8 +201,7 @@ export function mountSet(root: HTMLElement): () => void {
         <div class="error" id="offline-error" role="alert" hidden></div>
         <div class="notice" id="offline-done" role="status" hidden></div>
         <div class="strip-wrap">
-          ${set.songs.length ? `<div class="view-row"><button type="button" class="btn" id="view-toggle"></button></div>
-          <div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
+          ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
         </div>
       </main>`;
     document.getElementById('download-offline')?.addEventListener('click', () => {

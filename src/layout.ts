@@ -98,7 +98,7 @@ export interface SetLayout {
  * Vertical: boxes stacked, height follows song length, full width.
  */
 export function layoutSet(view: SetView, durations: readonly number[], available: number): SetLayout {
-  const inset = 2;
+  const inset = 0;
   const room = Math.max(0, available - inset * 2);
   if (view === 'horizontal') {
     const widths = fitBoxWidths(durations, room, BOX_GAP);

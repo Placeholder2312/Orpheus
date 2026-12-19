@@ -84,12 +84,12 @@ describe('layoutSet', () => {
   it('vertical stacks boxes top to bottom at full width, height follows length', () => {
     const l = layoutSet('vertical', durations, 400);
     expect(new Set(l.boxes.map((b) => b.left)).size).toBe(1);
-    expect(l.boxes.every((b) => b.width === 396)).toBe(true);
+    expect(l.boxes.every((b) => b.width === 400)).toBe(true);
     expect(l.boxes[1].top).toBeGreaterThan(l.boxes[0].top);
     expect(l.boxes[1].height).toBeGreaterThan(l.boxes[0].height);
     expect(l.boxes[2].height).toBe(VERTICAL_MIN_HEIGHT);
     const last = l.boxes[2];
-    expect(l.height).toBe(last.top + last.height + 2);
+    expect(l.height).toBe(last.top + last.height);
   });
 
   it('handles an empty set', () => {
