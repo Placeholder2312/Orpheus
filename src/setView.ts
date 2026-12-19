@@ -312,6 +312,7 @@ export function mountSet(root: HTMLElement): () => void {
         <div class="strip-wrap">
           ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}${tapes}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
         </div>
+        <a class="btn admin-link" href="/admin" data-nav>${icon(icons.admin)} <span>Admin</span></a>
       </main>`;
     document.getElementById('download-offline')?.addEventListener('click', () => {
       void handleDownload();
