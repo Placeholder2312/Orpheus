@@ -1,5 +1,5 @@
 import { downloadAudioToCache, isAudioCached, loadSet } from './data';
-import { BOX_GAP, fitBoxWidths, formatTime } from './layout';
+import { formatTime, layoutSet, type SetView } from './layout';
 import { getStoredShift, keyLabel, songKey } from './music';
 import { shiftKey } from './key';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
@@ -11,18 +11,62 @@ export function mountSet(root: HTMLElement): () => void {
   let downloading = false;
   let resizeObserver: ResizeObserver | null = null;
 
-  function fitStrip(): void {
+  const VIEW_KEY = 'orpheus:set-view';
+  let view: SetView = 'horizontal';
+  let animateTimer = 0;
+  try {
+    if (localStorage.getItem(VIEW_KEY) === 'vertical') view = 'vertical';
+  } catch {
+    // storage unavailable; default view
+  }
+
+  /** Places every box for the current view. With `animate`, boxes glide from where they were. */
+  function fitStrip(animate = false): void {
     const strip = document.getElementById('set-strip');
-    if (!strip) return;
-    const boxes = Array.from(strip.querySelectorAll<HTMLElement>('.song-box'));
-    const widths = fitBoxWidths(
+    const track = document.getElementById('set-track');
+    if (!strip || !track) return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    if (animate && !reduced) {
+      strip.classList.add('animating');
+      window.clearTimeout(animateTimer);
+      animateTimer = window.setTimeout(() => strip.classList.remove('animating'), 520);
+    }
+    strip.classList.toggle('vertical', view === 'vertical');
+    if (view === 'vertical') strip.scrollLeft = 0;
+    const boxes = Array.from(track.querySelectorAll<HTMLElement>('.song-box'));
+    const layout = layoutSet(
+      view,
       boxes.map((box) => Number(box.dataset.duration) || 0),
-      strip.clientWidth - 4,
-      BOX_GAP,
+      strip.clientWidth,
     );
+    track.style.width = `${layout.width}px`;
+    track.style.height = `${layout.height}px`;
     boxes.forEach((box, i) => {
-      box.style.width = `${widths[i]}px`;
+      const rect = layout.boxes[i];
+      box.style.left = `${rect.left}px`;
+      box.style.top = `${rect.top}px`;
+      box.style.width = `${rect.width}px`;
+      box.style.height = `${rect.height}px`;
     });
+    updateViewButton();
+  }
+
+  function updateViewButton(): void {
+    const button = document.getElementById('view-toggle');
+    if (!button) return;
+    const next = view === 'horizontal' ? 'vertical' : 'horizontal';
+    button.innerHTML = `${icon(next === 'vertical' ? icons.rows : icons.columns)} <span>${next === 'vertical' ? 'Vertical view' : 'Horizontal view'}</span>`;
+    button.setAttribute('aria-label', `Switch to ${next} view`);
+  }
+
+  function toggleView(): void {
+    view = view === 'horizontal' ? 'vertical' : 'horizontal';
+    try {
+      localStorage.setItem(VIEW_KEY, view);
+    } catch {
+      // storage unavailable; view still switches
+    }
+    fitStrip(true);
   }
 
   if (navigator.storage && typeof navigator.storage.persist === 'function') {
@@ -155,17 +199,19 @@ export function mountSet(root: HTMLElement): () => void {
         <div class="error" id="offline-error" role="alert" hidden></div>
         <div class="notice" id="offline-done" role="status" hidden></div>
         <div class="strip-wrap">
-          ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order">${boxes}</div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
+          ${set.songs.length ? `<div class="view-row"><button type="button" class="btn" id="view-toggle"></button></div>
+          <div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
         </div>
       </main>`;
     document.getElementById('download-offline')?.addEventListener('click', () => {
       void handleDownload();
     });
+    document.getElementById('view-toggle')?.addEventListener('click', toggleView);
     fitStrip();
     resizeObserver?.disconnect();
     const stripEl = document.getElementById('set-strip');
     if (stripEl && typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => fitStrip());
+      resizeObserver = new ResizeObserver(() => fitStrip(false));
       resizeObserver.observe(stripEl);
     }
     void refreshChecks();
@@ -175,5 +221,6 @@ export function mountSet(root: HTMLElement): () => void {
   return () => {
     alive = false;
     resizeObserver?.disconnect();
+    window.clearTimeout(animateTimer);
   };
 }

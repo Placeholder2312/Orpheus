@@ -72,3 +72,53 @@ export function fitBoxWidths(
   }
   return safe.map((d, i) => (clamped.has(i) || perSecond === 0 ? minWidth : Math.floor(d * perSecond)));
 }
+
+export type SetView = 'horizontal' | 'vertical';
+
+export const HORIZONTAL_BOX_HEIGHT = 168;
+export const VERTICAL_MIN_HEIGHT = 76;
+export const VERTICAL_PX_PER_SECOND = 0.6;
+
+export interface BoxRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface SetLayout {
+  boxes: BoxRect[];
+  width: number;
+  height: number;
+}
+
+/**
+ * Positions every song box for one of the two views of the same set.
+ * Horizontal: boxes side by side, width follows song length.
+ * Vertical: boxes stacked, height follows song length, full width.
+ */
+export function layoutSet(view: SetView, durations: readonly number[], available: number): SetLayout {
+  const inset = 2;
+  const room = Math.max(0, available - inset * 2);
+  if (view === 'horizontal') {
+    const widths = fitBoxWidths(durations, room, BOX_GAP);
+    let x = inset;
+    const boxes = widths.map((width) => {
+      const rect = { left: x, top: inset, width, height: HORIZONTAL_BOX_HEIGHT };
+      x += width + BOX_GAP;
+      return rect;
+    });
+    const end = boxes.length ? x - BOX_GAP + inset : available;
+    return { boxes, width: Math.max(available, end), height: HORIZONTAL_BOX_HEIGHT + inset * 2 };
+  }
+  let y = inset;
+  const boxes = durations.map((duration) => {
+    const seconds = Number.isFinite(duration) && duration > 0 ? duration : 0;
+    const height = Math.max(VERTICAL_MIN_HEIGHT, Math.ceil(seconds * VERTICAL_PX_PER_SECOND));
+    const rect = { left: inset, top: y, width: room, height };
+    y += height + BOX_GAP;
+    return rect;
+  });
+  const end = boxes.length ? y - BOX_GAP + inset : inset * 2;
+  return { boxes, width: available, height: end };
+}

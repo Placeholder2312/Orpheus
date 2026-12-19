@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { boxWidth, fitBoxWidths, formatTime, MIN_BOX_WIDTH, songStartTimes } from './layout';
+import {
+  boxWidth,
+  fitBoxWidths,
+  formatTime,
+  layoutSet,
+  MIN_BOX_WIDTH,
+  songStartTimes,
+  VERTICAL_MIN_HEIGHT,
+} from './layout';
 
 describe('box width', () => {
   it('is proportional to duration', () => {
@@ -58,5 +66,34 @@ describe('fitBoxWidths', () => {
   it('handles empty, zero and invalid durations', () => {
     expect(fitBoxWidths([], 400)).toEqual([]);
     expect(fitBoxWidths([0, Number.NaN], 400)).toEqual([MIN_BOX_WIDTH, MIN_BOX_WIDTH]);
+  });
+});
+
+describe('layoutSet', () => {
+  const durations = [120, 240, 30];
+
+  it('horizontal puts boxes in one row, left to right, in order', () => {
+    const l = layoutSet('horizontal', durations, 400);
+    expect(l.boxes).toHaveLength(3);
+    expect(new Set(l.boxes.map((b) => b.top)).size).toBe(1);
+    expect(l.boxes[1].left).toBeGreaterThan(l.boxes[0].left);
+    expect(l.boxes[2].left).toBeGreaterThan(l.boxes[1].left);
+    expect(l.boxes[1].width).toBeGreaterThan(l.boxes[0].width);
+  });
+
+  it('vertical stacks boxes top to bottom at full width, height follows length', () => {
+    const l = layoutSet('vertical', durations, 400);
+    expect(new Set(l.boxes.map((b) => b.left)).size).toBe(1);
+    expect(l.boxes.every((b) => b.width === 396)).toBe(true);
+    expect(l.boxes[1].top).toBeGreaterThan(l.boxes[0].top);
+    expect(l.boxes[1].height).toBeGreaterThan(l.boxes[0].height);
+    expect(l.boxes[2].height).toBe(VERTICAL_MIN_HEIGHT);
+    const last = l.boxes[2];
+    expect(l.height).toBe(last.top + last.height + 2);
+  });
+
+  it('handles an empty set', () => {
+    expect(layoutSet('horizontal', [], 400).boxes).toEqual([]);
+    expect(layoutSet('vertical', [], 400).boxes).toEqual([]);
   });
 });
