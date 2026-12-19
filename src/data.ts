@@ -1,0 +1,229 @@
+import type { Accidentals, OrpheusSet, Song } from './types';
+import type { KeyMode } from './key';
+
+export const PASSWORD_KEY = 'orpheus.adminPassword';
+export const SET_KEY = 'orpheus.set.v1';
+export const MAX_MP3_BYTES = 25 * 1024 * 1024;
+export const AUDIO_CACHE_NAME = 'orpheus-audio-v1';
+
+export function defaultSet(): OrpheusSet {
+  return { version: 0, accidentals: 'sharp', songs: [] };
+}
+
+function normalizeSong(raw: unknown): Song | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  if (typeof value.id !== 'string' || !value.id) return null;
+  const title = typeof value.title === 'string' ? value.title : '';
+  const singers = Array.isArray(value.singers)
+    ? value.singers.filter((name): name is string => typeof name === 'string')
+    : [];
+  const tonic =
+    typeof value.tonic === 'number' && Number.isFinite(value.tonic) && value.tonic >= 0 && value.tonic <= 11
+      ? Math.round(value.tonic)
+      : null;
+  const mode: KeyMode | null =
+    tonic !== null && (value.mode === 'major' || value.mode === 'minor') ? value.mode : null;
+  const instrumental = typeof value.instrumental === 'string' ? value.instrumental : '';
+  const duration =
+    typeof value.duration === 'number' && Number.isFinite(value.duration) && value.duration > 0
+      ? value.duration
+      : 0;
+  return { id: value.id, title, singers, tonic, mode, instrumental, duration };
+}
+
+export function parseSet(raw: unknown): OrpheusSet {
+  if (!raw || typeof raw !== 'object') return defaultSet();
+  const value = raw as Record<string, unknown>;
+  const accidentals: Accidentals = value.accidentals === 'flat' ? 'flat' : 'sharp';
+  const version =
+    typeof value.version === 'number' && Number.isFinite(value.version) ? Math.floor(value.version) : 0;
+  const songs = Array.isArray(value.songs)
+    ? value.songs.map(normalizeSong).filter((song): song is Song => song !== null)
+    : [];
+  return { version, accidentals, songs };
+}
+
+export function readSavedSet(): OrpheusSet | null {
+  try {
+    const raw = localStorage.getItem(SET_KEY);
+    if (!raw) return null;
+    return parseSet(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+export function saveSavedSet(set: OrpheusSet): void {
+  try {
+    localStorage.setItem(SET_KEY, JSON.stringify(set));
+  } catch {
+    // private mode or full storage: the online API remains the source of truth
+  }
+}
+
+export async function loadSet(): Promise<{ set: OrpheusSet; offline: boolean }> {
+  if (navigator.onLine) {
+    try {
+      const response = await fetch('/api/set', { cache: 'no-store' });
+      if (!response.ok) throw new Error(`Set request failed (${response.status})`);
+      const set = parseSet(await response.json());
+      saveSavedSet(set);
+      return { set, offline: false };
+    } catch {
+      // fall through to the last saved copy
+    }
+  }
+  const saved = readSavedSet();
+  return { set: saved ?? defaultSet(), offline: true };
+}
+
+export function getStoredPassword(): string {
+  try {
+    return localStorage.getItem(PASSWORD_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function storePassword(password: string): void {
+  try {
+    if (password) localStorage.setItem(PASSWORD_KEY, password);
+    else localStorage.removeItem(PASSWORD_KEY);
+  } catch {
+    // ignore storage failures
+  }
+}
+
+async function responseError(response: Response): Promise<string> {
+  if (response.status === 401) return 'Wrong password (or ADMIN_PASSWORD is not set).';
+  try {
+    const data = (await response.json()) as { error?: string };
+    if (data.error) return data.error;
+  } catch {
+    // ignore malformed error bodies
+  }
+  return `Request failed (${response.status}).`;
+}
+
+export async function putSet(password: string, set: OrpheusSet): Promise<OrpheusSet> {
+  const response = await fetch('/api/admin/set', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${password}`,
+    },
+    body: JSON.stringify({ accidentals: set.accidentals, songs: set.songs }),
+  });
+  if (!response.ok) throw new Error(await responseError(response));
+  const saved = parseSet(await response.json());
+  saveSavedSet(saved);
+  return saved;
+}
+
+export function uploadMp3(
+  file: File,
+  password: string,
+  onProgress: (fraction: number) => void,
+): Promise<{ key: string }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/admin/upload');
+    xhr.setRequestHeader('Authorization', `Bearer ${password}`);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(Math.min(1, event.loaded / event.total));
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          const data = JSON.parse(xhr.responseText) as { key?: string };
+          if (typeof data.key === 'string' && data.key) resolve({ key: data.key });
+          else reject(new Error('Upload response did not include a key.'));
+        } catch {
+          reject(new Error('Could not read the upload response.'));
+        }
+        return;
+      }
+      let message = `Upload failed (${xhr.status}).`;
+      if (xhr.status === 401) message = 'Wrong password (or ADMIN_PASSWORD is not set).';
+      else if (xhr.status === 413) message = 'MP3 files must be 25 MB or smaller.';
+      else if (xhr.status === 415) message = 'That file is not audio. Please choose an MP3.';
+      else {
+        try {
+          const data = JSON.parse(xhr.responseText) as { error?: string };
+          if (data.error) message = data.error;
+        } catch {
+          // keep status message
+        }
+      }
+      reject(new Error(message));
+    };
+    xhr.onerror = () => reject(new Error('Network error while uploading.'));
+    const form = new FormData();
+    form.append('file', file, file.name || 'track.mp3');
+    xhr.send(form);
+  });
+}
+
+export async function decodeDuration(file: File): Promise<number> {
+  const context = new AudioContext();
+  try {
+    const data = await file.arrayBuffer();
+    const buffer = await context.decodeAudioData(data);
+    if (!Number.isFinite(buffer.duration) || buffer.duration <= 0) {
+      throw new Error('Could not read the audio duration.');
+    }
+    return buffer.duration;
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
+export function audioUrl(key: string): string {
+  return `/api/audio/${key}`;
+}
+
+export function audioRequest(key: string): Request {
+  return new Request(new URL(audioUrl(key), location.origin).href);
+}
+
+export async function getCachedAudio(key: string): Promise<Response | null> {
+  if (!key || !('caches' in window)) return null;
+  try {
+    const cache = await caches.open(AUDIO_CACHE_NAME);
+    return (await cache.match(audioRequest(key))) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function isAudioCached(key: string): Promise<boolean> {
+  return !!(key && (await getCachedAudio(key)));
+}
+
+export async function downloadAudioToCache(key: string): Promise<void> {
+  if (!key) throw new Error('This song has no audio.');
+  if (!('caches' in window)) throw new Error('Cache Storage is not available in this browser.');
+  const existing = await getCachedAudio(key);
+  if (existing) return;
+  const response = await fetch(audioUrl(key));
+  if (!response.ok) throw new Error(`Download failed (${response.status}).`);
+  const cache = await caches.open(AUDIO_CACHE_NAME);
+  await cache.put(audioRequest(key), response.clone());
+}
+
+export async function fetchAudioBytes(key: string): Promise<ArrayBuffer> {
+  if (!key) throw new Error('This song has no audio yet.');
+  const cached = await getCachedAudio(key);
+  if (cached) return cached.arrayBuffer();
+  let response: Response;
+  try {
+    response = await fetch(audioUrl(key));
+  } catch {
+    throw new Error('This song is not saved offline and the network is unavailable.');
+  }
+  if (!response.ok) throw new Error(`Could not load audio (${response.status}).`);
+  return response.arrayBuffer();
+}

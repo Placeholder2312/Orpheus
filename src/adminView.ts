@@ -1,0 +1,503 @@
+import {
+  decodeDuration,
+  getStoredPassword,
+  loadSet,
+  putSet,
+  storePassword,
+  uploadMp3,
+  MAX_MP3_BYTES,
+} from './data';
+import type { KeyMode } from './key';
+import { formatTime } from './layout';
+import { songKeyLabel } from './music';
+import type { Accidentals, OrpheusSet, Song } from './types';
+import { errorMessage, esc, icon, icons, topBar } from './ui';
+
+const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+interface UploadState {
+  active: boolean;
+  progress: number;
+  message: string;
+  error: string;
+}
+
+interface Draft {
+  isNew: boolean;
+  id: string;
+  title: string;
+  singersText: string;
+  tonic: number | null;
+  mode: KeyMode;
+  instrumental: string;
+  duration: number;
+  upload: UploadState;
+}
+
+function idleUpload(): UploadState {
+  return { active: false, progress: 0, message: '', error: '' };
+}
+
+function parseSingers(text: string): string[] {
+  return text
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
+
+function draftToSong(draft: Draft): Song {
+  return {
+    id: draft.id,
+    title: draft.title.trim(),
+    singers: parseSingers(draft.singersText),
+    tonic: draft.tonic,
+    mode: draft.tonic === null ? null : draft.mode,
+    instrumental: draft.instrumental,
+    duration: draft.duration,
+  };
+}
+
+function missingFields(song: Song): string[] {
+  const missing: string[] = [];
+  if (!song.instrumental) missing.push('audio');
+  if (song.tonic === null || song.mode === null) missing.push('key');
+  if (song.singers.length === 0) missing.push('singers');
+  return missing;
+}
+
+function warningsHtml(song: Song): string {
+  return missingFields(song)
+    .map((field) => `<span class="warning">${icon(icons.alert, 14)} Missing ${field}</span>`)
+    .join('');
+}
+
+function newId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return `song-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function noteNames(accidentals: Accidentals): string[] {
+  return accidentals === 'flat' ? FLAT_NAMES : SHARP_NAMES;
+}
+
+export function mountAdmin(root: HTMLElement): () => void {
+  let alive = true;
+  let password = getStoredPassword();
+  let set: OrpheusSet | null = null;
+  let loading = false;
+  let loadError = '';
+  let error = '';
+  let notice = '';
+  let busy = false;
+  let editing: Draft | null = null;
+  let uploadToken = 0;
+  let loadToken = 0;
+
+  function render(): void {
+    if (!alive) return;
+    const passwordCard = `<section class="card">
+      <div class="section-head">
+        <div>
+          <h2>Trainer admin</h2>
+          <p class="muted small">Password is kept in this browser's localStorage.</p>
+        </div>
+      </div>
+      <form id="password-form" class="inline-form">
+        <label class="field grow">
+          <span class="label">Admin password</span>
+          <input id="password-input" type="password" autocomplete="current-password" value="${esc(password)}" placeholder="ADMIN_PASSWORD" />
+        </label>
+        <button type="submit" class="primary">${icon(icons.lock)} Load set</button>
+      </form>
+      ${loadError ? `<div class="error">${icon(icons.alert, 16)} ${esc(loadError)}</div>` : ''}
+    </section>`;
+
+    let body = '';
+    if (loading) {
+      body = `<section class="card row muted">${icon(icons.loader)} Loading set…</section>`;
+    } else if (!set) {
+      body = `<section class="card muted">Enter the admin password and load the set to manage songs.</section>`;
+    } else {
+      body = renderSet(set);
+    }
+
+    root.innerHTML = topBar('admin') + `<main class="page">${passwordCard}${body}</main>`;
+    attachPasswordForm();
+
+    if (!set) return;
+    attachSetActions();
+  }
+
+  function renderSet(current: OrpheusSet): string {
+    const accidentalButton = (value: Accidentals, label: string) =>
+      `<button type="button" class="${current.accidentals === value ? 'primary' : ''}" data-action="accidentals" data-value="${value}" ${busy ? 'disabled' : ''}>${label}</button>`;
+    const items = current.songs
+      .map((song, index) => {
+        if (editing && !editing.isNew && editing.id === song.id) {
+          return `<li class="song-item editing">${renderEditor(current)}</li>`;
+        }
+        return renderSongItem(song, index, current);
+      })
+      .join('');
+    const newEditor = editing && editing.isNew ? `<li class="song-item editing">${renderEditor(current)}</li>` : '';
+
+    return `<section class="card">
+      <div class="section-head">
+        <div>
+          <h2>Set settings</h2>
+          <p class="muted small">Version ${current.version} · saved changes go live immediately.</p>
+        </div>
+      </div>
+      <div class="field">
+        <span class="label">Accidentals</span>
+        <div class="row">
+          ${accidentalButton('sharp', 'Sharp ♯')}
+          ${accidentalButton('flat', 'Flat ♭')}
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <h2>Songs</h2>
+          <p class="muted small">${current.songs.length} song${current.songs.length === 1 ? '' : 's'} in the set.</p>
+        </div>
+        <button type="button" class="primary" data-action="add" ${busy ? 'disabled' : ''}>${icon(icons.plus)} Add song</button>
+      </div>
+      ${notice ? `<div class="notice">${icon(icons.check, 16)} ${esc(notice)}</div>` : ''}
+      ${error ? `<div class="error">${icon(icons.alert, 16)} ${esc(error)}</div>` : ''}
+      <ul class="song-list">
+        ${newEditor}${items}
+      </ul>
+      ${current.songs.length === 0 && !newEditor ? '<div class="empty muted">No songs yet. Add the first one.</div>' : ''}
+    </section>`;
+  }
+
+  function renderSongItem(song: Song, index: number, current: OrpheusSet): string {
+    const warnings = warningsHtml(song);
+    const disabled = busy ? 'disabled' : '';
+    const title = song.title || 'Untitled';
+    return `<li class="song-item">
+      <div class="song-info">
+        <div class="song-title">${esc(title)}</div>
+        <div class="muted small">${esc(songKeyLabel(song, current.accidentals))} · ${formatTime(song.duration)}${song.singers.length ? ` · ${esc(song.singers.join(', '))}` : ''}</div>
+        ${warnings ? `<div class="warnings">${warnings}</div>` : ''}
+      </div>
+      <div class="song-actions">
+        <button type="button" class="icon-btn" data-action="up" data-id="${esc(song.id)}" aria-label="Move ${esc(title)} up" title="Move up" ${index === 0 || busy ? 'disabled' : ''}>${icon(icons.up)}</button>
+        <button type="button" class="icon-btn" data-action="down" data-id="${esc(song.id)}" aria-label="Move ${esc(title)} down" title="Move down" ${index === current.songs.length - 1 || busy ? 'disabled' : ''}>${icon(icons.down)}</button>
+        <button type="button" class="icon-btn" data-action="edit" data-id="${esc(song.id)}" aria-label="Edit ${esc(title)}" title="Edit" ${disabled}>${icon(icons.edit)}</button>
+        <button type="button" class="icon-btn danger" data-action="delete" data-id="${esc(song.id)}" aria-label="Delete ${esc(title)}" title="Delete" ${disabled}>${icon(icons.trash)}</button>
+      </div>
+    </li>`;
+  }
+
+  function renderEditor(current: OrpheusSet): string {
+    const draft = editing;
+    if (!draft) return '';
+    const disabled = busy ? 'disabled' : '';
+    const names = noteNames(current.accidentals);
+    const options = [`<option value="">Not set</option>`]
+      .concat(
+        names.map(
+          (name, index) =>
+            `<option value="${index}"${draft.tonic === index ? ' selected' : ''}>${name}</option>`,
+        ),
+      )
+      .join('');
+    const uploadActive = draft.upload.active;
+    return `<form id="editor-form" class="editor">
+      <div class="section-head">
+        <h3>${draft.isNew ? 'Add song' : 'Edit song'}</h3>
+        <button type="button" class="icon-btn" data-action="cancel-edit" aria-label="Cancel editing" ${disabled}>${icon(icons.close)}</button>
+      </div>
+      <label class="field">
+        <span class="label">Title</span>
+        <input id="f-title" type="text" autocomplete="off" value="${esc(draft.title)}" placeholder="Song title" ${disabled} />
+      </label>
+      <label class="field">
+        <span class="label">Singers (comma separated)</span>
+        <input id="f-singers" type="text" autocomplete="off" value="${esc(draft.singersText)}" placeholder="Alex, Sam" ${disabled} />
+      </label>
+      <div class="field-row">
+        <label class="field grow">
+          <span class="label">Key tonic</span>
+          <select id="f-tonic" ${disabled}>${options}</select>
+        </label>
+        <label class="field grow">
+          <span class="label">Mode</span>
+          <select id="f-mode" ${disabled}>
+            <option value="major"${draft.mode === 'major' ? ' selected' : ''}>major</option>
+            <option value="minor"${draft.mode === 'minor' ? ' selected' : ''}>minor</option>
+          </select>
+        </label>
+      </div>
+      <div class="field">
+        <span class="label">Backing track (MP3, max 25 MB)</span>
+        <label class="btn file-btn" for="f-file">${icon(icons.upload)}<span>${draft.instrumental ? 'Replace MP3' : 'Choose MP3'}</span></label>
+        <input id="f-file" class="sr-only" type="file" accept="audio/mpeg,.mp3" ${disabled} />
+        ${draft.instrumental ? `<div class="muted small">Current file: ${esc(draft.instrumental)} · ${formatTime(draft.duration)}</div>` : ''}
+        <div id="upload-status" class="upload-status"${uploadActive ? '' : ' hidden'}>
+          <div class="muted small" id="upload-label">${esc(draft.upload.message)}</div>
+          <div class="progress"><span id="upload-bar" style="width:${Math.round(draft.upload.progress * 100)}%"></span></div>
+        </div>
+        ${draft.upload.error ? `<div class="error" id="upload-error">${icon(icons.alert, 16)} ${esc(draft.upload.error)}</div>` : ''}
+        ${!uploadActive && draft.upload.message ? `<div class="notice small" id="upload-message">${icon(icons.check, 14)} ${esc(draft.upload.message)}</div>` : ''}
+      </div>
+      <div class="warnings" id="editor-warnings">${warningsHtml(draftToSong(draft))}</div>
+      <div class="row actions">
+        <button type="submit" class="primary" ${busy || uploadActive ? 'disabled' : ''}>${icon(icons.save)} ${draft.isNew ? 'Add song' : 'Save song'}</button>
+        <button type="button" data-action="cancel-edit" ${disabled}>Cancel</button>
+      </div>
+    </form>`;
+  }
+
+  function attachPasswordForm(): void {
+    const form = root.querySelector<HTMLFormElement>('#password-form');
+    const input = root.querySelector<HTMLInputElement>('#password-input');
+    if (!form || !input) return;
+    input.addEventListener('input', () => {
+      password = input.value;
+      storePassword(password);
+    });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      password = input.value;
+      storePassword(password);
+      if (!password) {
+        loadError = 'Enter the admin password.';
+        render();
+        return;
+      }
+      void reload();
+    });
+  }
+
+  async function reload(): Promise<void> {
+    const token = ++loadToken;
+    loading = true;
+    loadError = '';
+    error = '';
+    notice = '';
+    render();
+    const result = await loadSet();
+    if (!alive || token !== loadToken) return;
+    set = result.set;
+    loading = false;
+    if (result.offline) {
+      loadError = 'Offline or server unreachable — showing the last saved set. Saving needs a connection.';
+    }
+    render();
+  }
+
+  function attachSetActions(): void {
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const action = button.dataset.action;
+        if (action === 'accidentals') {
+          const value = button.dataset.value as Accidentals;
+          if (set && set.accidentals !== value) {
+            void commitSet({ ...set, accidentals: value }, `Accidentals set to ${value}s.`);
+          }
+        } else if (action === 'add') {
+          openEditor();
+        } else if (action === 'cancel-edit') {
+          uploadToken++;
+          editing = null;
+          error = '';
+          render();
+        } else if (action === 'edit') {
+          const id = button.dataset.id;
+          const song = set?.songs.find((item) => item.id === id);
+          if (song) openEditor(song);
+        } else if (action === 'up' || action === 'down') {
+          const id = button.dataset.id;
+          if (!set || !id || busy) return;
+          const index = set.songs.findIndex((song) => song.id === id);
+          const target = index + (action === 'up' ? -1 : 1);
+          if (index < 0 || target < 0 || target >= set.songs.length) return;
+          const songs = [...set.songs];
+          [songs[index], songs[target]] = [songs[target], songs[index]];
+          void commitSet({ ...set, songs }, 'Order saved.');
+        } else if (action === 'delete') {
+          const id = button.dataset.id;
+          if (!set || !id || busy) return;
+          const song = set.songs.find((item) => item.id === id);
+          if (!song) return;
+          if (!window.confirm(`Delete "${song.title || 'Untitled'}"?`)) return;
+          void commitSet(
+            { ...set, songs: set.songs.filter((item) => item.id !== id) },
+            'Song deleted.',
+          );
+        }
+      });
+    });
+
+    const form = root.querySelector<HTMLFormElement>('#editor-form');
+    if (!form || !editing) return;
+    const draft = editing;
+    const title = root.querySelector<HTMLInputElement>('#f-title');
+    const singers = root.querySelector<HTMLInputElement>('#f-singers');
+    const tonic = root.querySelector<HTMLSelectElement>('#f-tonic');
+    const mode = root.querySelector<HTMLSelectElement>('#f-mode');
+    const file = root.querySelector<HTMLInputElement>('#f-file');
+
+    const refreshWarnings = () => {
+      const el = document.getElementById('editor-warnings');
+      if (el && editing === draft) el.innerHTML = warningsHtml(draftToSong(draft));
+    };
+
+    title?.addEventListener('input', () => {
+      draft.title = title.value;
+    });
+    singers?.addEventListener('input', () => {
+      draft.singersText = singers.value;
+      refreshWarnings();
+    });
+    tonic?.addEventListener('change', () => {
+      draft.tonic = tonic.value === '' ? null : Number(tonic.value);
+      refreshWarnings();
+    });
+    mode?.addEventListener('change', () => {
+      draft.mode = mode.value === 'minor' ? 'minor' : 'major';
+      refreshWarnings();
+    });
+    file?.addEventListener('change', () => {
+      const chosen = file.files?.[0];
+      if (chosen) void handleUpload(chosen, draft);
+    });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      void saveEditor(draft);
+    });
+  }
+
+  function openEditor(song?: Song): void {
+    uploadToken++;
+    error = '';
+    notice = '';
+    editing = song
+      ? {
+          isNew: false,
+          id: song.id,
+          title: song.title,
+          singersText: song.singers.join(', '),
+          tonic: song.tonic,
+          mode: song.mode ?? 'major',
+          instrumental: song.instrumental,
+          duration: song.duration,
+          upload: idleUpload(),
+        }
+      : {
+          isNew: true,
+          id: newId(),
+          title: '',
+          singersText: '',
+          tonic: null,
+          mode: 'major',
+          instrumental: '',
+          duration: 0,
+          upload: idleUpload(),
+        };
+    render();
+  }
+
+  async function handleUpload(file: File, draft: Draft): Promise<void> {
+    if (!password) {
+      draft.upload = { ...idleUpload(), error: 'Enter the admin password before uploading.' };
+      render();
+      return;
+    }
+    if (file.size > MAX_MP3_BYTES) {
+      draft.upload = { ...idleUpload(), error: 'MP3 files must be 25 MB or smaller.' };
+      render();
+      return;
+    }
+    const token = ++uploadToken;
+    draft.upload = { active: true, progress: 0, message: 'Uploading…', error: '' };
+    render();
+    try {
+      const { key } = await uploadMp3(file, password, (fraction) => {
+        if (!alive || token !== uploadToken || editing !== draft) return;
+        draft.upload.progress = fraction;
+        draft.upload.message = `Uploading… ${Math.round(fraction * 100)}%`;
+        const bar = document.getElementById('upload-bar');
+        const label = document.getElementById('upload-label');
+        if (bar) bar.style.width = `${Math.round(fraction * 100)}%`;
+        if (label) label.textContent = draft.upload.message;
+      });
+      if (!alive || token !== uploadToken || editing !== draft) return;
+      draft.upload.progress = 1;
+      draft.upload.message = 'Reading duration from audio…';
+      const label = document.getElementById('upload-label');
+      if (label) label.textContent = draft.upload.message;
+      const duration = await decodeDuration(file);
+      if (!alive || token !== uploadToken || editing !== draft) return;
+      draft.instrumental = key;
+      draft.duration = Math.round(duration * 1000) / 1000;
+      draft.upload = {
+        active: false,
+        progress: 1,
+        message: `Uploaded · ${formatTime(draft.duration)} · ${key}`,
+        error: '',
+      };
+      render();
+    } catch (caught) {
+      if (!alive || token !== uploadToken || editing !== draft) return;
+      draft.upload = { ...idleUpload(), error: errorMessage(caught, 'Upload failed.') };
+      render();
+    }
+  }
+
+  async function saveEditor(draft: Draft): Promise<void> {
+    if (!set || busy || editing !== draft) return;
+    const song = draftToSong(draft);
+    const songs = draft.isNew
+      ? [...set.songs, song]
+      : set.songs.map((item) => (item.id === song.id ? song : item));
+    await commitSet({ ...set, songs }, draft.isNew ? 'Song added.' : 'Song saved.', () => {
+      editing = null;
+    });
+  }
+
+  async function commitSet(
+    next: OrpheusSet,
+    successMessage: string,
+    after?: () => void,
+  ): Promise<void> {
+    if (busy) return;
+    if (!password) {
+      error = 'Enter the admin password first.';
+      render();
+      return;
+    }
+    busy = true;
+    error = '';
+    notice = '';
+    render();
+    try {
+      const saved = await putSet(password, next);
+      if (!alive) return;
+      set = saved;
+      after?.();
+      notice = `${successMessage} Live now (version ${saved.version}).`;
+    } catch (caught) {
+      if (alive) error = errorMessage(caught, 'Save failed.');
+    } finally {
+      if (alive) {
+        busy = false;
+        render();
+      }
+    }
+  }
+
+  render();
+  if (password) void reload();
+
+  return () => {
+    alive = false;
+    uploadToken++;
+    loadToken++;
+  };
+}

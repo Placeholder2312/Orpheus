@@ -1,0 +1,21 @@
+export type { KeyMode } from './key';
+
+import type { KeyMode } from './key';
+
+export type Accidentals = 'sharp' | 'flat';
+
+export interface Song {
+  id: string;
+  title: string;
+  singers: string[];
+  tonic: number | null;
+  mode: KeyMode | null;
+  instrumental: string;
+  duration: number;
+}
+
+export interface OrpheusSet {
+  version: number;
+  accidentals: Accidentals;
+  songs: Song[];
+}

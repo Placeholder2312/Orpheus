@@ -1,0 +1,58 @@
+import './style.css';
+import { mountAdmin } from './adminView';
+import { mountSet } from './setView';
+import { mountSong } from './songView';
+
+const found = document.getElementById('app');
+if (!found) throw new Error('Missing #app root');
+const root: HTMLElement = found;
+
+let cleanup: (() => void) | null = null;
+
+function navigate(path: string): void {
+  if (location.pathname + location.search === path) {
+    render();
+    return;
+  }
+  history.pushState({}, '', path);
+  render();
+}
+
+function render(): void {
+  cleanup?.();
+  cleanup = null;
+  window.scrollTo(0, 0);
+  const path = location.pathname;
+  if (path === '/admin' || path === '/admin/') {
+    cleanup = mountAdmin(root);
+  } else if (path.startsWith('/song/')) {
+    const raw = path.slice('/song/'.length).split('/')[0] ?? '';
+    let id = raw;
+    try {
+      id = decodeURIComponent(raw);
+    } catch {
+      // keep raw id
+    }
+    cleanup = mountSong(root, id);
+  } else if (path === '/pitch' || path === '/pitch/') {
+    // Pitch screen is added in batch 3.
+    location.replace('/');
+  } else {
+    cleanup = mountSet(root);
+  }
+}
+
+document.addEventListener('click', (event) => {
+  const target = event.target as Element | null;
+  const anchor = target?.closest('a[data-nav]');
+  if (!anchor) return;
+  const href = anchor.getAttribute('href');
+  if (!href || href.startsWith('http') || anchor.getAttribute('target') === '_blank') return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  event.preventDefault();
+  navigate(href);
+});
+
+window.addEventListener('popstate', () => render());
+
+render();
