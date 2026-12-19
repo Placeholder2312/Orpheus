@@ -297,6 +297,7 @@ export function mountSet(root: HTMLElement): () => void {
             <h1>Set</h1>
             <p class="muted small">${set.songs.length} song${set.songs.length === 1 ? '' : 's'}${offline ? ' · offline copy' : ''}</p>
           </div>
+          <a class="btn icon-btn admin-link" href="/admin" data-nav aria-label="Admin" title="Admin">${icon(icons.admin, 18)}</a>
         </div>
         <div class="set-actions"><button type="button" class="btn" id="download-offline" ${hasAudio ? '' : 'disabled'}>${icon(icons.download)} <span>Save offline</span></button>
           ${set.songs.length ? '<button type="button" class="btn" id="view-toggle"></button>' : ''}
@@ -312,7 +313,6 @@ export function mountSet(root: HTMLElement): () => void {
         <div class="strip-wrap">
           ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}${tapes}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
         </div>
-        <a class="btn admin-link" href="/admin" data-nav>${icon(icons.admin)} <span>Admin</span></a>
       </main>`;
     document.getElementById('download-offline')?.addEventListener('click', () => {
       void handleDownload();
