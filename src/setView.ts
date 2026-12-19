@@ -1,5 +1,7 @@
 import { downloadAudioToCache, isAudioCached, loadSet } from './data';
-import { boxWidth, formatTime, songStartTimes } from './layout';
+import { BOX_GAP, fitBoxWidths, formatTime, songStartTimes } from './layout';
+import { getStoredShift, keyLabel, songKey } from './music';
+import { shiftKey } from './key';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
 import type { OrpheusSet } from './types';
 
@@ -7,6 +9,21 @@ export function mountSet(root: HTMLElement): () => void {
   let alive = true;
   let currentSet: OrpheusSet | null = null;
   let downloading = false;
+  let resizeObserver: ResizeObserver | null = null;
+
+  function fitStrip(): void {
+    const strip = document.getElementById('set-strip');
+    if (!strip) return;
+    const boxes = Array.from(strip.querySelectorAll<HTMLElement>('.song-box'));
+    const widths = fitBoxWidths(
+      boxes.map((box) => Number(box.dataset.duration) || 0),
+      strip.clientWidth - 4,
+      BOX_GAP,
+    );
+    boxes.forEach((box, i) => {
+      box.style.width = `${widths[i]}px`;
+    });
+  }
 
   if (navigator.storage && typeof navigator.storage.persist === 'function') {
     void navigator.storage.persist().catch(() => {});
@@ -103,17 +120,21 @@ export function mountSet(root: HTMLElement): () => void {
     const starts = songStartTimes(set.songs);
     const boxes = set.songs
       .map((song, index) => {
-        const width = boxWidth(song.duration);
+        const key = songKey(song);
+        const shift = getStoredShift(song.id);
+        const keyText = key ? keyLabel(shiftKey(key, shift), set.accidentals) : '';
+        const shiftBadge = key && shift !== 0 ? ` <span class="box-shift">${shift > 0 ? '+' : ''}${shift}</span>` : '';
         const savedCheck = song.instrumental
           ? `<span class="box-saved" data-key="${esc(song.instrumental)}" title="Saved offline" aria-label="Saved offline" hidden>${icon(icons.check, 16)}</span>`
           : '';
-        return `<a class="song-box" href="/song/${encodeURIComponent(song.id)}" data-nav style="width:${width}px">
+        return `<a class="song-box" href="/song/${encodeURIComponent(song.id)}" data-nav data-duration="${song.duration > 0 ? song.duration : 0}">
           <span class="box-top">
             <span class="box-start">${formatTime(starts[index])}</span>
             ${savedCheck}
           </span>
           <span class="box-title">${esc(song.title || 'Untitled')}</span>
-          <span class="box-singers">${song.singers.length ? esc(song.singers.join(', ')) : '<span class="muted">No singers</span>'}</span>
+          ${keyText ? `<span class="box-key">${esc(keyText)}${shiftBadge}</span>` : ''}
+          <span class="box-singers">${song.singers.length ? esc(song.singers.join(', ')) : ''}</span>
         </a>`;
       })
       .join('');
@@ -141,11 +162,19 @@ export function mountSet(root: HTMLElement): () => void {
     document.getElementById('download-offline')?.addEventListener('click', () => {
       void handleDownload();
     });
+    fitStrip();
+    resizeObserver?.disconnect();
+    const stripEl = document.getElementById('set-strip');
+    if (stripEl && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => fitStrip());
+      resizeObserver.observe(stripEl);
+    }
     void refreshChecks();
   }
 
   void load();
   return () => {
     alive = false;
+    resizeObserver?.disconnect();
   };
 }

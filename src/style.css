@@ -444,7 +444,7 @@ h3 {
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: stretch;
-  gap: 12px;
+  gap: 6px;
   width: 100%;
   max-width: 100%;
   overflow-x: auto;
@@ -456,13 +456,13 @@ h3 {
 
 .song-box {
   flex: 0 0 auto;
-  min-width: 128px;
-  min-height: 176px;
+  min-width: 84px;
+  min-height: 168px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 10px;
-  padding: 14px;
+  gap: 8px;
+  padding: 10px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 16px;
@@ -483,17 +483,39 @@ h3 {
 }
 
 .box-title {
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.box-key {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--accent);
+  line-height: 1.2;
+}
+
+.box-shift {
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .box-singers {
-  font-size: 14px;
+  font-size: 13px;
   color: var(--muted);
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .song-head {
@@ -566,17 +588,29 @@ h3 {
 
 .shift-row {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  gap: 10px;
   margin: 10px 0 4px;
   min-width: 0;
 }
 
-.shift-text {
+.shift-btn {
   flex: 1;
+  min-height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 17px;
+}
+
+.key-caption {
+  margin-top: 10px;
+}
+
+.shift-text {
   min-width: 0;
-  text-align: center;
   font-size: 14px;
+  color: var(--muted);
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
@@ -596,6 +630,10 @@ h3 {
 
 .pitch-readout {
   text-align: center;
+}
+
+.pitch-note.idle {
+  color: var(--muted);
 }
 
 .pitch-note {

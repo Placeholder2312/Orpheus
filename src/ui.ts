@@ -71,7 +71,6 @@ export function topBar(active: NavSection): string {
     <nav class="nav" aria-label="Main">
       ${link('/', 'set', 'Set', icons.set)}
       ${link('/pitch', 'pitch', 'Pitch', icons.mic)}
-      ${link('/admin', 'admin', 'Admin', icons.admin)}
     </nav>
   </header>`;
 }

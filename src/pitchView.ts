@@ -115,8 +115,11 @@ export function mountPitch(root: HTMLElement): () => void {
     const noteEl = document.getElementById('pitch-note');
     const centsEl = document.getElementById('pitch-cents');
     const marker = document.getElementById('cents-marker');
-    if (noteEl) noteEl.textContent = '—';
-    if (centsEl) centsEl.textContent = '—';
+    if (noteEl) {
+      noteEl.textContent = '–';
+      noteEl.classList.add('idle');
+    }
+    if (centsEl) centsEl.textContent = ' ';
     if (marker) (marker as HTMLElement).style.left = '50%';
     updateKeyIndicator();
   }
@@ -129,8 +132,13 @@ export function mountPitch(root: HTMLElement): () => void {
     const noteEl = document.getElementById('pitch-note');
     const centsEl = document.getElementById('pitch-cents');
     const marker = document.getElementById('cents-marker') as HTMLElement | null;
-    if (noteEl) noteEl.textContent = midiToName(nearest);
-    if (centsEl) centsEl.textContent = `${cents > 0 ? '+' : ''}${cents}¢`;
+    if (noteEl) {
+      noteEl.textContent = midiToName(nearest);
+      noteEl.classList.remove('idle');
+    }
+    if (centsEl) {
+      centsEl.textContent = Math.abs(cents) <= 5 ? 'In tune' : cents > 0 ? `${cents} cents sharp` : `${-cents} cents flat`;
+    }
     if (marker) marker.style.left = `${50 + (cents / 50) * 50}%`;
     updateKeyIndicator();
     window.clearTimeout(silenceTimer);
@@ -295,7 +303,7 @@ export function mountPitch(root: HTMLElement): () => void {
         <div class="screen-head">
           <div>
             <h1>Pitch</h1>
-            <p class="muted small">Live note from your microphone.</p>
+            <p class="muted small">Sing and watch the note. Use this on a separate phone from the track.</p>
           </div>
         </div>
         <section class="card">
@@ -306,10 +314,10 @@ export function mountPitch(root: HTMLElement): () => void {
           <div class="muted small" id="pitch-key"></div>
         </section>
         <section class="card pitch-readout">
-          <div class="pitch-note" id="pitch-note" aria-live="polite">—</div>
-          <div class="pitch-cents" id="pitch-cents">—</div>
+          <div class="pitch-note idle" id="pitch-note" aria-live="polite">–</div>
+          <div class="pitch-cents" id="pitch-cents">&nbsp;</div>
           <div class="cents-track" aria-hidden="true"><span class="cents-center"></span><span class="cents-marker" id="cents-marker"></span></div>
-          <div class="cents-labels muted small"><span>-50¢</span><span>0</span><span>+50¢</span></div>
+          <div class="cents-labels muted small"><span>Flat</span><span>In tune</span><span>Sharp</span></div>
           <div class="key-indicator neutral" id="key-indicator" role="status">Mic off</div>
         </section>
         <section class="card">

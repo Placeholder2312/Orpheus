@@ -106,7 +106,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       <form id="password-form" class="inline-form">
         <label class="field grow">
           <span class="label">Admin password</span>
-          <input id="password-input" type="password" autocomplete="current-password" value="${esc(password)}" placeholder="ADMIN_PASSWORD" />
+          <input id="password-input" type="password" autocomplete="current-password" value="${esc(password)}" placeholder="Password" />
         </label>
         <button type="submit" class="primary">${icon(icons.lock)} Load set</button>
       </form>

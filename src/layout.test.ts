@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxWidth, formatTime, MIN_BOX_WIDTH, songStartTimes } from './layout';
+import { boxWidth, fitBoxWidths, formatTime, MIN_BOX_WIDTH, songStartTimes } from './layout';
 
 describe('box width', () => {
   it('is proportional to duration', () => {
@@ -31,5 +31,32 @@ describe('box width', () => {
     expect(formatTime(65.8)).toBe('1:05');
     expect(formatTime(-3)).toBe('0:00');
     expect(formatTime(Number.NaN)).toBe('0:00');
+  });
+});
+
+describe('fitBoxWidths', () => {
+  const total = (w: number[], gap = 6) => w.reduce((a, b) => a + b, 0) + gap * (w.length - 1);
+
+  it('fills the available width in proportion to duration', () => {
+    const w = fitBoxWidths([100, 200, 100], 406, 6);
+    expect(total(w)).toBeLessThanOrEqual(406);
+    expect(total(w)).toBeGreaterThan(400);
+    expect(w[1]).toBeGreaterThan(w[0]);
+  });
+
+  it('never goes under the minimum and never overflows when it can fit', () => {
+    const w = fitBoxWidths([10, 300, 300, 300], 380, 6);
+    expect(w[0]).toBe(MIN_BOX_WIDTH);
+    expect(total(w)).toBeLessThanOrEqual(380);
+  });
+
+  it('falls back to the minimum (scrolling) when too many songs', () => {
+    const w = fitBoxWidths(Array(12).fill(200), 380, 6);
+    expect(w.every((x) => x === MIN_BOX_WIDTH)).toBe(true);
+  });
+
+  it('handles empty, zero and invalid durations', () => {
+    expect(fitBoxWidths([], 400)).toEqual([]);
+    expect(fitBoxWidths([0, Number.NaN], 400)).toEqual([MIN_BOX_WIDTH, MIN_BOX_WIDTH]);
   });
 });

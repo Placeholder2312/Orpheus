@@ -136,10 +136,11 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   function shiftText(): string {
     if (!song) return '';
     const key = songKey(song);
-    if (!key) return 'Set a key in Admin to shift';
+    if (!key) return 'No key set for this song';
     const original = keyLabel(key, accidentals);
-    const yours = keyLabel(shiftKey(key, shift), accidentals);
-    return `Original ${original} → Yours ${yours}`;
+    if (shift === 0) return `Original key · tap Lower or Higher to change`;
+    const steps = Math.abs(shift);
+    return `Original ${original} · ${shift > 0 ? 'up' : 'down'} ${steps} semitone${steps === 1 ? '' : 's'}`;
   }
 
   function rootPitchClass(): number | null {
@@ -171,12 +172,12 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (pc === null) {
       button.textContent = 'Hold to hear —';
       button.disabled = true;
-      if (hint) hint.textContent = 'Set a key in Admin to use the pitch pipe.';
+      if (hint) hint.textContent = 'No key set for this song.';
       return;
     }
     button.textContent = `Hold to hear ${rootNoteName(pc, accidentals)}`;
     button.disabled = !player || player.isBusy || player.isPlaying;
-    if (hint) hint.textContent = `A4 = ${a4} Hz`;
+    if (hint) hint.textContent = 'Hold the button to hear your starting note.';
   }
 
   function syncShiftUi(): void {
@@ -247,21 +248,22 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const total = song.duration > 0 ? song.duration : 0;
     const rootPc = rootPitchClass();
     const rootLabel = rootPc === null ? 'Hold to hear —' : `Hold to hear ${rootNoteName(rootPc, accidentals)}`;
-    const rootHint = rootPc === null ? 'Set a key in Admin to use the pitch pipe.' : `A4 = ${a4} Hz`;
+    const rootHint = rootPc === null ? 'No key set for this song.' : 'Hold the button to hear your starting note.';
     root.innerHTML = `${topBar('set')}
       <main class="page">
         <div class="screen-head">
           <a class="btn" href="/" data-nav>${icon(icons.back)} Set</a>
-          <a class="btn" href="/pitch?song=${encodeURIComponent(song.id)}" data-nav>${icon(icons.mic)} Pitch</a>
+          <a class="btn" href="/pitch?song=${encodeURIComponent(song.id)}" data-nav>${icon(icons.mic)} Check pitch</a>
         </div>
         <section class="song-head">
           <h1>${esc(song.title || 'Untitled')}</h1>
           <p class="muted">${song.singers.length ? esc(song.singers.join(', ')) : 'No singers'}</p>
+          <div class="muted small key-caption">Your key</div>
           <div class="key-display" id="key-display">${esc(effectiveKeyText())}</div>
+          <div class="shift-text" id="shift-text">${esc(shiftText())}</div>
           <div class="shift-row">
-            <button type="button" class="icon-btn" id="shift-down" aria-label="Lower key one semitone" title="Lower key">${icon(icons.minus)}</button>
-            <div class="shift-text" id="shift-text">${esc(shiftText())}</div>
-            <button type="button" class="icon-btn" id="shift-up" aria-label="Raise key one semitone" title="Raise key">${icon(icons.plus)}</button>
+            <button type="button" class="shift-btn" id="shift-down" aria-label="Lower the key one semitone">${icon(icons.minus)} <span>Lower</span></button>
+            <button type="button" class="shift-btn" id="shift-up" aria-label="Raise the key one semitone">${icon(icons.plus)} <span>Higher</span></button>
           </div>
           <div id="shift-notice" class="warning-line" role="status" hidden></div>
         </section>
