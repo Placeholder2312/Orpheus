@@ -41,6 +41,25 @@ export function mountSet(root: HTMLElement): () => void {
     );
     track.style.width = `${layout.width}px`;
     track.style.height = `${layout.height}px`;
+    track.querySelectorAll<HTMLElement>('.transition-tape').forEach((tape) => {
+      const i = Number(tape.dataset.after);
+      const a = layout.boxes[i];
+      const b = layout.boxes[i + 1];
+      if (!a || !b) {
+        tape.hidden = true;
+        return;
+      }
+      tape.hidden = false;
+      const w = tape.offsetWidth;
+      const h = tape.offsetHeight;
+      if (view === 'horizontal') {
+        tape.style.left = `${(a.left + a.width + b.left) / 2 - w / 2}px`;
+        tape.style.top = `${a.top + a.height / 2 - h / 2}px`;
+      } else {
+        tape.style.left = `${a.left + a.width / 2 - w / 2}px`;
+        tape.style.top = `${(a.top + a.height + b.top) / 2 - h / 2}px`;
+      }
+    });
     boxes.forEach((box, i) => {
       const rect = layout.boxes[i];
       box.style.left = `${rect.left}px`;
@@ -243,6 +262,13 @@ export function mountSet(root: HTMLElement): () => void {
     if (!alive) return;
     currentSet = result.set;
     const { set, offline } = result;
+    const tapes = set.songs
+      .map((song, index) =>
+        song.transition && index < set.songs.length - 1
+          ? `<span class="transition-tape" data-after="${index}" aria-label="Transition into ${esc(set.songs[index + 1].title || 'the next song')}">transition</span>`
+          : '',
+      )
+      .join('');
     const boxes = set.songs
       .map((song) => {
         const key = songKey(song);
@@ -284,7 +310,7 @@ export function mountSet(root: HTMLElement): () => void {
         <div class="error" id="offline-error" role="alert" hidden></div>
         <div class="notice" id="offline-done" role="status" hidden></div>
         <div class="strip-wrap">
-          ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
+          ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}${tapes}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
         </div>
       </main>`;
     document.getElementById('download-offline')?.addEventListener('click', () => {

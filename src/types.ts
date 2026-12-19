@@ -14,6 +14,8 @@ export interface Song {
   duration: number;
   /** Plain text shown under the player; line breaks are kept. */
   lyrics: string;
+  /** True when a transition leads from this song into the next one. */
+  transition: boolean;
 }
 
 export interface OrpheusSet {

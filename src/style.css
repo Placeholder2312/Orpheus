@@ -473,6 +473,7 @@ h3 {
 }
 
 .set-strip.animating .song-box,
+.set-strip.animating .transition-tape,
 .set-strip.animating .set-track {
   transition: left 0.45s cubic-bezier(0.3, 0.7, 0.2, 1), top 0.45s cubic-bezier(0.3, 0.7, 0.2, 1),
     width 0.45s cubic-bezier(0.3, 0.7, 0.2, 1), height 0.45s cubic-bezier(0.3, 0.7, 0.2, 1);
@@ -807,6 +808,7 @@ h3 {
 
 @media (prefers-reduced-motion: reduce) {
   .set-strip.animating .song-box,
+  .set-strip.animating .transition-tape,
   .set-strip.animating .set-track {
     transition: none;
   }
@@ -882,4 +884,39 @@ h3 {
 textarea {
   line-height: 1.45;
   resize: vertical;
+}
+
+/* A strip of green tape joining two songs, as a reminder to think about the transition. */
+.transition-tape {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  padding: 3px 8px;
+  background: #3fcf73;
+  color: #06220f;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  border-radius: 0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.check-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  min-height: 44px;
+}
+
+.check-field input {
+  width: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  height: 22px;
+  padding: 0;
+  accent-color: var(--accent);
 }

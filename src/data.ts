@@ -39,7 +39,8 @@ function normalizeSong(raw: unknown): Song | null {
       ? value.duration
       : 0;
   const lyrics = typeof value.lyrics === 'string' ? value.lyrics : '';
-  return { id: value.id, title, singers, tonic, mode, instrumental, duration, lyrics };
+  const transition = value.transition === true;
+  return { id: value.id, title, singers, tonic, mode, instrumental, duration, lyrics, transition };
 }
 
 export function parseSet(raw: unknown): OrpheusSet {

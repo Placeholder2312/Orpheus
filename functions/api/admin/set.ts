@@ -18,6 +18,7 @@ interface StoredSong {
   instrumental: string;
   duration: number;
   lyrics: string;
+  transition: boolean;
 }
 
 function validateSet(body: unknown):
@@ -117,6 +118,7 @@ function validateSet(body: unknown):
       instrumental: song.instrumental.trim(),
       duration: song.duration,
       lyrics,
+      transition: song.transition === true,
     });
   }
 

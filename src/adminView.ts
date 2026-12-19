@@ -33,6 +33,7 @@ interface Draft {
   instrumental: string;
   duration: number;
   lyrics: string;
+  transition: boolean;
   upload: UploadState;
 }
 
@@ -57,6 +58,7 @@ function draftToSong(draft: Draft): Song {
     instrumental: draft.instrumental,
     duration: draft.duration,
     lyrics: draft.lyrics,
+    transition: draft.transition,
   };
 }
 
@@ -191,7 +193,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     return `<li class="song-item">
       <div class="song-info">
         <div class="song-title">${esc(title)}</div>
-        <div class="muted small">${esc(songKeyLabel(song, current.accidentals))} · ${song.duration > 0 ? formatTime(song.duration) : (song.instrumental ? 'length missing, re-upload the MP3' : 'no audio')}${song.singers.length ? ` · ${esc(song.singers.join(', '))}` : ''}</div>
+        <div class="muted small">${esc(songKeyLabel(song, current.accidentals))} · ${song.duration > 0 ? formatTime(song.duration) : (song.instrumental ? 'length missing, re-upload the MP3' : 'no audio')}${song.singers.length ? ` · ${esc(song.singers.join(', '))}` : ''}${song.transition ? ' · transition after' : ''}</div>
         ${warnings ? `<div class="warnings">${warnings}</div>` : ''}
       </div>
       <div class="song-actions">
@@ -233,6 +235,10 @@ export function mountAdmin(root: HTMLElement): () => void {
       <label class="field">
         <span class="label">Lyrics</span>
         <textarea id="f-lyrics" rows="10" placeholder="Lyrics, notes or cues. Line breaks are kept." ${disabled}>${esc(draft.lyrics)}</textarea>
+      </label>
+      <label class="check-field">
+        <input id="f-transition" type="checkbox"${draft.transition ? ' checked' : ''} ${disabled} />
+        <span>Transition into the next song</span>
       </label>
       <div class="field-row">
         <label class="field grow">
@@ -385,6 +391,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     const title = root.querySelector<HTMLInputElement>('#f-title');
     const singers = root.querySelector<HTMLInputElement>('#f-singers');
     const lyrics = root.querySelector<HTMLTextAreaElement>('#f-lyrics');
+    const transition = root.querySelector<HTMLInputElement>('#f-transition');
     const tonic = root.querySelector<HTMLSelectElement>('#f-tonic');
     const mode = root.querySelector<HTMLSelectElement>('#f-mode');
     const file = root.querySelector<HTMLInputElement>('#f-file');
@@ -400,6 +407,9 @@ export function mountAdmin(root: HTMLElement): () => void {
     singers?.addEventListener('input', () => {
       draft.singersText = singers.value;
       refreshWarnings();
+    });
+    transition?.addEventListener('change', () => {
+      draft.transition = transition.checked;
     });
     lyrics?.addEventListener('input', () => {
       draft.lyrics = lyrics.value;
@@ -437,6 +447,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           instrumental: song.instrumental,
           duration: song.duration,
           lyrics: song.lyrics,
+          transition: song.transition,
           upload: idleUpload(),
         }
       : {
@@ -449,6 +460,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           instrumental: '',
           duration: 0,
           lyrics: '',
+          transition: false,
           upload: idleUpload(),
         };
     render();
