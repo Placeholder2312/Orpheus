@@ -224,6 +224,20 @@ export async function downloadAudioToCache(key: string): Promise<void> {
   await cache.put(audioRequest(key), response.clone());
 }
 
+/** Removes saved audio that is no longer in the set (old uploads), so storage does not grow forever. */
+export async function pruneAudioCache(keep: readonly string[]): Promise<void> {
+  if (!('caches' in window)) return;
+  try {
+    const cache = await caches.open(AUDIO_CACHE_NAME);
+    const wanted = new Set(keep.filter(Boolean).map((key) => audioRequest(key).url));
+    for (const request of await cache.keys()) {
+      if (!wanted.has(request.url)) await cache.delete(request);
+    }
+  } catch {
+    // pruning is best effort
+  }
+}
+
 export async function fetchAudioBytes(key: string): Promise<ArrayBuffer> {
   if (!key) throw new Error('This song has no audio yet.');
   const cached = await getCachedAudio(key);

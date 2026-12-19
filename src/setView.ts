@@ -1,4 +1,4 @@
-import { downloadAudioToCache, isAudioCached, loadSet } from './data';
+import { downloadAudioToCache, isAudioCached, loadSet, pruneAudioCache } from './data';
 import { formatTime, layoutSet, type SetView } from './layout';
 import { getStoredShift, keyLabel, songKey } from './music';
 import { shiftKey } from './key';
@@ -86,6 +86,87 @@ export function mountSet(root: HTMLElement): () => void {
     }
   }
 
+  function audioKeys(): string[] {
+    const keys = (currentSet?.songs ?? []).map((song) => song.instrumental).filter(Boolean);
+    return Array.from(new Set(keys));
+  }
+
+  async function missingKeys(): Promise<string[]> {
+    const missing: string[] = [];
+    for (const key of audioKeys()) {
+      if (!(await isAudioCached(key))) missing.push(key);
+    }
+    return missing;
+  }
+
+  /** One-line "is the whole set safe to play with no signal" readout. */
+  async function updateStatus(syncing = false): Promise<void> {
+    const el = document.getElementById('offline-status');
+    if (!el || !alive) return;
+    const total = audioKeys().length;
+    if (total === 0) {
+      el.hidden = true;
+      return;
+    }
+    const missing = (await missingKeys()).length;
+    if (!alive) return;
+    el.hidden = false;
+    const done = total - missing;
+    if (missing === 0) {
+      el.className = 'offline-status ready';
+      el.innerHTML = `${icon(icons.check, 18)} <span>Ready offline · all ${total} song${total === 1 ? '' : 's'} saved</span>`;
+    } else if (syncing) {
+      el.className = 'offline-status busy';
+      el.innerHTML = `<span>Saving for offline · ${done} of ${total} saved…</span>`;
+    } else {
+      const online = navigator.onLine;
+      el.className = 'offline-status missing';
+      el.innerHTML = `${icon(icons.alert, 18)} <span>${missing} of ${total} song${total === 1 ? '' : 's'} not saved offline${online ? ' · tap Save offline' : ' · connect to save them'}</span>`;
+    }
+  }
+
+  /** Quietly saves any song that is not stored yet, once online and not on mobile data. */
+  async function autoSync(): Promise<void> {
+    if (downloading || !alive || !currentSet || !navigator.onLine) {
+      await updateStatus();
+      return;
+    }
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; type?: string } }).connection;
+    if (connection?.saveData || connection?.type === 'cellular') {
+      await updateStatus();
+      return;
+    }
+    const missing = await missingKeys();
+    if (!missing.length) {
+      await updateStatus();
+      return;
+    }
+    downloading = true;
+    await updateStatus(true);
+    for (const key of missing) {
+      if (!alive) return;
+      try {
+        await downloadAudioToCache(key);
+      } catch {
+        // stays marked as missing; retried next time the app is online
+      }
+      await refreshChecks();
+      await updateStatus(true);
+    }
+    downloading = false;
+    await refreshChecks();
+    await updateStatus();
+  }
+
+  const onOnline = (): void => {
+    void autoSync();
+  };
+  const onOffline = (): void => {
+    if (!downloading) void updateStatus();
+  };
+  window.addEventListener('online', onOnline);
+  window.addEventListener('offline', onOffline);
+
   function setProgress(done: number, total: number, label: string): void {
     const wrap = document.getElementById('offline-progress');
     const bar = document.getElementById('offline-bar');
@@ -154,6 +235,7 @@ export function mountSet(root: HTMLElement): () => void {
       doneEl.textContent = `Saved ${total} song${total === 1 ? '' : 's'} for offline.`;
     }
     await refreshChecks();
+    await updateStatus();
   }
 
   async function load(): Promise<void> {
@@ -193,6 +275,7 @@ export function mountSet(root: HTMLElement): () => void {
         <div class="set-actions"><button type="button" class="btn" id="download-offline" ${hasAudio ? '' : 'disabled'}>${icon(icons.download)} <span>Save offline</span></button>
           ${set.songs.length ? '<button type="button" class="btn" id="view-toggle"></button>' : ''}
         </div>
+        <div class="offline-status" id="offline-status" role="status" hidden></div>
         ${offline ? `<div class="warning-line">${icon(icons.alert, 16)} Offline — showing the last saved set.</div>` : ''}
         <div class="card" id="offline-progress" hidden>
           <div class="muted small" id="offline-label"></div>
@@ -216,11 +299,18 @@ export function mountSet(root: HTMLElement): () => void {
       resizeObserver.observe(stripEl);
     }
     void refreshChecks();
+    void updateStatus();
+    if (!offline) {
+      void pruneAudioCache(audioKeys());
+      void autoSync();
+    }
   }
 
   void load();
   return () => {
     alive = false;
+    window.removeEventListener('online', onOnline);
+    window.removeEventListener('offline', onOffline);
     resizeObserver?.disconnect();
     window.clearTimeout(animateTimer);
   };
