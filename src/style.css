@@ -878,10 +878,16 @@ h3 {
 }
 
 .lyrics {
-  font-size: 19px;
+  max-width: 36em;
+  margin: 0 auto;
+  font-size: clamp(18px, 4.8vw, 22px);
   line-height: 1.6;
+  letter-spacing: normal;
+  text-align: left;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+  color: var(--text);
 }
 
 textarea {
