@@ -43,6 +43,8 @@ interface Draft {
   title: string;
   singersText: string;
   tonic: number | null;
+  /** Key the MP3s are recorded in when it differs from the performance key; null = same. */
+  audioTonic: number | null;
   mode: KeyMode;
   instrumental: string;
   vocals: string;
@@ -91,6 +93,7 @@ function draftToSong(draft: Draft): Song {
     title: draft.title.trim(),
     singers: parseSingers(draft.singersText),
     tonic: draft.tonic,
+    audioTonic: draft.tonic === null || draft.audioTonic === draft.tonic ? null : draft.audioTonic,
     mode: draft.tonic === null ? null : draft.mode,
     instrumental: draft.instrumental,
     vocals: draft.vocals,
@@ -169,8 +172,9 @@ export function mountAdmin(root: HTMLElement): () => void {
     }
     const detected = keyLabel(result.best, current.accidentals);
     const runnerUp = keyLabel(result.runnerUp, current.accidentals);
-    const draftKey: KeyGuess | null =
-      draft.tonic === null ? null : { tonic: draft.tonic, mode: draft.mode };
+    // The analysis hears the MP3, so compare it with the key the MP3 is in, not the performance key.
+    const heardTonic = draft.audioTonic ?? draft.tonic;
+    const draftKey: KeyGuess | null = heardTonic === null ? null : { tonic: heardTonic, mode: draft.mode };
     const comparison = describeKeyComparison(result.best, draftKey, current.accidentals);
     const sourcePrefix = analysis.source === 'track' ? '' : `${PART_LABEL[analysis.source]} · `;
     return `<div class="analysis-result">
@@ -390,7 +394,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     return `<li class="song-item">
       <div class="song-info">
         <div class="song-title">${esc(title)}</div>
-        <div class="muted small">${esc(songKeyLabel(song, current.accidentals))} · ${song.duration > 0 ? formatTime(song.duration) : (partsOf(song).length ? 'length missing, re-upload the MP3' : 'no audio')}${song.singers.length ? ` · ${esc(song.singers.join(', '))}` : ''}${song.transition ? ' · transition after' : ''}${song.guitar ? ' <span class="badge">Guitar</span>' : ''}${song.instrumental ? ' <span class="badge">Track</span>' : ''}</div>
+        <div class="muted small">${esc(songKeyLabel(song, current.accidentals))}${song.audioTonic !== null && song.audioTonic !== undefined ? ` (MP3 in ${esc(noteNames(current.accidentals)[song.audioTonic])})` : ''} · ${song.duration > 0 ? formatTime(song.duration) : (partsOf(song).length ? 'length missing, re-upload the MP3' : 'no audio')}${song.singers.length ? ` · ${esc(song.singers.join(', '))}` : ''}${song.transition ? ' · transition after' : ''}${song.guitar ? ' <span class="badge">Guitar</span>' : ''}${song.instrumental ? ' <span class="badge">Track</span>' : ''}</div>
         ${warnings ? `<div class="warnings">${warnings}</div>` : ''}
       </div>
       <div class="song-actions">
@@ -412,6 +416,14 @@ export function mountAdmin(root: HTMLElement): () => void {
         names.map(
           (name, index) =>
             `<option value="${index}"${draft.tonic === index ? ' selected' : ''}>${name}</option>`,
+        ),
+      )
+      .join('');
+    const audioOptions = [`<option value="">Same as performance key</option>`]
+      .concat(
+        names.map(
+          (name, index) =>
+            `<option value="${index}"${draft.audioTonic === index ? ' selected' : ''}>${name}</option>`,
         ),
       )
       .join('');
@@ -457,7 +469,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       </label>
       <div class="field-row">
         <label class="field grow">
-          <span class="label">Key tonic</span>
+          <span class="label">Performance key</span>
           <select id="f-tonic" ${disabled}>${options}</select>
         </label>
         <label class="field grow">
@@ -468,6 +480,11 @@ export function mountAdmin(root: HTMLElement): () => void {
           </select>
         </label>
       </div>
+      <label class="field">
+        <span class="label">MP3 is recorded in (only if different)</span>
+        <select id="f-audio-tonic" ${disabled}>${audioOptions}</select>
+        <span class="muted small">Singers only see the performance key. The song page shifts the MP3 to it automatically.</span>
+      </label>
       ${analysisHtml(draft, current)}
       <label class="field">
         <span class="label">Cut audio to (optional)</span>
@@ -642,6 +659,11 @@ export function mountAdmin(root: HTMLElement): () => void {
       refreshWarnings();
       refreshAnalysis();
     });
+    root.querySelector<HTMLSelectElement>('#f-audio-tonic')?.addEventListener('change', (event) => {
+      const value = (event.target as HTMLSelectElement).value;
+      draft.audioTonic = value === '' ? null : Number(value);
+      refreshAnalysis();
+    });
     mode?.addEventListener('change', () => {
       draft.mode = mode.value === 'minor' ? 'minor' : 'major';
       refreshWarnings();
@@ -677,6 +699,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           title: song.title,
           singersText: song.singers.join(', '),
           tonic: song.tonic,
+          audioTonic: song.audioTonic ?? null,
           mode: song.mode ?? 'major',
           instrumental: song.instrumental,
           vocals: song.vocals ?? '',
@@ -692,6 +715,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           title: '',
           singersText: '',
           tonic: null,
+          audioTonic: null,
           mode: 'major',
           instrumental: '',
           vocals: '',

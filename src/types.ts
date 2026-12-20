@@ -10,6 +10,8 @@ export interface Song {
   singers: string[];
   tonic: number | null;
   mode: KeyMode | null;
+  /** Key the MP3s are recorded in, when different from the performance key (tonic). Null or missing means the same. */
+  audioTonic?: number | null;
   /** Backing track (instrumental). */
   instrumental: string;
   /** Optional guide vocal; empty or missing means none. */

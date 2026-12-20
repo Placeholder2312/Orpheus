@@ -136,3 +136,14 @@ export function storePosition(songId: string, seconds: number, duration: number,
     // storage can be unavailable; playback still works
   }
 }
+
+/**
+ * Semitones the audio must move to reach the performance key when the MP3 is recorded in a
+ * different key (shortest way, -5 to +6). Zero when the song has no separate audio key.
+ */
+export function baseShift(song: Pick<Song, 'tonic' | 'audioTonic'>): number {
+  if (song.tonic === null || song.tonic === undefined) return 0;
+  if (song.audioTonic === null || song.audioTonic === undefined) return 0;
+  const distance = (((song.tonic - song.audioTonic) % 12) + 12) % 12;
+  return distance > 6 ? distance - 12 : distance;
+}

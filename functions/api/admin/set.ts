@@ -14,6 +14,7 @@ interface StoredSong {
   title: string;
   singers: string[];
   tonic: number | null;
+  audioTonic: number | null;
   mode: 'major' | 'minor' | null;
   instrumental: string;
   vocals: string;
@@ -85,6 +86,19 @@ export function validateSet(body: unknown):
       tonic = song.tonic;
     }
 
+    let audioTonic: number | null = null;
+    if (song.audioTonic !== null && song.audioTonic !== undefined) {
+      if (
+        typeof song.audioTonic !== 'number' ||
+        !Number.isInteger(song.audioTonic) ||
+        song.audioTonic < 0 ||
+        song.audioTonic > 11
+      ) {
+        return { ok: false, error: `Song ${i} audioTonic must be 0-11 or null.` };
+      }
+      audioTonic = tonic !== null && song.audioTonic !== tonic ? song.audioTonic : null;
+    }
+
     let mode: 'major' | 'minor' | null = null;
     if (song.mode !== null && song.mode !== undefined) {
       if (song.mode !== 'major' && song.mode !== 'minor') {
@@ -122,6 +136,7 @@ export function validateSet(body: unknown):
       title: song.title,
       singers,
       tonic,
+      audioTonic,
       mode,
       instrumental: song.instrumental.trim(),
       vocals: typeof song.vocals === 'string' ? song.vocals.trim() : '',

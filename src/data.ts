@@ -35,6 +35,15 @@ export function normalizeSong(raw: unknown): Song | null {
       : null;
   const mode: KeyMode | null =
     tonic !== null && (value.mode === 'major' || value.mode === 'minor') ? value.mode : null;
+  const audioTonic =
+    tonic !== null &&
+    typeof value.audioTonic === 'number' &&
+    Number.isInteger(value.audioTonic) &&
+    value.audioTonic >= 0 &&
+    value.audioTonic <= 11 &&
+    value.audioTonic !== tonic
+      ? value.audioTonic
+      : null;
   const instrumental = typeof value.instrumental === 'string' ? value.instrumental : '';
   const vocals = typeof value.vocals === 'string' ? value.vocals : '';
   const guitar = typeof value.guitar === 'string' ? value.guitar : '';
@@ -44,7 +53,7 @@ export function normalizeSong(raw: unknown): Song | null {
       : 0;
   const lyrics = typeof value.lyrics === 'string' ? value.lyrics : '';
   const transition = value.transition === true;
-  return { id: value.id, title, singers, tonic, mode, instrumental, vocals, guitar, duration, lyrics, transition };
+  return { id: value.id, title, singers, tonic, mode, audioTonic, instrumental, vocals, guitar, duration, lyrics, transition };
 }
 
 export function parseSet(raw: unknown): OrpheusSet {

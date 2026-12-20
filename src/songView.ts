@@ -11,6 +11,7 @@ import {
   songKey,
   storePosition,
   storeShift,
+  baseShift,
 } from './music';
 import { TrackPlayer, type PlayerState } from './player';
 import { defaultMix, readMix, volumeToGain, writeMix, type MixLevels } from './mix';
@@ -333,7 +334,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     shift = clamped;
     stopRootTone();
     storeShift(song.id, shift);
-    player?.setShift(shift);
+    player?.setShift(baseShift(song) + shift);
     const notice = document.getElementById('shift-notice');
     if (notice) notice.hidden = true;
     syncShiftUi();
@@ -526,7 +527,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         }
       },
     });
-    player.setShift(shift);
+    player.setShift(baseShift(found) + shift);
     startPosition = getStoredPosition(found.id, found.duration);
     if (startPosition > 0) player.seek(startPosition);
     applyMix();

@@ -264,7 +264,7 @@ export class TrackPlayer {
         return;
       }
       this.stopNodes();
-      this.events.onNotice?.('Key shift is unavailable right now — playing the original.');
+      this.events.onNotice?.('Key change is unavailable right now — playing the recording as it is.');
     }
     if (run !== this.runId || this.destroyed) return;
     this.startPlain();
