@@ -218,15 +218,117 @@ export async function isAudioCached(key: string): Promise<boolean> {
   return !!(key && (await getCachedAudio(key)));
 }
 
+const STALL_MS = 20_000;
+const DOWNLOAD_ATTEMPTS = 3;
+const inFlight = new Map<string, Promise<void>>();
+
+class DownloadError extends Error {
+  constructor(
+    message: string,
+    readonly retry: boolean,
+  ) {
+    super(message);
+  }
+}
+
+/** True when the bytes start like an MP3 (an ID3 tag or an MPEG audio frame sync). */
+export function looksLikeMp3(bytes: Uint8Array): boolean {
+  if (bytes.length < 4) return false;
+  if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) return true;
+  return bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0;
+}
+
+/** Reads the whole body, giving up if no bytes arrive for STALL_MS (a dead connection can hang forever). */
+async function downloadBytes(url: string): Promise<Uint8Array<ArrayBuffer>> {
+  const controller = new AbortController();
+  let timer = window.setTimeout(() => controller.abort(), STALL_MS);
+  const bump = (): void => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => controller.abort(), STALL_MS);
+  };
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) {
+      throw new DownloadError(`Download failed (${response.status}).`, response.status >= 500 || response.status === 429);
+    }
+    if ((response.headers.get('content-type') ?? '').includes('text/html')) {
+      throw new DownloadError('The server sent a web page instead of audio.', false);
+    }
+    const expected = Number(response.headers.get('content-length')) || 0;
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    const reader = response.body?.getReader();
+    if (reader) {
+      for (;;) {
+        bump();
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.length;
+      }
+    } else {
+      const whole = new Uint8Array(await response.arrayBuffer());
+      chunks.push(whole);
+      received = whole.length;
+    }
+    if (expected && received < expected) throw new DownloadError('The download was cut short.', true);
+    const bytes = new Uint8Array(new ArrayBuffer(received));
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    if (!looksLikeMp3(bytes)) throw new DownloadError('The downloaded file is not a valid MP3.', true);
+    return bytes;
+  } catch (caught) {
+    if (caught instanceof DownloadError) throw caught;
+    throw new DownloadError(
+      controller.signal.aborted ? 'The connection stalled.' : 'Network error while downloading.',
+      true,
+    );
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+async function fetchIntoCache(key: string): Promise<void> {
+  let lastError = new Error('Download failed.');
+  for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt++) {
+    try {
+      const bytes = await downloadBytes(audioUrl(key));
+      const cache = await caches.open(AUDIO_CACHE_NAME);
+      // Only a complete, checked file is ever stored, so a half download can never be played.
+      try {
+        await cache.put(
+          audioRequest(key),
+          new Response(bytes, { headers: { 'Content-Type': 'audio/mpeg', 'Content-Length': String(bytes.length) } }),
+        );
+      } catch (caught) {
+        if (caught instanceof DOMException && caught.name === 'QuotaExceededError') {
+          throw new DownloadError('Not enough storage on this phone to save this song.', false);
+        }
+        throw new DownloadError('Could not save the song on this phone.', false);
+      }
+      return;
+    } catch (caught) {
+      lastError = caught instanceof Error ? caught : lastError;
+      if (!(caught instanceof DownloadError) || !caught.retry || attempt === DOWNLOAD_ATTEMPTS) break;
+      await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+    }
+  }
+  throw lastError;
+}
+
 export async function downloadAudioToCache(key: string): Promise<void> {
   if (!key) throw new Error('This song has no audio.');
   if (!('caches' in window)) throw new Error('Cache Storage is not available in this browser.');
-  const existing = await getCachedAudio(key);
-  if (existing) return;
-  const response = await fetch(audioUrl(key));
-  if (!response.ok) throw new Error(`Download failed (${response.status}).`);
-  const cache = await caches.open(AUDIO_CACHE_NAME);
-  await cache.put(audioRequest(key), response.clone());
+  if (await getCachedAudio(key)) return;
+  // One download per file at a time, even if the auto-sync and the button overlap.
+  const running = inFlight.get(key);
+  if (running) return running;
+  const job = fetchIntoCache(key).finally(() => inFlight.delete(key));
+  inFlight.set(key, job);
+  return job;
 }
 
 /** Removes saved audio that is no longer in the set (old uploads), so storage does not grow forever. */
@@ -270,6 +372,8 @@ export async function downloadSongAudio(
 ): Promise<void> {
   const keys = songAudioKeys(song);
   if (!keys.length) throw new Error('This song has no audio.');
+  // Ask the browser not to evict the saved songs when storage gets tight (best effort).
+  void navigator.storage?.persist?.().catch(() => {});
   for (const key of keys) await downloadAudioToCache(key);
 }
 
