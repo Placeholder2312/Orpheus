@@ -157,7 +157,7 @@ export function drawDial(
       ctx.lineTo(tx + half, stripY + 32);
       ctx.stroke();
       ctx.font = '700 10px system-ui, sans-serif';
-      ctx.fillText('START', tx, stripY + 44);
+      ctx.fillText('SCALE', tx, stripY + 44);
     } else {
       const left = tx < 24;
       ctx.font = '700 12px system-ui, sans-serif';
