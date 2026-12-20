@@ -1,3 +1,4 @@
+import { AppError } from './errors';
 import {
   mixAndResample,
   TARGET_SAMPLE_RATE,
@@ -57,7 +58,7 @@ function analyzeInWorker(
     try {
       worker = new Worker(new URL('./keyAudio.worker.ts', import.meta.url), { type: 'module' });
     } catch {
-      reject(new Error('Audio analysis is not supported in this browser.'));
+      reject(new AppError('K-WORKER', 'Audio analysis is not supported in this browser.'));
       return;
     }
     let settled = false;
@@ -84,9 +85,9 @@ function analyzeInWorker(
     worker.onmessage = (event: MessageEvent<KeyAnalysisResult>) => {
       const result = event.data;
       if (result && (result.status === 'ok' || result.status === 'inconclusive')) succeed(result);
-      else fail(new Error('Audio analysis returned an unexpected result.'));
+      else fail(new AppError('K-RESULT', 'Audio analysis returned an unexpected result.'));
     };
-    worker.onerror = (event) => fail(new Error(event.message || 'Audio analysis failed.'));
+    worker.onerror = (event) => fail(new AppError('K-RUN', event.message || 'Audio analysis failed.'));
     worker.postMessage({ samples, sampleRate: TARGET_SAMPLE_RATE, a4 }, [samples.buffer as ArrayBuffer]);
   });
 }

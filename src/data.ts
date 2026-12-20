@@ -1,6 +1,8 @@
 import type { Accidentals, OrpheusSet, Song } from './types';
 import type { KeyMode } from './key';
 
+import { AppError } from './errors';
+
 export const PASSWORD_KEY = 'orpheus.adminPassword';
 export const SET_KEY = 'orpheus.set.v1';
 export const MAX_MP3_BYTES = 20 * 1024 * 1024;
@@ -76,21 +78,23 @@ export function saveSavedSet(set: OrpheusSet): void {
   }
 }
 
-export async function loadSet(): Promise<{ set: OrpheusSet; offline: boolean }> {
+export async function loadSet(): Promise<{ set: OrpheusSet; offline: boolean; error?: string }> {
+  let error: string | undefined;
   if (navigator.onLine) {
     try {
       // A dead connection can hang instead of failing; fall back to the saved set after 4 s.
       const response = await fetch('/api/set', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
-      if (!response.ok) throw new Error(`Set request failed (${response.status})`);
+      if (!response.ok) throw new AppError(`S-${response.status}`, `Set request failed (${response.status})`);
       const set = parseSet(await response.json());
       saveSavedSet(set);
       return { set, offline: false };
-    } catch {
-      // fall through to the last saved copy
+    } catch (caught) {
+      // fall through to the last saved copy, remembering why so the Set screen can say so
+      error = caught instanceof AppError ? caught.code : caught instanceof DOMException && caught.name === 'TimeoutError' ? 'S-TIMEOUT' : 'S-NET';
     }
   }
   const saved = readSavedSet();
-  return { set: saved ?? defaultSet(), offline: true };
+  return { set: saved ?? defaultSet(), offline: true, error };
 }
 
 export function getStoredPassword(): string {
@@ -130,7 +134,7 @@ export async function putSet(password: string, set: OrpheusSet): Promise<Orpheus
     },
     body: JSON.stringify({ accidentals: set.accidentals, a4: set.a4, songs: set.songs }),
   });
-  if (!response.ok) throw new Error(await responseError(response));
+  if (!response.ok) throw new AppError(`A-${response.status}`, await responseError(response));
   const saved = parseSet(await response.json());
   saveSavedSet(saved);
   return saved;
@@ -155,9 +159,9 @@ export function uploadMp3(
         try {
           const data = JSON.parse(xhr.responseText) as { key?: string };
           if (typeof data.key === 'string' && data.key) resolve({ key: data.key });
-          else reject(new Error('Upload response did not include a key.'));
+          else reject(new AppError('U-KEY', 'Upload response did not include a key.'));
         } catch {
-          reject(new Error('Could not read the upload response.'));
+          reject(new AppError('U-RESP', 'Could not read the upload response.'));
         }
         return;
       }
@@ -173,9 +177,9 @@ export function uploadMp3(
           // keep status message
         }
       }
-      reject(new Error(message));
+      reject(new AppError(`U-${xhr.status}`, message));
     };
-    xhr.onerror = () => reject(new Error('Network error while uploading.'));
+    xhr.onerror = () => reject(new AppError('U-NET', 'Network error while uploading.'));
     const form = new FormData();
     form.append('file', file, file.name || 'track.mp3');
     xhr.send(form);
@@ -188,7 +192,7 @@ export async function decodeDuration(file: File): Promise<number> {
     const data = await file.arrayBuffer();
     const buffer = await context.decodeAudioData(data);
     if (!Number.isFinite(buffer.duration) || buffer.duration <= 0) {
-      throw new Error('Could not read the audio duration.');
+      throw new AppError('U-DUR', 'Could not read the audio duration.');
     }
     return buffer.duration;
   } finally {
@@ -222,12 +226,13 @@ const STALL_MS = 20_000;
 const DOWNLOAD_ATTEMPTS = 3;
 const inFlight = new Map<string, Promise<void>>();
 
-class DownloadError extends Error {
+class DownloadError extends AppError {
   constructor(
+    code: string,
     message: string,
     readonly retry: boolean,
   ) {
-    super(message);
+    super(code, message);
   }
 }
 
@@ -249,10 +254,10 @@ async function downloadBytes(url: string): Promise<Uint8Array<ArrayBuffer>> {
   try {
     const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) {
-      throw new DownloadError(`Download failed (${response.status}).`, response.status >= 500 || response.status === 429);
+      throw new DownloadError(`D-${response.status}`, `Download failed (${response.status}).`, response.status >= 500 || response.status === 429);
     }
     if ((response.headers.get('content-type') ?? '').includes('text/html')) {
-      throw new DownloadError('The server sent a web page instead of audio.', false);
+      throw new DownloadError('D-HTML', 'The server sent a web page instead of audio.', false);
     }
     const expected = Number(response.headers.get('content-length')) || 0;
     const chunks: Uint8Array[] = [];
@@ -271,19 +276,21 @@ async function downloadBytes(url: string): Promise<Uint8Array<ArrayBuffer>> {
       chunks.push(whole);
       received = whole.length;
     }
-    if (expected && received < expected) throw new DownloadError('The download was cut short.', true);
+    if (expected && received < expected) throw new DownloadError('D-SHORT', 'The download was cut short.', true);
     const bytes = new Uint8Array(new ArrayBuffer(received));
     let offset = 0;
     for (const chunk of chunks) {
       bytes.set(chunk, offset);
       offset += chunk.length;
     }
-    if (!looksLikeMp3(bytes)) throw new DownloadError('The downloaded file is not a valid MP3.', true);
+    if (!looksLikeMp3(bytes)) throw new DownloadError('D-MP3', 'The downloaded file is not a valid MP3.', true);
     return bytes;
   } catch (caught) {
     if (caught instanceof DownloadError) throw caught;
+    const stalled = controller.signal.aborted;
     throw new DownloadError(
-      controller.signal.aborted ? 'The connection stalled.' : 'Network error while downloading.',
+      stalled ? 'D-STALL' : 'D-NET',
+      stalled ? 'The connection stalled.' : 'Network error while downloading.',
       true,
     );
   } finally {
@@ -292,7 +299,7 @@ async function downloadBytes(url: string): Promise<Uint8Array<ArrayBuffer>> {
 }
 
 async function fetchIntoCache(key: string): Promise<void> {
-  let lastError = new Error('Download failed.');
+  let lastError: Error = new AppError('D-GEN', 'Download failed.');
   for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt++) {
     try {
       const bytes = await downloadBytes(audioUrl(key));
@@ -305,9 +312,9 @@ async function fetchIntoCache(key: string): Promise<void> {
         );
       } catch (caught) {
         if (caught instanceof DOMException && caught.name === 'QuotaExceededError') {
-          throw new DownloadError('Not enough storage on this phone to save this song.', false);
+          throw new DownloadError('D-QUOTA', 'Not enough storage on this phone to save this song.', false);
         }
-        throw new DownloadError('Could not save the song on this phone.', false);
+        throw new DownloadError('D-SAVE', 'Could not save the song on this phone.', false);
       }
       return;
     } catch (caught) {
@@ -320,8 +327,8 @@ async function fetchIntoCache(key: string): Promise<void> {
 }
 
 export async function downloadAudioToCache(key: string): Promise<void> {
-  if (!key) throw new Error('This song has no audio.');
-  if (!('caches' in window)) throw new Error('Cache Storage is not available in this browser.');
+  if (!key) throw new AppError('D-NOAUDIO', 'This song has no audio.');
+  if (!('caches' in window)) throw new AppError('D-NOCACHE', 'Cache Storage is not available in this browser.');
   if (await getCachedAudio(key)) return;
   // One download per file at a time, even if the auto-sync and the button overlap.
   const running = inFlight.get(key);
@@ -371,22 +378,22 @@ export async function downloadSongAudio(
   song: Pick<Song, 'instrumental' | 'vocals' | 'guitar'>,
 ): Promise<void> {
   const keys = songAudioKeys(song);
-  if (!keys.length) throw new Error('This song has no audio.');
+  if (!keys.length) throw new AppError('D-NOAUDIO', 'This song has no audio.');
   // Ask the browser not to evict the saved songs when storage gets tight (best effort).
   void navigator.storage?.persist?.().catch(() => {});
   for (const key of keys) await downloadAudioToCache(key);
 }
 
 export async function fetchAudioBytes(key: string): Promise<ArrayBuffer> {
-  if (!key) throw new Error('This song has no audio yet.');
+  if (!key) throw new AppError('P-NOKEY', 'This song has no audio yet.');
   const cached = await getCachedAudio(key);
   if (cached) return cached.arrayBuffer();
   let response: Response;
   try {
     response = await fetch(audioUrl(key));
   } catch {
-    throw new Error('This song is not saved offline and the network is unavailable.');
+    throw new AppError('P-OFFLINE', 'This song is not saved offline and the network is unavailable.');
   }
-  if (!response.ok) throw new Error(`Could not load audio (${response.status}).`);
+  if (!response.ok) throw new AppError(`P-${response.status}`, `Could not load audio (${response.status}).`);
   return response.arrayBuffer();
 }

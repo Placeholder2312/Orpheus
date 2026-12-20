@@ -344,6 +344,7 @@ export function mountSet(root: HTMLElement): () => void {
     }
     void refreshChecks();
     void updateStatus();
+    if (result.error) showOnlineError(`Could not reach the server, showing your saved set. [${result.error}]`);
     if (!offline) {
       void pruneAudioCache(allAudioKeys());
       void autoSync();

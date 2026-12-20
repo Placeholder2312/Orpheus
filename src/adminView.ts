@@ -15,6 +15,7 @@ import { parseCutSeconds, trimMp3 } from './mp3Trim';
 import { describeKeyComparison, keyLabel, songKeyLabel } from './music';
 import { PART_LABEL, PART_ORDER, type PartKind } from './parts';
 import type { Accidentals, OrpheusSet, Song } from './types';
+import { errorCode } from './errors';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
 
 const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -287,7 +288,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         if (caught instanceof DOMException && caught.name === 'AbortError') {
           analysis = null;
         } else {
-          analysis = { active: false, source, result: null, error: "Couldn't analyze this audio." };
+          analysis = { active: false, source, result: null, error: `Couldn't analyze this audio. [${errorCode(caught)}]` };
         }
         refreshAnalysis();
       }

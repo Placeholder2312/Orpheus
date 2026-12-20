@@ -13,21 +13,21 @@ import { WakeLockHolder } from './wakeLock';
 import { RootTone, rootNoteName } from './tone';
 import pitchWorkletUrl from './pitch-worklet?worker&url';
 import type { OrpheusSet, Song } from './types';
+import { AppError, errorMessage } from './errors';
 import { esc, icon, icons, topBar } from './ui';
 
 function describeMicError(caught: unknown): string {
   const name = caught instanceof DOMException ? caught.name : '';
   if (name === 'NotAllowedError' || name === 'SecurityError') {
-    return 'Microphone permission was denied. Allow microphone access for this site in Chrome, then tap Start mic again.';
+    return `Microphone permission was denied. Allow microphone access for this site in Chrome, then tap Start mic again. [M-${name}]`;
   }
   if (name === 'NotFoundError' || name === 'OverconstrainedError') {
-    return 'No microphone was found on this device.';
+    return `No microphone was found on this device. [M-${name}]`;
   }
   if (name === 'NotReadableError') {
-    return 'The microphone is busy or could not be opened.';
+    return `The microphone is busy or could not be opened. [M-${name}]`;
   }
-  if (caught instanceof Error && caught.message) return caught.message;
-  return 'Could not start the microphone.';
+  return errorMessage(caught, 'Could not start the microphone.');
 }
 
 export function mountPitch(root: HTMLElement): () => void {
@@ -321,11 +321,11 @@ export function mountPitch(root: HTMLElement): () => void {
       errorEl.textContent = '';
     }
     if (!navigator.mediaDevices?.getUserMedia) {
-      showMicError('Microphone is not supported in this browser.');
+      showMicError('Microphone is not supported in this browser. [M-UNSUPPORTED]');
       return;
     }
     if (!window.isSecureContext) {
-      showMicError('Microphone needs HTTPS or localhost.');
+      showMicError('Microphone needs HTTPS or localhost. [M-INSECURE]');
       return;
     }
     const run = ++micRun;
@@ -350,7 +350,7 @@ export function mountPitch(root: HTMLElement): () => void {
         return;
       }
       if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') {
-        throw new Error('AudioWorklet is not supported in this browser.');
+        throw new AppError('M-WORKLET', 'AudioWorklet is not supported in this browser.');
       }
       await ctx.audioWorklet.addModule(pitchWorkletUrl);
       await resume;

@@ -1,4 +1,5 @@
 import SignalsmithStretch, { type StretchNode } from 'signalsmith-stretch';
+import { errorCode, errorMessage } from './errors';
 import { MAX_SHIFT, MIN_SHIFT } from './music';
 import { OPTIONAL_PARTS, PART_LABEL, PART_ORDER, type PartKind } from './parts';
 import { WakeLockHolder } from './wakeLock';
@@ -333,6 +334,7 @@ export class TrackPlayer {
       }
       // Optional parts load together; one that fails is skipped with a notice and never blocks playback.
       const failed: PartKind[] = [];
+      const failCodes: string[] = [];
       await Promise.all(
         OPTIONAL_PARTS.map(async (kind) => {
           const loader = load[kind as 'vocals' | 'guitar'];
@@ -343,8 +345,9 @@ export class TrackPlayer {
             const buffer = await context.decodeAudioData(bytes);
             if (this.destroyed) return;
             this.buffers[kind] = buffer;
-          } catch {
+          } catch (caught) {
             failed.push(kind);
+            failCodes.push(errorCode(caught));
           }
         }),
       );
@@ -353,14 +356,14 @@ export class TrackPlayer {
       if (fresh.length) {
         fresh.forEach((kind) => this.noticeShown.add(kind));
         const names = fresh.map((kind) => PART_LABEL[kind]).join(' and ');
-        this.events.onNotice?.(`${names} could not be loaded — playing without ${fresh.length > 1 ? 'them' : 'it'}.`);
+        this.events.onNotice?.(`${names} could not be loaded — playing without ${fresh.length > 1 ? 'them' : 'it'}. [${failCodes[0] ?? 'E-GEN'}]`);
       }
       const duration = this.bufferDuration();
       const startAt = this.offset >= duration - 0.02 ? 0 : this.offset;
       await this.begin(startAt);
     } catch (error) {
       if (this.destroyed) return;
-      const message = error instanceof Error ? error.message : 'Could not play this audio.';
+      const message = errorMessage(error, 'Could not play this audio.');
       this.setState('error');
       this.events.onError(message);
     }

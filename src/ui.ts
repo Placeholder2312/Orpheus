@@ -90,7 +90,4 @@ export function esc(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
-export function errorMessage(error: unknown, fallback = 'Something went wrong.'): string {
-  if (typeof error === 'string' && error) return error;
-  return error instanceof Error && error.message ? error.message : fallback;
-}
+export { errorMessage } from './errors';
