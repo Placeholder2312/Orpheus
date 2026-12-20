@@ -136,6 +136,12 @@ export function mountAdmin(root: HTMLElement): () => void {
   let error = '';
   let notice = '';
   let busy = false;
+  let settingsOpen = false; // the settings card stays collapsed unless opened
+  const onToggle = (event: Event): void => {
+    const target = event.target as HTMLElement;
+    if (target.classList?.contains('settings-card')) settingsOpen = (target as HTMLDetailsElement).open;
+  };
+  root.addEventListener('toggle', onToggle, true);
   let editing: Draft | null = null;
   const uploadTokens: Record<PartKind, number> = { vocals: 0, guitar: 0, track: 0 };
   const cancelUploads = (): void => {
@@ -347,13 +353,12 @@ export function mountAdmin(root: HTMLElement): () => void {
       .join('');
     const newEditor = editing && editing.isNew ? `<li class="song-item editing">${renderEditor(current)}</li>` : '';
 
-    return `<section class="card">
-      <div class="section-head">
-        <div>
-          <h2>Set settings</h2>
-          <p class="muted small">Version ${current.version} · saved changes go live immediately.</p>
-        </div>
-      </div>
+    return `<details class="card settings-card"${settingsOpen ? ' open' : ''}>
+      <summary>
+        <span class="settings-title">Set settings</span>
+        <span class="muted small">Version ${current.version}</span>
+      </summary>
+      <p class="muted small">Saved changes go live immediately.</p>
       <div class="field">
         <span class="label">Accidentals</span>
         <div class="row">
@@ -369,7 +374,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         </div>
         <p class="muted small">400-470 Hz (default 440).</p>
       </div>
-    </section>
+    </details>
     <section class="card">
       <div class="section-head">
         <div>
@@ -869,6 +874,7 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   return () => {
     alive = false;
+    root.removeEventListener('toggle', onToggle, true);
     clearAnalysis();
     cancelUploads();
     loadToken++;

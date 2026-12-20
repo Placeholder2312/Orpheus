@@ -1225,3 +1225,36 @@ textarea {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.settings-card > summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  list-style: none;
+  min-height: 24px;
+}
+
+.settings-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-card > summary::after {
+  content: '▸';
+  color: var(--muted);
+  margin-left: auto;
+}
+
+.settings-card[open] > summary::after {
+  content: '▾';
+}
+
+.settings-title {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.settings-card[open] > summary {
+  margin-bottom: 8px;
+}
