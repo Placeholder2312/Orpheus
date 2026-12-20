@@ -574,7 +574,10 @@ export function mountAdmin(root: HTMLElement): () => void {
         } else if (action === 'edit') {
           const id = button.dataset.id;
           const song = set?.songs.find((item) => item.id === id);
-          if (song) openEditor(song);
+          if (song) {
+            openEditor(song);
+            if (editing && editing.duration <= 0) void healDuration(editing);
+          }
         } else if (action === 'up' || action === 'down') {
           const id = button.dataset.id;
           if (!set || !id || busy) return;
@@ -703,6 +706,21 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   function setUpload(draft: Draft, kind: PartKind, state: UploadState): void {
     draft.uploads[kind] = state;
+  }
+
+  /** A song saved without a length (older uploads) gets it read from its saved audio when opened. */
+  async function healDuration(draft: Draft): Promise<void> {
+    const key = draft.vocals || draft.guitar || draft.instrumental;
+    if (!key) return;
+    try {
+      const bytes = await fetchAudioBytes(key);
+      const duration = await decodeDuration(new File([bytes], 'audio.mp3', { type: 'audio/mpeg' }));
+      if (!alive || editing !== draft || draft.duration > 0) return;
+      draft.duration = Math.round(duration * 1000) / 1000;
+      render();
+    } catch {
+      // the length can still be set by re-uploading the file
+    }
   }
 
   async function handleUpload(chosen: File, draft: Draft, kind: PartKind): Promise<void> {
