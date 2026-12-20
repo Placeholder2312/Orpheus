@@ -14,6 +14,8 @@ export interface Song {
   instrumental: string;
   /** Optional guide vocal; empty or missing means none. */
   vocals?: string;
+  /** Optional guitar part; empty or missing means none. */
+  guitar?: string;
   duration: number;
   /** Plain text shown under the player; line breaks are kept. */
   lyrics: string;

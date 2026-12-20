@@ -17,6 +17,7 @@ interface StoredSong {
   mode: 'major' | 'minor' | null;
   instrumental: string;
   vocals: string;
+  guitar: string;
   duration: number;
   lyrics: string;
   transition: boolean;
@@ -101,6 +102,9 @@ export function validateSet(body: unknown):
     if (song.vocals !== undefined && typeof song.vocals !== 'string') {
       return { ok: false, error: `Song ${i} vocals must be a string.` };
     }
+    if (song.guitar !== undefined && typeof song.guitar !== 'string') {
+      return { ok: false, error: `Song ${i} guitar must be a string.` };
+    }
     if (typeof song.duration !== 'number' || !Number.isFinite(song.duration) || song.duration < 0) {
       return { ok: false, error: `Song ${i} duration must be a non-negative number.` };
     }
@@ -121,6 +125,7 @@ export function validateSet(body: unknown):
       mode,
       instrumental: song.instrumental.trim(),
       vocals: typeof song.vocals === 'string' ? song.vocals.trim() : '',
+      guitar: typeof song.guitar === 'string' ? song.guitar.trim() : '',
       duration: song.duration,
       lyrics,
       transition: song.transition === true,

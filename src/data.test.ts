@@ -88,6 +88,29 @@ describe('storage configuration', () => {
     });
   });
 
+  it('normalizes guitar and defaults it to empty', () => {
+    const set = parseSet({
+      version: 1,
+      accidentals: 'sharp',
+      songs: [
+        { id: 'a', instrumental: 'audio/t.mp3', guitar: 'audio/g.mp3' },
+        { id: 'b', instrumental: 'audio/t.mp3', guitar: 7 },
+        { id: 'c', instrumental: 'audio/t.mp3' },
+      ],
+    });
+    expect(set.songs.map((song) => song.guitar)).toEqual(['audio/g.mp3', '', '']);
+  });
+
+  it('lists track, vocals and guitar keys for offline checks', () => {
+    expect(
+      songAudioKeys({ instrumental: 'audio/t.mp3', vocals: 'audio/v.mp3', guitar: 'audio/g.mp3' }),
+    ).toEqual(['audio/t.mp3', 'audio/v.mp3', 'audio/g.mp3']);
+    expect(songAudioKeys({ instrumental: 'audio/t.mp3', guitar: 'audio/g.mp3' })).toEqual([
+      'audio/t.mp3',
+      'audio/g.mp3',
+    ]);
+  });
+
   it('lists both audio keys for offline checks, without duplicates', () => {
     expect(
       songAudioKeys({ instrumental: 'audio/track.mp3', vocals: 'audio/vocals.mp3' }),
@@ -135,6 +158,14 @@ describe('offline audio readiness', () => {
     const song = { instrumental: 'audio/track.mp3', vocals: 'audio/vocals.mp3' };
     expect(await isSongAudioCached(song)).toBe(false);
     stored.add(`${origin}/api/audio/audio/vocals.mp3`);
+    expect(await isSongAudioCached(song)).toBe(true);
+  });
+
+  it('needs the guitar cached too before a song with guitar is ready offline', async () => {
+    const stored = stubCache(['audio/track.mp3', 'audio/vocals.mp3']);
+    const song = { instrumental: 'audio/track.mp3', vocals: 'audio/vocals.mp3', guitar: 'audio/guitar.mp3' };
+    expect(await isSongAudioCached(song)).toBe(false);
+    stored.add(`${origin}/api/audio/audio/guitar.mp3`);
     expect(await isSongAudioCached(song)).toBe(true);
   });
 

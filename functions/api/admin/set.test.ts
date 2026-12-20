@@ -28,6 +28,23 @@ describe('validateSet', () => {
     }
   });
 
+  it('accepts and trims a guitar key, and defaults it to empty', () => {
+    const withGuitar = validateSet({
+      accidentals: 'sharp',
+      songs: [song({ guitar: '  audio/guitar-cccccccc.mp3 ' })],
+    });
+    expect(withGuitar.ok).toBe(true);
+    if (withGuitar.ok) expect(withGuitar.songs[0].guitar).toBe('audio/guitar-cccccccc.mp3');
+    const legacy = validateSet({ accidentals: 'sharp', songs: [song()] });
+    expect(legacy.ok).toBe(true);
+    if (legacy.ok) expect(legacy.songs[0].guitar).toBe('');
+  });
+
+  it('rejects a non-string guitar value', () => {
+    const result = validateSet({ accidentals: 'sharp', songs: [song({ guitar: 5 })] });
+    expect(result).toEqual({ ok: false, error: 'Song 0 guitar must be a string.' });
+  });
+
   it('defaults missing vocals to an empty string for legacy songs', () => {
     const result = validateSet({ accidentals: 'sharp', songs: [song()] });
     expect(result.ok).toBe(true);

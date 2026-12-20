@@ -30,12 +30,22 @@ describe('mix levels', () => {
       getItem: (key: string) => stored.get(key) ?? null,
       setItem: (key: string, value: string) => stored.set(key, value),
     });
-    writeMix('song-a', { track: 30.4, vocals: 65.6 });
-    writeMix('song-b', { track: 80, vocals: 120 });
-    expect(readMix('song-a')).toEqual({ track: 30, vocals: 66 });
-    expect(readMix('song-b')).toEqual({ track: 80, vocals: 100 });
-    expect(readMix('song-c')).toEqual({ track: 100, vocals: 100 });
+    writeMix('song-a', { track: 30.4, vocals: 65.6, guitar: 12.2 });
+    writeMix('song-b', { track: 80, vocals: 120, guitar: -5 });
+    expect(readMix('song-a')).toEqual({ track: 30, vocals: 66, guitar: 12 });
+    expect(readMix('song-b')).toEqual({ track: 80, vocals: 100, guitar: 0 });
+    expect(readMix('song-c')).toEqual({ track: 100, vocals: 100, guitar: 100 });
     stored.set('orpheus.mix.broken', '{not json');
-    expect(readMix('broken')).toEqual({ track: 100, vocals: 100 });
+    expect(readMix('broken')).toEqual({ track: 100, vocals: 100, guitar: 100 });
+  });
+
+  it('reads levels saved before guitar existed and gives guitar full volume', () => {
+    const stored = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+    });
+    stored.set('orpheus.mix.old', JSON.stringify({ track: 40, vocals: 70 }));
+    expect(readMix('old')).toEqual({ track: 40, vocals: 70, guitar: 100 });
   });
 });

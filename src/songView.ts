@@ -13,7 +13,8 @@ import {
   storeShift,
 } from './music';
 import { TrackPlayer, type PlayerState } from './player';
-import { readMix, volumeToGain, writeMix } from './mix';
+import { defaultMix, readMix, volumeToGain, writeMix, type MixLevels } from './mix';
+import { PART_LABEL, PART_ORDER, partKey, type PartKind } from './parts';
 import { RootTone, rootFrequency, rootNoteName } from './tone';
 import type { OrpheusSet, Song } from './types';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
@@ -53,9 +54,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let accidentals: OrpheusSet['accidentals'] = 'sharp';
   let a4 = 440;
   let shift = 0;
-  let mix = { track: 100, vocals: 100 };
-  let mutedTrack = false;
-  let mutedVocals = false;
+  let mix: MixLevels = defaultMix();
+  const muted: Record<PartKind, boolean> = { vocals: false, guitar: false, track: false };
   let dragging = false;
   let wakeLock: WakeLockSentinel | null = null;
   let lastTimeUpdate = 0;
@@ -237,56 +237,60 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
   function applyMix(): void {
     if (!player) return;
-    player.setTrackVolume(mutedTrack ? 0 : volumeToGain(mix.track));
-    player.setVocalsVolume(mutedVocals ? 0 : volumeToGain(mix.vocals));
+    for (const kind of PART_ORDER) player.setVolume(kind, muted[kind] ? 0 : volumeToGain(mix[kind]));
   }
 
-  function setMuted(kind: 'track' | 'vocals', muted: boolean): void {
-    if (kind === 'track') mutedTrack = muted;
-    else mutedVocals = muted;
+  function setMuted(kind: PartKind, isMuted: boolean): void {
+    muted[kind] = isMuted;
+    const name = PART_LABEL[kind].toLowerCase();
     const button = document.getElementById(`mute-${kind}`);
     if (button) {
-      button.setAttribute('aria-pressed', String(muted));
-      button.setAttribute('aria-label', muted ? `Unmute ${kind}` : `Mute ${kind}`);
-      button.textContent = muted ? 'Unmute' : 'Mute';
+      button.setAttribute('aria-pressed', String(isMuted));
+      button.setAttribute('aria-label', isMuted ? `Unmute ${name}` : `Mute ${name}`);
+      button.textContent = isMuted ? 'Unmute' : 'Mute';
     }
     applyMix();
   }
 
+  /** Parts that get a slider: the track always, vocals and guitar only when the song has them. */
+  function mixerParts(current: Song): PartKind[] {
+    return PART_ORDER.filter((kind) => kind === 'track' || partKey(current, kind) !== '');
+  }
+
   function renderMixer(): string {
     if (!song) return '';
-    const row = (kind: 'track' | 'vocals', label: string) => `
+    const row = (kind: PartKind) => {
+      const label = PART_LABEL[kind];
+      return `
       <div class="mix-row">
         <span class="mix-label" id="mix-${kind}-label">${label}</span>
         <input class="mix-slider" id="mix-${kind}" type="range" min="0" max="100" step="1" value="${mix[kind]}" aria-labelledby="mix-${kind}-label" />
         <button type="button" class="mix-mute" id="mute-${kind}" aria-pressed="false" aria-label="Mute ${label.toLowerCase()}">Mute</button>
       </div>`;
+    };
+    // Order is Vocals, Guitar, Track.
     return `<div class="mixer">
-      ${row('track', 'Track')}
-      ${song.vocals ? row('vocals', 'Vocals') : ''}
+      ${mixerParts(song).map(row).join('')}
     </div>`;
   }
 
   function attachMixer(): void {
-    const bind = (kind: 'track' | 'vocals') => {
+    const bind = (kind: PartKind) => {
       const slider = document.getElementById(`mix-${kind}`) as HTMLInputElement | null;
       if (!slider) return;
       slider.addEventListener('input', () => {
         mix[kind] = Number(slider.value);
-        if (kind === 'track' && mutedTrack) setMuted('track', false);
-        if (kind === 'vocals' && mutedVocals) setMuted('vocals', false);
+        if (muted[kind]) setMuted(kind, false);
         applyMix();
       });
       slider.addEventListener('change', () => {
         if (song) writeMix(song.id, mix);
       });
       document.getElementById(`mute-${kind}`)?.addEventListener('click', () => {
-        const muted = kind === 'track' ? mutedTrack : mutedVocals;
-        setMuted(kind, !muted);
+        setMuted(kind, !muted[kind]);
       });
     };
-    bind('track');
-    if (song?.vocals) bind('vocals');
+    if (song) mixerParts(song).forEach(bind);
   }
 
   function updateControls(state?: PlayerState): void {
@@ -315,10 +319,12 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       errorEl.hidden = true;
       errorEl.textContent = '';
     }
-    const vocalsKey = song.vocals;
+    const vocalsKey = partKey(song, 'vocals');
+    const guitarKey = partKey(song, 'guitar');
     void player.toggle({
       track: () => fetchAudioBytes(song?.instrumental ?? ''),
       vocals: vocalsKey ? () => fetchAudioBytes(vocalsKey) : null,
+      guitar: guitarKey ? () => fetchAudioBytes(guitarKey) : null,
     });
   }
 

@@ -1,9 +1,19 @@
+import { PART_ORDER, type PartKind } from './parts';
+
 export const DEFAULT_VOLUME = 100;
 const MIX_KEY = 'orpheus.mix.';
 
-export interface MixLevels {
-  track: number;
-  vocals: number;
+/** One 0-100 level per part. */
+export type MixLevels = Record<PartKind, number>;
+
+export function defaultMix(): MixLevels {
+  return { vocals: DEFAULT_VOLUME, guitar: DEFAULT_VOLUME, track: DEFAULT_VOLUME };
+}
+
+function cleanMix(source: Partial<Record<PartKind, unknown>> | null | undefined): MixLevels {
+  const levels = defaultMix();
+  for (const kind of PART_ORDER) levels[kind] = clampVolume(source?.[kind]);
+  return levels;
 }
 
 /** Keeps stored levels inside 0-100 even when localStorage holds junk. */
@@ -25,27 +35,17 @@ export function readMix(songId: string): MixLevels {
   try {
     const raw = localStorage.getItem(MIX_KEY + songId);
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<MixLevels> | null;
-      return {
-        track: clampVolume(parsed?.track),
-        vocals: clampVolume(parsed?.vocals),
-      };
+      return cleanMix(JSON.parse(raw) as Partial<MixLevels> | null);
     }
   } catch {
     // storage can be unavailable; fall back to full volume
   }
-  return { track: DEFAULT_VOLUME, vocals: DEFAULT_VOLUME };
+  return defaultMix();
 }
 
 export function writeMix(songId: string, levels: MixLevels): void {
   try {
-    localStorage.setItem(
-      MIX_KEY + songId,
-      JSON.stringify({
-        track: clampVolume(levels.track),
-        vocals: clampVolume(levels.vocals),
-      }),
-    );
+    localStorage.setItem(MIX_KEY + songId, JSON.stringify(cleanMix(levels)));
   } catch {
     // storage can be unavailable; the in-memory levels still work
   }

@@ -1,5 +1,6 @@
 import SignalsmithStretch, { type StretchNode } from 'signalsmith-stretch';
 import { MAX_SHIFT, MIN_SHIFT } from './music';
+import { OPTIONAL_PARTS, PART_LABEL, PART_ORDER, type PartKind } from './parts';
 import { WakeLockHolder } from './wakeLock';
 
 export type PlayerState = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error';
@@ -11,10 +12,11 @@ export interface PlayerEvents {
   onNotice?: (message: string) => void;
 }
 
-/** The two files a song can play: the backing track and an optional guide vocal. */
+/** The files a song can play: the required track, plus optional vocals and guitar. */
 export interface PlayerLoad {
   track: () => Promise<ArrayBuffer>;
   vocals?: (() => Promise<ArrayBuffer>) | null;
+  guitar?: (() => Promise<ArrayBuffer>) | null;
 }
 
 function disposeStretch(node: StretchNode | null): void {
@@ -41,23 +43,23 @@ function clamp01(value: number): number {
 }
 
 /**
- * Plays a track plus an optional vocal from one shared AudioContext clock.
+ * Plays a track plus optional vocals and guitar from one shared AudioContext clock.
  *
- * Both files are decoded into AudioBuffers and started at the same `when` time,
+ * Every file is decoded into an AudioBuffer and started at the same `when` time,
  * each through its own GainNode. That is what keeps them sample-aligned across
- * play/pause/seek and lets the two volume sliders change independently without
+ * play/pause/seek and lets the volume sliders change independently without
  * touching the transport. For key shift we run one Signalsmith Stretch node per
  * file (the node is itself a source, so a single bus is not possible) and give
- * both nodes the same output time and semitone count. Two worklet nodes cost
+ * all nodes the same output time and semitone count. Extra worklet nodes cost
  * more CPU than one, but only while a shift is active, and this keeps memory
  * flat compared with pre-mixing buffers on every volume change.
  */
 export class TrackPlayer {
   private context: AudioContext | null = null;
-  private trackBuffer: AudioBuffer | null = null;
-  private vocalsBuffer: AudioBuffer | null = null;
-  private trackGain: GainNode | null = null;
-  private vocalsGain: GainNode | null = null;
+  private buffers: Partial<Record<PartKind, AudioBuffer>> = {};
+  private gains: Partial<Record<PartKind, GainNode>> = {};
+  private levels: Record<PartKind, number> = { vocals: 1, guitar: 1, track: 1 };
+  private noticeShown = new Set<PartKind>();
   private plainSources: AudioBufferSourceNode[] = [];
   private stretchNodes: StretchNode[] = [];
   private offset = 0;
@@ -67,9 +69,6 @@ export class TrackPlayer {
   private shift = 0;
   private runId = 0;
   private destroyed = false;
-  private trackLevel = 1;
-  private vocalsLevel = 1;
-  private vocalsNoticeShown = false;
 
   constructor(private readonly events: PlayerEvents) {}
 
@@ -87,17 +86,25 @@ export class TrackPlayer {
 
   private wake = new WakeLockHolder();
 
-  get hasVocals(): boolean {
-    return this.vocalsBuffer !== null;
+  hasPart(kind: PartKind): boolean {
+    return this.buffers[kind] !== undefined;
   }
 
-  /** Both files play until the shorter one ends, so neither drifts past the other. */
+  /** The loaded buffers in display order. */
+  private loaded(): { kind: PartKind; buffer: AudioBuffer }[] {
+    const list: { kind: PartKind; buffer: AudioBuffer }[] = [];
+    for (const kind of PART_ORDER) {
+      const buffer = this.buffers[kind];
+      if (buffer) list.push({ kind, buffer });
+    }
+    return list;
+  }
+
+  /** All files play until the shortest one ends, so none drifts past the others. */
   private bufferDuration(): number {
-    const buffers: AudioBuffer[] = [];
-    if (this.trackBuffer) buffers.push(this.trackBuffer);
-    if (this.vocalsBuffer) buffers.push(this.vocalsBuffer);
-    if (!buffers.length) return 0;
-    return Math.min(...buffers.map((buffer) => buffer.duration));
+    const list = this.loaded();
+    if (!list.length) return 0;
+    return Math.min(...list.map(({ buffer }) => buffer.duration));
   }
 
   private setState(state: PlayerState): void {
@@ -109,14 +116,12 @@ export class TrackPlayer {
   private ensureContext(): AudioContext {
     if (!this.context) {
       const context = new AudioContext();
-      const trackGain = context.createGain();
-      trackGain.gain.value = this.trackLevel;
-      trackGain.connect(context.destination);
-      const vocalsGain = context.createGain();
-      vocalsGain.gain.value = this.vocalsLevel;
-      vocalsGain.connect(context.destination);
-      this.trackGain = trackGain;
-      this.vocalsGain = vocalsGain;
+      for (const kind of PART_ORDER) {
+        const gain = context.createGain();
+        gain.gain.value = this.levels[kind];
+        gain.connect(context.destination);
+        this.gains[kind] = gain;
+      }
       this.context = context;
     }
     return this.context;
@@ -135,14 +140,10 @@ export class TrackPlayer {
     }
   }
 
-  setTrackVolume(level: number): void {
-    this.trackLevel = clamp01(level);
-    this.applyLevel(this.trackGain, this.trackLevel);
-  }
-
-  setVocalsVolume(level: number): void {
-    this.vocalsLevel = clamp01(level);
-    this.applyLevel(this.vocalsGain, this.vocalsLevel);
+  /** Sets one part's volume (0 to 1) without touching playback. */
+  setVolume(kind: PartKind, level: number): void {
+    this.levels[kind] = clamp01(level);
+    this.applyLevel(this.gains[kind] ?? null, this.levels[kind]);
   }
 
   private async createStretch(
@@ -170,16 +171,15 @@ export class TrackPlayer {
 
   /** Starts both files through stretch nodes at one shared output time. */
   private async startStretch(run: number): Promise<boolean> {
-    const track = this.trackBuffer;
-    if (!track || !this.trackGain) return false;
+    if (!this.buffers.track) return false;
     const context = this.ensureContext();
     const nodes: { node: StretchNode; buffer: AudioBuffer }[] = [];
     try {
-      const trackNode = await this.createStretch(track, this.trackGain, run);
-      nodes.push({ node: trackNode, buffer: track });
-      if (this.vocalsBuffer && this.vocalsGain) {
-        const vocalsNode = await this.createStretch(this.vocalsBuffer, this.vocalsGain, run);
-        nodes.push({ node: vocalsNode, buffer: this.vocalsBuffer });
+      for (const { kind, buffer } of this.loaded()) {
+        const gain = this.gains[kind];
+        if (!gain) continue;
+        const node = await this.createStretch(buffer, gain, run);
+        nodes.push({ node, buffer });
       }
       if (run !== this.runId || this.destroyed) {
         nodes.forEach(({ node }) => disposeStretch(node));
@@ -218,7 +218,7 @@ export class TrackPlayer {
     if (!(remaining > 0)) return;
     const when = context.currentTime + 0.05;
     const sources: AudioBufferSourceNode[] = [];
-    const add = (buffer: AudioBuffer | null, gain: GainNode | null): void => {
+    const add = (buffer: AudioBuffer, gain: GainNode | null): void => {
       if (!buffer || !gain) return;
       if (this.offset >= buffer.duration - 0.005) return;
       const source = context.createBufferSource();
@@ -232,8 +232,7 @@ export class TrackPlayer {
       }
       sources.push(source);
     };
-    add(this.trackBuffer, this.trackGain);
-    add(this.vocalsBuffer, this.vocalsGain);
+    for (const { kind, buffer } of this.loaded()) add(buffer, this.gains[kind] ?? null);
     this.plainSources = sources;
     this.startedAt = when - this.offset;
   }
@@ -244,7 +243,7 @@ export class TrackPlayer {
     this.stopNodes();
     const duration = this.bufferDuration();
     this.offset = Math.max(0, Math.min(offset, duration));
-    if (!this.trackBuffer) return;
+    if (!this.buffers.track) return;
 
     if (this.shift !== 0) {
       const stretched = await this.startStretch(run);
@@ -308,7 +307,7 @@ export class TrackPlayer {
     const next = Math.max(MIN_SHIFT, Math.min(MAX_SHIFT, Math.round(semitones)));
     if (!Number.isFinite(next) || next === this.shift) return;
     this.shift = next;
-    if (this.trackBuffer && (this.state === 'playing' || this.state === 'loading')) {
+    if (this.buffers.track && (this.state === 'playing' || this.state === 'loading')) {
       const at = this.currentTime();
       void this.begin(at);
     }
@@ -325,26 +324,36 @@ export class TrackPlayer {
     const resumePromise = context.resume().catch(() => {});
     this.setState('loading');
     try {
-      if (!this.trackBuffer) {
+      if (!this.buffers.track) {
         const bytes = await load.track();
         await resumePromise;
         if (this.destroyed) return;
-        this.trackBuffer = await context.decodeAudioData(bytes);
+        this.buffers.track = await context.decodeAudioData(bytes);
         if (this.destroyed) return;
       }
-      if (!this.vocalsBuffer && load.vocals) {
-        try {
-          const bytes = await load.vocals();
-          if (this.destroyed) return;
-          this.vocalsBuffer = await context.decodeAudioData(bytes);
-          if (this.destroyed) return;
-        } catch {
-          this.vocalsBuffer = null;
-          if (!this.vocalsNoticeShown) {
-            this.vocalsNoticeShown = true;
-            this.events.onNotice?.('Vocals could not be loaded — playing the track only.');
+      // Optional parts load together; one that fails is skipped with a notice and never blocks playback.
+      const failed: PartKind[] = [];
+      await Promise.all(
+        OPTIONAL_PARTS.map(async (kind) => {
+          const loader = load[kind as 'vocals' | 'guitar'];
+          if (this.buffers[kind] || !loader) return;
+          try {
+            const bytes = await loader();
+            if (this.destroyed) return;
+            const buffer = await context.decodeAudioData(bytes);
+            if (this.destroyed) return;
+            this.buffers[kind] = buffer;
+          } catch {
+            failed.push(kind);
           }
-        }
+        }),
+      );
+      if (this.destroyed) return;
+      const fresh = PART_ORDER.filter((kind) => failed.includes(kind) && !this.noticeShown.has(kind));
+      if (fresh.length) {
+        fresh.forEach((kind) => this.noticeShown.add(kind));
+        const names = fresh.map((kind) => PART_LABEL[kind]).join(' and ');
+        this.events.onNotice?.(`${names} could not be loaded — playing without ${fresh.length > 1 ? 'them' : 'it'}.`);
       }
       const duration = this.bufferDuration();
       const startAt = this.offset >= duration - 0.02 ? 0 : this.offset;
@@ -375,7 +384,7 @@ export class TrackPlayer {
     }
     const target = Math.max(0, Math.min(duration, seconds));
     this.offset = target;
-    if (this.state === 'playing' || (this.state === 'loading' && this.trackBuffer)) {
+    if (this.state === 'playing' || (this.state === 'loading' && this.buffers.track)) {
       if (target >= duration - 0.01) {
         this.finish();
         return;
@@ -403,9 +412,7 @@ export class TrackPlayer {
     this.stopNodes();
     this.context?.close().catch(() => {});
     this.context = null;
-    this.trackGain = null;
-    this.vocalsGain = null;
-    this.trackBuffer = null;
-    this.vocalsBuffer = null;
+    this.gains = {};
+    this.buffers = {};
   }
 }
