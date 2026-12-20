@@ -11,6 +11,7 @@ import {
 import type { KeyAnalysisResult } from './keyAudio';
 import type { KeyGuess, KeyMode } from './key';
 import { formatTime } from './layout';
+import { parseCutSeconds, trimMp3 } from './mp3Trim';
 import { describeKeyComparison, keyLabel, songKeyLabel } from './music';
 import { PART_LABEL, PART_ORDER, type PartKind } from './parts';
 import type { Accidentals, OrpheusSet, Song } from './types';
@@ -48,6 +49,8 @@ interface Draft {
   duration: number;
   lyrics: string;
   transition: boolean;
+  /** Optional cut length typed by the user (m:ss or minutes); applied to every MP3 picked. Not saved. */
+  cutText?: string;
   uploads: Record<PartKind, UploadState>;
 }
 
@@ -465,6 +468,11 @@ export function mountAdmin(root: HTMLElement): () => void {
         </label>
       </div>
       ${analysisHtml(draft, current)}
+      <label class="field">
+        <span class="label">Cut audio to (optional)</span>
+        <input id="f-cut" type="text" inputmode="decimal" autocomplete="off" value="${esc(draft.cutText ?? '')}" placeholder="e.g. 2:30" ${disabled} />
+        <span class="muted small">Applies to every MP3 you choose below. Cuts without re-encoding, so no quality loss.</span>
+      </label>
       ${PART_ORDER.map(uploadField).join('\n      ')}
       <div class="warnings" id="editor-warnings">${warningsHtml(draftToSong(draft))}</div>
       <div class="row actions">
@@ -635,6 +643,9 @@ export function mountAdmin(root: HTMLElement): () => void {
       refreshWarnings();
       refreshAnalysis();
     });
+    root.querySelector<HTMLInputElement>('#f-cut')?.addEventListener('input', (event) => {
+      draft.cutText = (event.target as HTMLInputElement).value;
+    });
     for (const kind of PART_ORDER) {
       const input = root.querySelector<HTMLInputElement>(`#f-file-${kind}`);
       input?.addEventListener('change', () => {
@@ -693,8 +704,19 @@ export function mountAdmin(root: HTMLElement): () => void {
     draft.uploads[kind] = state;
   }
 
-  async function handleUpload(file: File, draft: Draft, kind: PartKind): Promise<void> {
+  async function handleUpload(chosen: File, draft: Draft, kind: PartKind): Promise<void> {
     const isTrack = kind === 'track';
+    let file = chosen;
+    const cut = parseCutSeconds(draft.cutText ?? '');
+    if (Number.isNaN(cut)) {
+      setUpload(draft, kind, { ...idleUpload(), error: 'Cut length must look like 2:30 or 2.5 (minutes).' });
+      render();
+      return;
+    }
+    if (cut > 0) {
+      const trimmed = trimMp3(new Uint8Array(await chosen.arrayBuffer()), cut);
+      if (trimmed) file = new File([trimmed.data], chosen.name || 'track.mp3', { type: 'audio/mpeg' });
+    }
     if (!password) {
       setUpload(draft, kind, { ...idleUpload(), error: 'Enter the admin password before uploading.' });
       render();
