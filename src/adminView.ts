@@ -1,5 +1,6 @@
 import {
   decodeDuration,
+  fetchAudioBytes,
   getStoredPassword,
   loadSet,
   putSet,
@@ -7,9 +8,10 @@ import {
   uploadMp3,
   MAX_MP3_BYTES,
 } from './data';
-import type { KeyMode } from './key';
+import type { KeyAnalysisResult } from './keyAudio';
+import type { KeyGuess, KeyMode } from './key';
 import { formatTime } from './layout';
-import { songKeyLabel } from './music';
+import { describeKeyComparison, keyLabel, songKeyLabel } from './music';
 import type { Accidentals, OrpheusSet, Song } from './types';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
 
@@ -20,6 +22,15 @@ interface UploadState {
   active: boolean;
   progress: number;
   message: string;
+  error: string;
+}
+
+type AnalysisSource = 'track' | 'vocals';
+
+interface AnalysisState {
+  active: boolean;
+  source: AnalysisSource;
+  result: KeyAnalysisResult | null;
   error: string;
 }
 
@@ -101,6 +112,155 @@ export function mountAdmin(root: HTMLElement): () => void {
   let uploadTokenTrack = 0;
   let uploadTokenVocals = 0;
   let loadToken = 0;
+  let analysis: AnalysisState | null = null;
+  let analysisController: AbortController | null = null;
+  let analysisToken = 0;
+
+  function clearAnalysis(): void {
+    analysisToken++;
+    analysisController?.abort();
+    analysisController = null;
+    analysis = null;
+  }
+
+  function analysisStatusHtml(draft: Draft, current: OrpheusSet): string {
+    if (!analysis) return '';
+    if (analysis.active) {
+      return `<div class="analysis-line analyzing"><span class="analysis-spinner" aria-hidden="true">${icon(icons.loader, 16)}</span><span>Analyzing…</span></div>`;
+    }
+    if (analysis.error) return `<div class="analysis-line">${esc(analysis.error)}</div>`;
+    const result = analysis.result;
+    if (!result) return '';
+    if (result.status === 'inconclusive') {
+      const detail =
+        result.reason === 'too-short'
+          ? 'the clip is too short'
+          : result.reason === 'too-quiet'
+            ? 'it is too quiet'
+            : 'not enough clear tonal content';
+      return `<div class="analysis-line">Couldn't tell — ${detail}.</div>`;
+    }
+    const detected = keyLabel(result.best, current.accidentals);
+    const runnerUp = keyLabel(result.runnerUp, current.accidentals);
+    const draftKey: KeyGuess | null =
+      draft.tonic === null ? null : { tonic: draft.tonic, mode: draft.mode };
+    const comparison = describeKeyComparison(result.best, draftKey, current.accidentals);
+    const sourcePrefix = analysis.source === 'vocals' ? 'Vocals · ' : '';
+    return `<div class="analysis-result">
+      <div class="analysis-line">${sourcePrefix}Detected: <strong>${esc(detected)}</strong> · also fits: ${esc(runnerUp)} · ${result.confidence} confidence</div>
+      ${comparison.note ? `<div class="analysis-note${comparison.mismatch ? ' mismatch' : ''}">${esc(comparison.note)}</div>` : ''}
+    </div>`;
+  }
+
+  function analysisActionsHtml(draft: Draft): string {
+    if (analysis?.active) {
+      return `<button type="button" class="btn small-btn analysis-btn" data-action="cancel-analysis">Cancel</button>`;
+    }
+    const disabled = busy || draft.uploadTrack.active || draft.uploadVocals.active ? 'disabled' : '';
+    const buttons: string[] = [];
+    if (draft.instrumental) {
+      buttons.push(
+        `<button type="button" class="btn small-btn analysis-btn" data-action="check-key" ${disabled}>Check key</button>`,
+      );
+    }
+    if (draft.vocals) {
+      buttons.push(
+        `<button type="button" class="btn small-btn analysis-btn" data-action="check-vocals" ${disabled}>Check vocals</button>`,
+      );
+    }
+    return buttons.join('');
+  }
+
+  function analysisHtml(draft: Draft, current: OrpheusSet): string {
+    const status = analysisStatusHtml(draft, current);
+    const actions = analysisActionsHtml(draft);
+    return `<div class="key-analysis" id="key-analysis"${status || actions ? '' : ' hidden'}>
+      <div class="analysis-status" id="analysis-status" role="status" aria-live="polite" aria-atomic="true">${status}</div>
+      <div class="analysis-actions" id="analysis-actions">${actions}</div>
+    </div>`;
+  }
+
+  function refreshAnalysis(): void {
+    if (!alive) return;
+    const holder = document.getElementById('key-analysis');
+    const statusEl = document.getElementById('analysis-status');
+    const actionsEl = document.getElementById('analysis-actions');
+    if (!holder || !statusEl || !actionsEl || !editing || !set) return;
+    const status = analysisStatusHtml(editing, set);
+    const actions = analysisActionsHtml(editing);
+    statusEl.innerHTML = status;
+    actionsEl.innerHTML = actions;
+    holder.hidden = !status && !actions;
+    bindAnalysisActions(root);
+  }
+
+  function handleAnalysisAction(action: string): boolean {
+    if (action === 'cancel-analysis') {
+      if (!analysis?.active) return true;
+      clearAnalysis();
+      refreshAnalysis();
+      return true;
+    }
+    if (action !== 'check-key' && action !== 'check-vocals') return false;
+    if (!editing || !set || busy) return true;
+    const draft = editing;
+    const source: AnalysisSource = action === 'check-key' ? 'track' : 'vocals';
+    const key = source === 'track' ? draft.instrumental : draft.vocals;
+    if (!key) return true;
+    startAnalysis(draft, source, () => fetchAudioBytes(key));
+    return true;
+  }
+
+  function bindAnalysisActions(scope: ParentNode): void {
+    scope
+      .querySelectorAll<HTMLButtonElement>(
+        '[data-action="check-key"], [data-action="check-vocals"], [data-action="cancel-analysis"]',
+      )
+      .forEach((button) => {
+        button.addEventListener('click', () => {
+          const action = button.dataset.action;
+          if (action) handleAnalysisAction(action);
+        });
+      });
+  }
+
+  function startAnalysis(
+    draft: Draft,
+    source: AnalysisSource,
+    loadBytes: () => Promise<ArrayBuffer>,
+  ): void {
+    if (!alive || editing !== draft) return;
+    clearAnalysis();
+    const token = ++analysisToken;
+    const controller = new AbortController();
+    analysisController = controller;
+    analysis = { active: true, source, result: null, error: '' };
+    refreshAnalysis();
+    void (async () => {
+      const isCurrent = () => alive && editing === draft && token === analysisToken;
+      try {
+        const [bytes, client] = await Promise.all([loadBytes(), import('./keyAudioClient')]);
+        if (!isCurrent()) return;
+        const result = await client.analyzeAudioBytes(bytes, {
+          a4: set?.a4 ?? 440,
+          signal: controller.signal,
+        });
+        if (!isCurrent()) return;
+        analysis = { active: false, source, result, error: '' };
+        analysisController = null;
+        refreshAnalysis();
+      } catch (caught) {
+        if (!isCurrent()) return;
+        analysisController = null;
+        if (caught instanceof DOMException && caught.name === 'AbortError') {
+          analysis = null;
+        } else {
+          analysis = { active: false, source, result: null, error: "Couldn't analyze this audio." };
+        }
+        refreshAnalysis();
+      }
+    })();
+  }
 
   function render(): void {
     if (!alive) return;
@@ -274,6 +434,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           </select>
         </label>
       </div>
+      ${analysisHtml(draft, current)}
       ${uploadField('track')}
       ${uploadField('vocals')}
       <div class="warnings" id="editor-warnings">${warningsHtml(draftToSong(draft))}</div>
@@ -326,6 +487,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((button) => {
       button.addEventListener('click', () => {
         const action = button.dataset.action;
+        if (action && handleAnalysisAction(action)) return;
         if (action === 'accidentals') {
           const value = button.dataset.value as Accidentals;
           if (set && set.accidentals !== value) {
@@ -359,6 +521,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         } else if (action === 'cancel-edit') {
           uploadTokenTrack++;
           uploadTokenVocals++;
+          clearAnalysis();
           editing = null;
           error = '';
           render();
@@ -369,10 +532,12 @@ export function mountAdmin(root: HTMLElement): () => void {
             editing.instrumental = '';
             editing.duration = 0;
             editing.uploadTrack = idleUpload();
+            if (analysis?.source === 'track') clearAnalysis();
           } else {
             uploadTokenVocals++;
             editing.vocals = '';
             editing.uploadVocals = idleUpload();
+            if (analysis?.source === 'vocals') clearAnalysis();
           }
           render();
         } else if (action === 'edit') {
@@ -443,14 +608,19 @@ export function mountAdmin(root: HTMLElement): () => void {
     tonic?.addEventListener('change', () => {
       draft.tonic = tonic.value === '' ? null : Number(tonic.value);
       refreshWarnings();
+      refreshAnalysis();
     });
     mode?.addEventListener('change', () => {
       draft.mode = mode.value === 'minor' ? 'minor' : 'major';
       refreshWarnings();
+      refreshAnalysis();
     });
     fileTrack?.addEventListener('change', () => {
       const chosen = fileTrack.files?.[0];
-      if (chosen) void handleUpload(chosen, draft, 'track');
+      if (chosen) {
+        void handleUpload(chosen, draft, 'track');
+        startAnalysis(draft, 'track', () => chosen.arrayBuffer());
+      }
     });
     fileVocals?.addEventListener('change', () => {
       const chosen = fileVocals.files?.[0];
@@ -465,6 +635,7 @@ export function mountAdmin(root: HTMLElement): () => void {
   function openEditor(song?: Song): void {
     uploadTokenTrack++;
     uploadTokenVocals++;
+    clearAnalysis();
     error = '';
     notice = '';
     editing = song
@@ -575,6 +746,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       ? [...set.songs, song]
       : set.songs.map((item) => (item.id === song.id ? song : item));
     await commitSet({ ...set, songs }, draft.isNew ? 'Song added.' : 'Song saved.', () => {
+      clearAnalysis();
       editing = null;
     });
   }
@@ -615,6 +787,7 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   return () => {
     alive = false;
+    clearAnalysis();
     uploadTokenTrack++;
     uploadTokenVocals++;
     loadToken++;

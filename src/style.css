@@ -424,6 +424,87 @@ h3 {
   margin-top: 4px;
 }
 
+.key-analysis {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: -2px 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.analysis-status:empty,
+.analysis-actions:empty {
+  display: none;
+}
+
+.analysis-line {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.analysis-line.analyzing {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.analysis-line strong {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.analysis-spinner {
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.analysis-spinner .icon {
+  animation: analysis-spin 0.9s linear infinite;
+}
+
+.analysis-result {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.analysis-note {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.analysis-note.mismatch {
+  color: var(--accent);
+}
+
+.analysis-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.analysis-btn {
+  padding: 6px 12px;
+}
+
+@keyframes analysis-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .analysis-spinner .icon {
+    animation: none;
+  }
+}
+
 .empty {
   padding: 20px 4px;
   text-align: center;
