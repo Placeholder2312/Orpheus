@@ -62,6 +62,31 @@ function progression(tonic: number, third: number, scale: readonly number[], oct
   return events;
 }
 
+/** Like render, but each note has overtones (a rough organ/guitar-like timbre). */
+function renderRich(events: readonly NoteEvent[], seconds: number, sampleRate: number, cents = 0): Float32Array {
+  const length = Math.round(seconds * sampleRate);
+  const samples = new Float32Array(length);
+  const harmonics = [1, 0.8, 0.7, 0.5, 0.4, 0.3];
+  for (const event of events) {
+    const start = Math.round(event.start * sampleRate);
+    const count = Math.round(event.duration * sampleRate);
+    const perNote = 0.1 / event.notes.length;
+    for (let i = 0; i < count && start + i < length; i++) {
+      const fadeIn = Math.min(1, i / 128);
+      const fadeOut = Math.min(1, (count - i) / 128);
+      let sample = 0;
+      for (const midi of event.notes) {
+        const base = midiHz(midi + cents / 100);
+        harmonics.forEach((level, index) => {
+          sample += Math.sin((2 * Math.PI * base * (index + 1) * i) / sampleRate) * level * perNote;
+        });
+      }
+      samples[start + i] += sample * Math.max(0, Math.min(fadeIn, fadeOut));
+    }
+  }
+  return samples;
+}
+
 function expectOk(result: KeyAnalysisResult): Extract<KeyAnalysisResult, { status: 'ok' }> {
   expect(result.status).toBe('ok');
   if (result.status !== 'ok') throw new Error('expected a conclusive key');
@@ -103,6 +128,25 @@ describe('audio key analysis', () => {
     const samples = render(events, 3.6, TARGET_SAMPLE_RATE, 432);
     const result = expectOk(analyzeKeySamples(samples, TARGET_SAMPLE_RATE, { a4: 432 }));
     expect(result.best).toEqual({ tonic: 0, mode: 'major' });
+  });
+
+  it('is not fooled by the overtones of a rich tone', () => {
+    // G major I-IV-V-I with a scale: the 3rd harmonics of G (a fifth up) would otherwise point at D.
+    const events: NoteEvent[] = [
+      { start: 0, duration: 1, notes: [43, 55, 59, 62] },
+      { start: 1, duration: 1, notes: [48, 55, 60, 64] },
+      { start: 2, duration: 1, notes: [50, 57, 62, 66] },
+      { start: 3, duration: 1, notes: [43, 55, 59, 62] },
+      ...scaleEvents(7, MAJOR_SCALE, 67, 0.3).map((e) => ({ ...e, start: e.start + 4 })),
+    ];
+    const result = expectOk(analyzeKeySamples(renderRich(events, 6.5, TARGET_SAMPLE_RATE), TARGET_SAMPLE_RATE));
+    expect(result.best).toEqual({ tonic: 7, mode: 'major' });
+  });
+
+  it('finds the key of audio that is tuned 40 cents flat', () => {
+    const events = progression(9, 3, MINOR_SCALE, 48);
+    const result = expectOk(analyzeKeySamples(renderRich(events, 3.6, TARGET_SAMPLE_RATE, -40), TARGET_SAMPLE_RATE));
+    expect(result.best).toEqual({ tonic: 9, mode: 'minor' });
   });
 
   it('returns inconclusive for silence', () => {

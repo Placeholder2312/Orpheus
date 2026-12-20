@@ -115,6 +115,78 @@ function fft(re: Float64Array, im: Float64Array): void {
   }
 }
 
+
+/** A peak that sits on a harmonic (2nd to 6th) of a clearly audible lower peak is mostly that note's overtone. */
+const HARMONIC_ORDERS = 6;
+const HARMONIC_TOLERANCE = 0.02;
+const HARMONIC_PARENT_SHARE = 0.3;
+/** Weight kept by an overtone peak, so a real note that shares the frequency still counts a little. */
+const HARMONIC_KEEP = 0.05;
+
+interface SpectralPeak {
+  frequency: number;
+  weight: number;
+}
+
+/** Spectral peaks with parabolic interpolation; harmonics of lower peaks are discounted. */
+function pickPeaks(
+  magnitudes: Float64Array,
+  kMin: number,
+  kMax: number,
+  sampleRate: number,
+): SpectralPeak[] {
+  const binHz = sampleRate / FFT_SIZE;
+  const found: { frequency: number; magnitude: number; weight: number }[] = [];
+  for (let k = kMin; k <= kMax; k++) {
+    const m = magnitudes[k];
+    if (m < magnitudes[k - 1] || m < magnitudes[k + 1] || m <= 0) continue;
+    // Parabolic interpolation on the log magnitudes gives a sub-bin frequency.
+    let delta = 0;
+    const a = Math.log(magnitudes[k - 1] + 1e-12);
+    const b = Math.log(m + 1e-12);
+    const c = Math.log(magnitudes[k + 1] + 1e-12);
+    const denom = a - 2 * b + c;
+    if (denom < 0) delta = Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / denom));
+    const frequency = (k + delta) * binHz;
+    found.push({
+      frequency,
+      magnitude: m,
+      weight: Math.log1p(m * LOG_MAGNITUDE_SCALE) * (frequency < BASS_MAX_HZ ? BASS_WEIGHT : 1),
+    });
+  }
+  for (const peak of found) {
+    for (let h = 2; h <= HARMONIC_ORDERS; h++) {
+      const target = peak.frequency / h;
+      if (target < MIN_HZ) break;
+      const parent = found.find(
+        (other) =>
+          other !== peak &&
+          Math.abs(other.frequency / target - 1) < HARMONIC_TOLERANCE &&
+          other.magnitude > peak.magnitude * HARMONIC_PARENT_SHARE,
+      );
+      if (parent) {
+        peak.weight *= HARMONIC_KEEP;
+        break;
+      }
+    }
+  }
+  return found;
+}
+
+/** Mean deviation (in semitones) of peaks from the equal-tempered grid, weighted by strength. */
+function estimateTuning(peaks: readonly SpectralPeak[], a4: number): number {
+  let x = 0;
+  let y = 0;
+  for (const p of peaks) {
+    const midi = 69 + 12 * Math.log2(p.frequency / a4);
+    const angle = 2 * Math.PI * (midi - Math.round(midi));
+    x += p.weight * Math.cos(angle);
+    y += p.weight * Math.sin(angle);
+  }
+  if (x === 0 && y === 0) return 0;
+  return Math.atan2(y, x) / (2 * Math.PI);
+}
+
 function validChannelCount(channels: readonly Float32Array[]): number {
   let count = 0;
   for (const channel of channels) {
@@ -251,6 +323,7 @@ export function analyzeKeySamples(
 
   const frameQuietRms = Math.max(SILENCE_RMS, overallRms * FRAME_RELATIVE_RMS);
   let tonalFrames = 0;
+  const allPeaks: SpectralPeak[] = [];
 
   for (let offset = 0; offset + FFT_SIZE <= samples.length; offset += HOP_SIZE) {
     if (rmsOf(samples, offset, FFT_SIZE) < frameQuietRms) continue;
@@ -277,23 +350,18 @@ export function analyzeKeySamples(
     const spectralFlatness = Math.exp(logMagnitudeSum / binCount) / (magnitudeSum / binCount);
     if (!Number.isFinite(spectralFlatness) || spectralFlatness > MAX_SPECTRAL_FLATNESS) continue;
 
-    for (let k = kMin; k <= kMax; k++) {
-      // Spectral peaks only: Hann-window leakage around a low note would otherwise
-      // spill into neighbouring semitones and blur the chroma.
-      const magnitude = magnitudes[k];
-      if (magnitude < magnitudes[k - 1] || magnitude < magnitudes[k + 1]) continue;
-      const frequency = (k * sampleRate) / FFT_SIZE;
-      const midi = 69 + 12 * Math.log2(frequency / a4);
-      const pitchClass = ((Math.round(midi) % 12) + 12) % 12;
-      const weight =
-        Math.log1p(magnitude * LOG_MAGNITUDE_SCALE) * (frequency < BASS_MAX_HZ ? BASS_WEIGHT : 1);
-      chroma[pitchClass] += weight;
-    }
+    for (const peak of pickPeaks(magnitudes, kMin, kMax, sampleRate)) allPeaks.push(peak);
     tonalFrames++;
   }
 
   if (tonalFrames < MIN_TONAL_FRAMES) {
     return { status: 'inconclusive', reason: 'no-clear-pitch' };
+  }
+
+  const tuningOffset = estimateTuning(allPeaks, a4);
+  for (const p of allPeaks) {
+    const midi = 69 + 12 * Math.log2(p.frequency / a4) - tuningOffset;
+    chroma[((Math.round(midi) % 12) + 12) % 12] += p.weight;
   }
 
   let total = 0;
