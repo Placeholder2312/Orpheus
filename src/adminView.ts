@@ -31,10 +31,12 @@ interface Draft {
   tonic: number | null;
   mode: KeyMode;
   instrumental: string;
+  vocals: string;
   duration: number;
   lyrics: string;
   transition: boolean;
-  upload: UploadState;
+  uploadTrack: UploadState;
+  uploadVocals: UploadState;
 }
 
 function idleUpload(): UploadState {
@@ -56,6 +58,7 @@ function draftToSong(draft: Draft): Song {
     tonic: draft.tonic,
     mode: draft.tonic === null ? null : draft.mode,
     instrumental: draft.instrumental,
+    vocals: draft.vocals,
     duration: draft.duration,
     lyrics: draft.lyrics,
     transition: draft.transition,
@@ -95,7 +98,8 @@ export function mountAdmin(root: HTMLElement): () => void {
   let notice = '';
   let busy = false;
   let editing: Draft | null = null;
-  let uploadToken = 0;
+  let uploadTokenTrack = 0;
+  let uploadTokenVocals = 0;
   let loadToken = 0;
 
   function render(): void {
@@ -193,7 +197,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     return `<li class="song-item">
       <div class="song-info">
         <div class="song-title">${esc(title)}</div>
-        <div class="muted small">${esc(songKeyLabel(song, current.accidentals))} · ${song.duration > 0 ? formatTime(song.duration) : (song.instrumental ? 'length missing, re-upload the MP3' : 'no audio')}${song.singers.length ? ` · ${esc(song.singers.join(', '))}` : ''}${song.transition ? ' · transition after' : ''}</div>
+        <div class="muted small">${esc(songKeyLabel(song, current.accidentals))} · ${song.duration > 0 ? formatTime(song.duration) : (song.instrumental ? 'length missing, re-upload the MP3' : 'no audio')}${song.singers.length ? ` · ${esc(song.singers.join(', '))}` : ''}${song.transition ? ' · transition after' : ''}${song.vocals ? ' <span class="badge">Vocals</span>' : ''}</div>
         ${warnings ? `<div class="warnings">${warnings}</div>` : ''}
       </div>
       <div class="song-actions">
@@ -218,7 +222,24 @@ export function mountAdmin(root: HTMLElement): () => void {
         ),
       )
       .join('');
-    const uploadActive = draft.upload.active;
+    const uploadActive = draft.uploadTrack.active || draft.uploadVocals.active;
+    const uploadField = (kind: 'track' | 'vocals'): string => {
+      const isTrack = kind === 'track';
+      const key = isTrack ? draft.instrumental : draft.vocals;
+      const state = isTrack ? draft.uploadTrack : draft.uploadVocals;
+      return `<div class="field">
+        <span class="label">${isTrack ? 'Track MP3 (max 20 MB)' : 'Vocals MP3 (optional, max 20 MB)'}</span>
+        <label class="btn file-btn" for="f-file-${kind}">${icon(icons.upload)}<span>${key ? `Replace ${kind}` : `Choose ${kind}`}</span></label>
+        <input id="f-file-${kind}" class="sr-only" type="file" accept="audio/mpeg,.mp3" ${disabled} />
+        ${key ? `<div class="upload-current muted small"><span>Current: ${esc(key)}${isTrack ? ` · ${formatTime(draft.duration)}` : ''}</span><button type="button" class="btn small-btn" data-action="remove-${kind}" ${disabled}>Remove</button></div>` : ''}
+        <div id="upload-${kind}-status" class="upload-status"${state.active ? '' : ' hidden'}>
+          <div class="muted small" id="upload-${kind}-label">${esc(state.message)}</div>
+          <div class="progress"><span id="upload-${kind}-bar" style="width:${Math.round(state.progress * 100)}%"></span></div>
+        </div>
+        ${state.error ? `<div class="error" id="upload-${kind}-error">${icon(icons.alert, 16)} ${esc(state.error)}</div>` : ''}
+        ${!state.active && state.message ? `<div class="notice small" id="upload-${kind}-message">${icon(icons.check, 14)} ${esc(state.message)}</div>` : ''}
+      </div>`;
+    };
     return `<form id="editor-form" class="editor">
       <div class="section-head">
         <h3>${draft.isNew ? 'Add song' : 'Edit song'}</h3>
@@ -253,18 +274,8 @@ export function mountAdmin(root: HTMLElement): () => void {
           </select>
         </label>
       </div>
-      <div class="field">
-        <span class="label">Backing track (MP3, max 20 MB)</span>
-        <label class="btn file-btn" for="f-file">${icon(icons.upload)}<span>${draft.instrumental ? 'Replace MP3' : 'Choose MP3'}</span></label>
-        <input id="f-file" class="sr-only" type="file" accept="audio/mpeg,.mp3" ${disabled} />
-        ${draft.instrumental ? `<div class="muted small">Current file: ${esc(draft.instrumental)} · ${formatTime(draft.duration)}</div>` : ''}
-        <div id="upload-status" class="upload-status"${uploadActive ? '' : ' hidden'}>
-          <div class="muted small" id="upload-label">${esc(draft.upload.message)}</div>
-          <div class="progress"><span id="upload-bar" style="width:${Math.round(draft.upload.progress * 100)}%"></span></div>
-        </div>
-        ${draft.upload.error ? `<div class="error" id="upload-error">${icon(icons.alert, 16)} ${esc(draft.upload.error)}</div>` : ''}
-        ${!uploadActive && draft.upload.message ? `<div class="notice small" id="upload-message">${icon(icons.check, 14)} ${esc(draft.upload.message)}</div>` : ''}
-      </div>
+      ${uploadField('track')}
+      ${uploadField('vocals')}
       <div class="warnings" id="editor-warnings">${warningsHtml(draftToSong(draft))}</div>
       <div class="row actions">
         <button type="submit" class="primary" ${busy || uploadActive ? 'disabled' : ''}>${icon(icons.save)} ${draft.isNew ? 'Add song' : 'Save song'}</button>
@@ -346,9 +357,23 @@ export function mountAdmin(root: HTMLElement): () => void {
         } else if (action === 'add') {
           openEditor();
         } else if (action === 'cancel-edit') {
-          uploadToken++;
+          uploadTokenTrack++;
+          uploadTokenVocals++;
           editing = null;
           error = '';
+          render();
+        } else if (action === 'remove-track' || action === 'remove-vocals') {
+          if (!editing || busy) return;
+          if (action === 'remove-track') {
+            uploadTokenTrack++;
+            editing.instrumental = '';
+            editing.duration = 0;
+            editing.uploadTrack = idleUpload();
+          } else {
+            uploadTokenVocals++;
+            editing.vocals = '';
+            editing.uploadVocals = idleUpload();
+          }
           render();
         } else if (action === 'edit') {
           const id = button.dataset.id;
@@ -394,7 +419,8 @@ export function mountAdmin(root: HTMLElement): () => void {
     const transition = root.querySelector<HTMLInputElement>('#f-transition');
     const tonic = root.querySelector<HTMLSelectElement>('#f-tonic');
     const mode = root.querySelector<HTMLSelectElement>('#f-mode');
-    const file = root.querySelector<HTMLInputElement>('#f-file');
+    const fileTrack = root.querySelector<HTMLInputElement>('#f-file-track');
+    const fileVocals = root.querySelector<HTMLInputElement>('#f-file-vocals');
 
     const refreshWarnings = () => {
       const el = document.getElementById('editor-warnings');
@@ -422,9 +448,13 @@ export function mountAdmin(root: HTMLElement): () => void {
       draft.mode = mode.value === 'minor' ? 'minor' : 'major';
       refreshWarnings();
     });
-    file?.addEventListener('change', () => {
-      const chosen = file.files?.[0];
-      if (chosen) void handleUpload(chosen, draft);
+    fileTrack?.addEventListener('change', () => {
+      const chosen = fileTrack.files?.[0];
+      if (chosen) void handleUpload(chosen, draft, 'track');
+    });
+    fileVocals?.addEventListener('change', () => {
+      const chosen = fileVocals.files?.[0];
+      if (chosen) void handleUpload(chosen, draft, 'vocals');
     });
     form.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -433,7 +463,8 @@ export function mountAdmin(root: HTMLElement): () => void {
   }
 
   function openEditor(song?: Song): void {
-    uploadToken++;
+    uploadTokenTrack++;
+    uploadTokenVocals++;
     error = '';
     notice = '';
     editing = song
@@ -445,10 +476,12 @@ export function mountAdmin(root: HTMLElement): () => void {
           tonic: song.tonic,
           mode: song.mode ?? 'major',
           instrumental: song.instrumental,
+          vocals: song.vocals ?? '',
           duration: song.duration,
           lyrics: song.lyrics,
           transition: song.transition,
-          upload: idleUpload(),
+          uploadTrack: idleUpload(),
+          uploadVocals: idleUpload(),
         }
       : {
           isNew: true,
@@ -458,63 +491,85 @@ export function mountAdmin(root: HTMLElement): () => void {
           tonic: null,
           mode: 'major',
           instrumental: '',
+          vocals: '',
           duration: 0,
           lyrics: '',
           transition: false,
-          upload: idleUpload(),
+          uploadTrack: idleUpload(),
+          uploadVocals: idleUpload(),
         };
     render();
   }
 
-  async function handleUpload(file: File, draft: Draft): Promise<void> {
+  function setUpload(draft: Draft, kind: 'track' | 'vocals', state: UploadState): void {
+    if (kind === 'track') draft.uploadTrack = state;
+    else draft.uploadVocals = state;
+  }
+
+  async function handleUpload(file: File, draft: Draft, kind: 'track' | 'vocals'): Promise<void> {
+    const isTrack = kind === 'track';
     if (!password) {
-      draft.upload = { ...idleUpload(), error: 'Enter the admin password before uploading.' };
+      setUpload(draft, kind, { ...idleUpload(), error: 'Enter the admin password before uploading.' });
       render();
       return;
     }
     if (file.size > MAX_MP3_BYTES) {
-      draft.upload = { ...idleUpload(), error: 'MP3 files must be 20 MB or smaller.' };
+      setUpload(draft, kind, { ...idleUpload(), error: 'MP3 files must be 20 MB or smaller.' });
       render();
       return;
     }
-    const token = ++uploadToken;
-    draft.upload = { active: true, progress: 0, message: 'Uploading…', error: '' };
+    const token = isTrack ? ++uploadTokenTrack : ++uploadTokenVocals;
+    const currentToken = () => (isTrack ? uploadTokenTrack : uploadTokenVocals);
+    setUpload(draft, kind, { active: true, progress: 0, message: 'Uploading…', error: '' });
     render();
     try {
       const { key } = await uploadMp3(file, password, (fraction) => {
-        if (!alive || token !== uploadToken || editing !== draft) return;
-        draft.upload.progress = fraction;
-        draft.upload.message = `Uploading… ${Math.round(fraction * 100)}%`;
-        const bar = document.getElementById('upload-bar');
-        const label = document.getElementById('upload-label');
+        if (!alive || token !== currentToken() || editing !== draft) return;
+        const state = isTrack ? draft.uploadTrack : draft.uploadVocals;
+        state.progress = fraction;
+        state.message = `Uploading… ${Math.round(fraction * 100)}%`;
+        const bar = document.getElementById(`upload-${kind}-bar`);
+        const label = document.getElementById(`upload-${kind}-label`);
         if (bar) bar.style.width = `${Math.round(fraction * 100)}%`;
-        if (label) label.textContent = draft.upload.message;
+        if (label) label.textContent = state.message;
       });
-      if (!alive || token !== uploadToken || editing !== draft) return;
-      draft.upload.progress = 1;
-      draft.upload.message = 'Reading duration from audio…';
-      const label = document.getElementById('upload-label');
-      if (label) label.textContent = draft.upload.message;
-      const duration = await decodeDuration(file);
-      if (!alive || token !== uploadToken || editing !== draft) return;
-      draft.instrumental = key;
-      draft.duration = Math.round(duration * 1000) / 1000;
-      draft.upload = {
-        active: false,
-        progress: 1,
-        message: `Uploaded · ${formatTime(draft.duration)} · ${key}`,
-        error: '',
-      };
+      if (!alive || token !== currentToken() || editing !== draft) return;
+      if (isTrack) {
+        const state = draft.uploadTrack;
+        state.progress = 1;
+        state.message = 'Reading duration from audio…';
+        const label = document.getElementById('upload-track-label');
+        if (label) label.textContent = state.message;
+        const duration = await decodeDuration(file);
+        if (!alive || token !== currentToken() || editing !== draft) return;
+        draft.instrumental = key;
+        draft.duration = Math.round(duration * 1000) / 1000;
+        draft.uploadTrack = {
+          active: false,
+          progress: 1,
+          message: `Uploaded · ${formatTime(draft.duration)} · ${key}`,
+          error: '',
+        };
+      } else {
+        draft.vocals = key;
+        draft.uploadVocals = {
+          active: false,
+          progress: 1,
+          message: `Uploaded · ${key}`,
+          error: '',
+        };
+      }
       render();
     } catch (caught) {
-      if (!alive || token !== uploadToken || editing !== draft) return;
-      draft.upload = { ...idleUpload(), error: errorMessage(caught, 'Upload failed.') };
+      if (!alive || token !== currentToken() || editing !== draft) return;
+      setUpload(draft, kind, { ...idleUpload(), error: errorMessage(caught, 'Upload failed.') });
       render();
     }
   }
 
   async function saveEditor(draft: Draft): Promise<void> {
     if (!set || busy || editing !== draft) return;
+    if (draft.uploadTrack.active || draft.uploadVocals.active) return;
     const song = draftToSong(draft);
     const songs = draft.isNew
       ? [...set.songs, song]
@@ -560,7 +615,8 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   return () => {
     alive = false;
-    uploadToken++;
+    uploadTokenTrack++;
+    uploadTokenVocals++;
     loadToken++;
   };
 }
