@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'orpheus-shell-v5';
+const SHELL_CACHE = 'orpheus-shell-v6';
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -55,7 +55,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname.startsWith('/api/') || url.pathname === '/version.json') return;
 
   if (request.mode === 'navigate') {
     event.respondWith(handleNavigation(request));

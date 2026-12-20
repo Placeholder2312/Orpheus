@@ -3,6 +3,7 @@ import { mountAdmin } from './adminView';
 import { mountPitch } from './pitchView';
 import { mountSet } from './setView';
 import { mountSong } from './songView';
+import { mountVersionFooter } from './version';
 
 const found = document.getElementById('app');
 if (!found) throw new Error('Missing #app root');
@@ -66,3 +67,4 @@ if ('serviceWorker' in navigator) {
 }
 
 render();
+mountVersionFooter();
