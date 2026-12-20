@@ -16,12 +16,13 @@ interface StoredSong {
   tonic: number | null;
   mode: 'major' | 'minor' | null;
   instrumental: string;
+  vocals: string;
   duration: number;
   lyrics: string;
   transition: boolean;
 }
 
-function validateSet(body: unknown):
+export function validateSet(body: unknown):
   | { ok: true; accidentals: 'sharp' | 'flat'; a4: number; songs: StoredSong[] }
   | { ok: false; error: string } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -97,6 +98,9 @@ function validateSet(body: unknown):
     if (typeof song.instrumental !== 'string') {
       return { ok: false, error: `Song ${i} instrumental must be a string.` };
     }
+    if (song.vocals !== undefined && typeof song.vocals !== 'string') {
+      return { ok: false, error: `Song ${i} vocals must be a string.` };
+    }
     if (typeof song.duration !== 'number' || !Number.isFinite(song.duration) || song.duration < 0) {
       return { ok: false, error: `Song ${i} duration must be a non-negative number.` };
     }
@@ -116,6 +120,7 @@ function validateSet(body: unknown):
       tonic,
       mode,
       instrumental: song.instrumental.trim(),
+      vocals: typeof song.vocals === 'string' ? song.vocals.trim() : '',
       duration: song.duration,
       lyrics,
       transition: song.transition === true,

@@ -19,7 +19,7 @@ export function defaultSet(): OrpheusSet {
   return { version: 0, accidentals: 'sharp', a4: DEFAULT_A4, songs: [] };
 }
 
-function normalizeSong(raw: unknown): Song | null {
+export function normalizeSong(raw: unknown): Song | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
   if (typeof value.id !== 'string' || !value.id) return null;
@@ -34,13 +34,14 @@ function normalizeSong(raw: unknown): Song | null {
   const mode: KeyMode | null =
     tonic !== null && (value.mode === 'major' || value.mode === 'minor') ? value.mode : null;
   const instrumental = typeof value.instrumental === 'string' ? value.instrumental : '';
+  const vocals = typeof value.vocals === 'string' ? value.vocals : '';
   const duration =
     typeof value.duration === 'number' && Number.isFinite(value.duration) && value.duration > 0
       ? value.duration
       : 0;
   const lyrics = typeof value.lyrics === 'string' ? value.lyrics : '';
   const transition = value.transition === true;
-  return { id: value.id, title, singers, tonic, mode, instrumental, duration, lyrics, transition };
+  return { id: value.id, title, singers, tonic, mode, instrumental, vocals, duration, lyrics, transition };
 }
 
 export function parseSet(raw: unknown): OrpheusSet {
@@ -239,6 +240,36 @@ export async function pruneAudioCache(keep: readonly string[]): Promise<void> {
   } catch {
     // pruning is best effort
   }
+}
+
+/** Every audio key a song needs: the track, plus vocals when present. */
+export function songAudioKeys(song: Pick<Song, 'instrumental' | 'vocals'>): string[] {
+  const keys: string[] = [];
+  for (const key of [song.instrumental, song.vocals]) {
+    if (key && !keys.includes(key)) keys.push(key);
+  }
+  return keys;
+}
+
+/** A song is ready offline only when every one of its audio files is cached. */
+export async function isSongAudioCached(
+  song: Pick<Song, 'instrumental' | 'vocals'>,
+): Promise<boolean> {
+  const keys = songAudioKeys(song);
+  if (!keys.length) return false;
+  for (const key of keys) {
+    if (!(await isAudioCached(key))) return false;
+  }
+  return true;
+}
+
+/** Caches the track and vocals (when present), skipping files already saved. */
+export async function downloadSongAudio(
+  song: Pick<Song, 'instrumental' | 'vocals'>,
+): Promise<void> {
+  const keys = songAudioKeys(song);
+  if (!keys.length) throw new Error('This song has no audio.');
+  for (const key of keys) await downloadAudioToCache(key);
 }
 
 export async function fetchAudioBytes(key: string): Promise<ArrayBuffer> {

@@ -10,7 +10,10 @@ export interface Song {
   singers: string[];
   tonic: number | null;
   mode: KeyMode | null;
+  /** Backing track (instrumental). */
   instrumental: string;
+  /** Optional guide vocal; empty or missing means none. */
+  vocals?: string;
   duration: number;
   /** Plain text shown under the player; line breaks are kept. */
   lyrics: string;

@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { validateSet } from './set';
+
+function song(extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 's1',
+    title: 'Song',
+    singers: ['Alex'],
+    tonic: 9,
+    mode: 'minor',
+    instrumental: 'audio/track-aaaaaaaa.mp3',
+    duration: 12,
+    ...extra,
+  };
+}
+
+describe('validateSet', () => {
+  it('accepts and trims vocals like the instrumental key', () => {
+    const result = validateSet({
+      accidentals: 'sharp',
+      a4: 440,
+      songs: [song({ vocals: '  audio/vocals-bbbbbbbb.mp3  ' })],
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.songs[0].vocals).toBe('audio/vocals-bbbbbbbb.mp3');
+      expect(result.songs[0].instrumental).toBe('audio/track-aaaaaaaa.mp3');
+    }
+  });
+
+  it('defaults missing vocals to an empty string for legacy songs', () => {
+    const result = validateSet({ accidentals: 'sharp', songs: [song()] });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.songs[0].vocals).toBe('');
+  });
+
+  it('rejects a non-string vocals value', () => {
+    const result = validateSet({ accidentals: 'sharp', songs: [song({ vocals: 42 })] });
+    expect(result).toEqual({ ok: false, error: 'Song 0 vocals must be a string.' });
+  });
+});

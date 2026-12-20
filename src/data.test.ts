@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { MAX_MP3_BYTES, parseSet } from './data';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  AUDIO_CACHE_NAME,
+  isSongAudioCached,
+  MAX_MP3_BYTES,
+  normalizeSong,
+  parseSet,
+  songAudioKeys,
+} from './data';
 
 describe('storage configuration', () => {
   it('caps MP3 uploads at 20 MB, below the 25 MiB Workers KV value limit', () => {
@@ -32,5 +39,110 @@ describe('storage configuration', () => {
     expect(parseSet({ version: 1, accidentals: 'sharp', songs: [] }).a4).toBe(440);
     expect(parseSet({ version: 1, accidentals: 'sharp', a4: 500, songs: [] }).a4).toBe(440);
     expect(set.songs[0].instrumental).toBe('audio/test-12345678.mp3');
+  });
+
+  it('normalizes vocals and keeps legacy single-file songs working', () => {
+    const set = parseSet({
+      version: 2,
+      accidentals: 'sharp',
+      songs: [
+        {
+          id: 'legacy',
+          title: 'Legacy',
+          singers: [],
+          tonic: null,
+          mode: null,
+          instrumental: 'audio/track-aaaaaaaa.mp3',
+          duration: 10,
+        },
+        {
+          id: 'duet',
+          title: 'Duet',
+          singers: [],
+          tonic: null,
+          mode: null,
+          instrumental: 'audio/track-bbbbbbbb.mp3',
+          vocals: 'audio/vocals-cccccccc.mp3',
+          duration: 20,
+        },
+        {
+          id: 'bad',
+          title: 'Bad',
+          singers: [],
+          tonic: null,
+          mode: null,
+          instrumental: 'audio/track-dddddddd.mp3',
+          vocals: 42,
+          duration: 5,
+        },
+      ],
+    });
+    expect(set.songs[0].vocals).toBe('');
+    expect(set.songs[1].vocals).toBe('audio/vocals-cccccccc.mp3');
+    expect(set.songs[2].vocals).toBe('');
+    expect(normalizeSong(null)).toBeNull();
+    expect(normalizeSong({ id: 'x' })).toMatchObject({
+      id: 'x',
+      instrumental: '',
+      vocals: '',
+    });
+  });
+
+  it('lists both audio keys for offline checks, without duplicates', () => {
+    expect(
+      songAudioKeys({ instrumental: 'audio/track.mp3', vocals: 'audio/vocals.mp3' }),
+    ).toEqual(['audio/track.mp3', 'audio/vocals.mp3']);
+    expect(songAudioKeys({ instrumental: 'audio/track.mp3', vocals: '' })).toEqual([
+      'audio/track.mp3',
+    ]);
+    expect(songAudioKeys({ instrumental: '', vocals: 'audio/vocals.mp3' })).toEqual([
+      'audio/vocals.mp3',
+    ]);
+    expect(songAudioKeys({ instrumental: '', vocals: '' })).toEqual([]);
+    expect(
+      songAudioKeys({ instrumental: 'audio/same.mp3', vocals: 'audio/same.mp3' }),
+    ).toEqual(['audio/same.mp3']);
+  });
+});
+
+describe('offline audio readiness', () => {
+  const origin = 'http://localhost';
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function stubCache(keys: string[]): Set<string> {
+    const stored = new Set(keys.map((key) => `${origin}/api/audio/${key}`));
+    const cache = {
+      match: vi.fn(async (request: Request) =>
+        stored.has(request.url) ? new Response('cached') : undefined,
+      ),
+    };
+    vi.stubGlobal('caches', {
+      open: vi.fn(async (name: string) => {
+        expect(name).toBe(AUDIO_CACHE_NAME);
+        return cache;
+      }),
+    });
+    vi.stubGlobal('window', globalThis);
+    vi.stubGlobal('location', { origin });
+    return stored;
+  }
+
+  it('needs both track and vocals cached before a song is ready offline', async () => {
+    const stored = stubCache(['audio/track.mp3']);
+    const song = { instrumental: 'audio/track.mp3', vocals: 'audio/vocals.mp3' };
+    expect(await isSongAudioCached(song)).toBe(false);
+    stored.add(`${origin}/api/audio/audio/vocals.mp3`);
+    expect(await isSongAudioCached(song)).toBe(true);
+  });
+
+  it('still marks a legacy track-only song ready once its track is cached', async () => {
+    stubCache(['audio/track.mp3']);
+    expect(
+      await isSongAudioCached({ instrumental: 'audio/track.mp3', vocals: '' }),
+    ).toBe(true);
+    expect(await isSongAudioCached({ instrumental: '', vocals: '' })).toBe(false);
   });
 });

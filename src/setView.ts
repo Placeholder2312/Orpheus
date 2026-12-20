@@ -1,4 +1,10 @@
-import { downloadAudioToCache, isAudioCached, loadSet, pruneAudioCache } from './data';
+import {
+  downloadSongAudio,
+  isSongAudioCached,
+  loadSet,
+  pruneAudioCache,
+  songAudioKeys,
+} from './data';
 import { BOX_GAP, formatTime, layoutSet, type SetView } from './layout';
 import { getStoredShift, keyLabel, songKey } from './music';
 import { shiftKey } from './key';
@@ -102,27 +108,29 @@ export function mountSet(root: HTMLElement): () => void {
   }
 
   async function refreshChecks(): Promise<void> {
-    if (!alive) return;
+    if (!alive || !currentSet) return;
     const elements = Array.from(root.querySelectorAll<HTMLElement>('.box-saved'));
-    const keys = Array.from(new Set(elements.map((el) => el.dataset.key ?? '').filter(Boolean)));
-    for (const key of keys) {
-      const cached = await isAudioCached(key);
+    for (const el of elements) {
+      const song = currentSet.songs.find((item) => item.id === el.dataset.song);
+      if (!song) continue;
+      const cached = await isSongAudioCached(song);
       if (!alive) return;
-      for (const el of elements) {
-        if (el.dataset.key === key) el.hidden = !cached;
-      }
+      el.hidden = !cached;
     }
   }
 
-  function audioKeys(): string[] {
-    const keys = (currentSet?.songs ?? []).map((song) => song.instrumental).filter(Boolean);
-    return Array.from(new Set(keys));
+  function songsWithAudio(): OrpheusSet['songs'] {
+    return (currentSet?.songs ?? []).filter((song) => Boolean(song.instrumental));
   }
 
-  async function missingKeys(): Promise<string[]> {
-    const missing: string[] = [];
-    for (const key of audioKeys()) {
-      if (!(await isAudioCached(key))) missing.push(key);
+  function allAudioKeys(): string[] {
+    return Array.from(new Set(songsWithAudio().flatMap((song) => songAudioKeys(song))));
+  }
+
+  async function missingSongs(): Promise<OrpheusSet['songs']> {
+    const missing: OrpheusSet['songs'] = [];
+    for (const song of songsWithAudio()) {
+      if (!(await isSongAudioCached(song))) missing.push(song);
     }
     return missing;
   }
@@ -131,12 +139,12 @@ export function mountSet(root: HTMLElement): () => void {
   async function updateStatus(syncing = false): Promise<void> {
     const el = document.getElementById('offline-status');
     if (!el || !alive) return;
-    const total = audioKeys().length;
+    const total = songsWithAudio().length;
     if (total === 0) {
       el.hidden = true;
       return;
     }
-    const missing = (await missingKeys()).length;
+    const missing = (await missingSongs()).length;
     if (!alive) return;
     el.hidden = false;
     const done = total - missing;
@@ -164,17 +172,17 @@ export function mountSet(root: HTMLElement): () => void {
       await updateStatus();
       return;
     }
-    const missing = await missingKeys();
+    const missing = await missingSongs();
     if (!missing.length) {
       await updateStatus();
       return;
     }
     downloading = true;
     await updateStatus(true);
-    for (const key of missing) {
+    for (const song of missing) {
       if (!alive) return;
       try {
-        await downloadAudioToCache(key);
+        await downloadSongAudio(song);
       } catch {
         // stays marked as missing; retried next time the app is online
       }
@@ -242,7 +250,7 @@ export function mountSet(root: HTMLElement): () => void {
       if (!alive) return;
       setProgress(completed, total, `Downloading ${completed + 1} of ${total}: ${song.title || 'Untitled'}`);
       try {
-        await downloadAudioToCache(song.instrumental);
+        await downloadSongAudio(song);
       } catch (caught) {
         failed++;
         if (!firstError) firstError = errorMessage(caught, 'Download failed.');
@@ -285,7 +293,7 @@ export function mountSet(root: HTMLElement): () => void {
         const keyText = key ? keyLabel(shiftKey(key, shift), set.accidentals) : '';
         const shiftBadge = key && shift !== 0 ? ` <span class="box-shift">${shift > 0 ? '+' : ''}${shift}</span>` : '';
         const savedCheck = song.instrumental
-          ? `<span class="box-saved" data-key="${esc(song.instrumental)}" title="Saved offline" aria-label="Saved offline" hidden>${icon(icons.check, 16)}</span>`
+          ? `<span class="box-saved" data-song="${esc(song.id)}" title="Saved offline" aria-label="Saved offline" hidden>${icon(icons.check, 16)}</span>`
           : '';
         return `<a class="song-box" href="/song/${encodeURIComponent(song.id)}" data-nav data-duration="${song.duration > 0 ? song.duration : 0}">
           <span class="box-top">
@@ -337,7 +345,7 @@ export function mountSet(root: HTMLElement): () => void {
     void refreshChecks();
     void updateStatus();
     if (!offline) {
-      void pruneAudioCache(audioKeys());
+      void pruneAudioCache(allAudioKeys());
       void autoSync();
     }
   }
