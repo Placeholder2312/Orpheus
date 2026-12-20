@@ -70,8 +70,17 @@ export class TrackPlayer {
   private shift = 0;
   private runId = 0;
   private destroyed = false;
+  private shiftTimer = 0;
 
-  constructor(private readonly events: PlayerEvents) {}
+  private readonly onVisible = (): void => {
+    if (document.visibilityState === 'visible' && this.state === 'playing' && this.context && this.context.state !== 'running') {
+      void this.context.resume().catch(() => {});
+    }
+  };
+
+  constructor(private readonly events: PlayerEvents) {
+    document.addEventListener('visibilitychange', this.onVisible);
+  }
 
   get duration(): number {
     return this.bufferDuration();
@@ -123,6 +132,10 @@ export class TrackPlayer {
         gain.connect(context.destination);
         this.gains[kind] = gain;
       }
+      // A phone call, another app or a locked screen can suspend audio; resume it when we should be playing.
+      context.onstatechange = () => {
+        if (this.state === 'playing' && context.state !== 'running') void context.resume().catch(() => {});
+      };
       this.context = context;
     }
     return this.context;
@@ -308,9 +321,14 @@ export class TrackPlayer {
     const next = Math.max(MIN_SHIFT, Math.min(MAX_SHIFT, Math.round(semitones)));
     if (!Number.isFinite(next) || next === this.shift) return;
     this.shift = next;
+    // Each restart copies every file into new stretch nodes (hundreds of MB), so rapid taps on
+    // the shift buttons are merged into one restart.
+    window.clearTimeout(this.shiftTimer);
     if (this.buffers.track && (this.state === 'playing' || this.state === 'loading')) {
-      const at = this.currentTime();
-      void this.begin(at);
+      this.shiftTimer = window.setTimeout(() => {
+        if (this.destroyed || !this.buffers.track) return;
+        if (this.state === 'playing' || this.state === 'loading') void this.begin(this.currentTime());
+      }, 300);
     }
   }
 
@@ -410,6 +428,8 @@ export class TrackPlayer {
 
   destroy(): void {
     this.destroyed = true;
+    window.clearTimeout(this.shiftTimer);
+    document.removeEventListener('visibilitychange', this.onVisible);
     this.wake.dispose();
     this.runId++;
     this.stopNodes();

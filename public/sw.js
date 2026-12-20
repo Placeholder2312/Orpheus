@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'orpheus-shell-v4';
+const SHELL_CACHE = 'orpheus-shell-v5';
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -72,7 +72,8 @@ self.addEventListener('fetch', (event) => {
         if (response.ok) await cache.put(request, response.clone());
         return response;
       } catch {
-        return (await cache.match('/index.html')) || Response.error();
+        // Never answer a script or style request with the HTML page: that breaks the app instead of failing cleanly.
+        return Response.error();
       }
     })(),
   );

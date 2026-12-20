@@ -341,6 +341,8 @@ export async function downloadAudioToCache(key: string): Promise<void> {
 /** Removes saved audio that is no longer in the set (old uploads), so storage does not grow forever. */
 export async function pruneAudioCache(keep: readonly string[]): Promise<void> {
   if (!('caches' in window)) return;
+  // An empty list usually means a failed or empty set response, not "delete everything".
+  if (!keep.some(Boolean)) return;
   try {
     const cache = await caches.open(AUDIO_CACHE_NAME);
     const wanted = new Set(keep.filter(Boolean).map((key) => audioRequest(key).url));
