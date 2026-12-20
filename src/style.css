@@ -900,6 +900,22 @@ h3 {
   color: var(--danger);
 }
 
+.key-indicator.paused {
+  gap: 8px;
+  font-size: 15px;
+  color: var(--accent);
+}
+
+.pitch-readout .pitch-dial,
+.pitch-readout .pitch-cents {
+  transition: opacity 0.15s;
+}
+
+.pitch-readout.mic-paused .pitch-dial,
+.pitch-readout.mic-paused .pitch-cents {
+  opacity: 0.3;
+}
+
 .key-indicator.neutral {
   color: var(--muted);
 }

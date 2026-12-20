@@ -123,9 +123,15 @@ export function mountPitch(root: HTMLElement): () => void {
   function updateKeyIndicator(): void {
     const el = document.getElementById('key-indicator');
     if (!el) return;
+    document.querySelector('.pitch-readout')?.classList.toggle('mic-paused', micOn && noteHeld);
     if (!micOn) {
       el.className = 'key-indicator neutral';
       el.textContent = 'Mic off';
+      return;
+    }
+    if (noteHeld) {
+      el.className = 'key-indicator paused';
+      el.innerHTML = `${icon(icons.micOff, 20)} Mic paused while the note plays`;
       return;
     }
     if (!showingNote || lastMidi === null) {
@@ -191,6 +197,7 @@ export function mountPitch(root: HTMLElement): () => void {
     window.clearTimeout(silenceTimer);
     window.clearTimeout(dialTimer);
     resetPitchDisplay();
+    updateKeyIndicator();
     void rootTone
       .start(noteFrequency(pitchClass, octave, set?.a4 ?? 440))
       .catch(() => stopNote());
@@ -203,6 +210,7 @@ export function mountPitch(root: HTMLElement): () => void {
     rootTone.stop();
     activeNoteButton?.classList.remove('active');
     activeNoteButton = null;
+    updateKeyIndicator();
   }
 
   function updateOctave(): void {
