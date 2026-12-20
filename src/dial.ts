@@ -88,6 +88,7 @@ export function drawDial(
   canvas: HTMLCanvasElement,
   state: DialState,
   noteNames: readonly string[],
+  targetPc: number | null = null,
 ): void {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -129,6 +130,38 @@ export function drawDial(
     }
   }
   ctx.globalAlpha = 1;
+
+  // Song's starting note: the nearest one to the needle gets a lime bar, or an edge arrow when off-screen.
+  if (targetPc !== null) {
+    let t = Math.round(state.midi);
+    for (let d = 0; d < 12; d++) {
+      const up = Math.round(state.midi) + d;
+      const down = Math.round(state.midi) - d;
+      if (((up % 12) + 12) % 12 === targetPc) { t = up; break; }
+      if (((down % 12) + 12) % 12 === targetPc) { t = down; break; }
+    }
+    const tx = cx + (t - state.midi) * STRIP_SPACING;
+    ctx.fillStyle = ACCENT;
+    ctx.strokeStyle = ACCENT;
+    ctx.textAlign = 'center';
+    if (tx >= 24 && tx <= w - 24) {
+      const isNow = t === state.note && state.heard;
+      const half = isNow ? 30 : 20;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(tx - half, stripY + 32);
+      ctx.lineTo(tx + half, stripY + 32);
+      ctx.stroke();
+      ctx.font = '700 10px system-ui, sans-serif';
+      ctx.fillText('START', tx, stripY + 44);
+    } else {
+      const left = tx < 24;
+      ctx.font = '700 12px system-ui, sans-serif';
+      ctx.textAlign = left ? 'left' : 'right';
+      ctx.fillText(left ? `◀ ${noteNames[targetPc]}` : `${noteNames[targetPc]} ▶`, left ? 8 : w - 8, stripY);
+    }
+    ctx.textAlign = 'center';
+  }
 
   // Gauge
   const radius = Math.min(150, w * 0.4);

@@ -74,7 +74,7 @@ export function mountPitch(root: HTMLElement): () => void {
       const nowMs = performance.now();
       dial.step(lastFrameAt ? (nowMs - lastFrameAt) / 1000 : 0);
       lastFrameAt = nowMs;
-      drawDial(dialCanvas, dial, names);
+      drawDial(dialCanvas, dial, names, currentKey()?.tonic ?? null);
       updateReadout();
     }
     const canvas = document.getElementById('pitch-graph') as HTMLCanvasElement | null;
