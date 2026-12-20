@@ -37,6 +37,17 @@ interface AnalysisState {
   error: string;
 }
 
+interface RowDetection {
+  active: boolean;
+  result: KeyAnalysisResult | null;
+  error: string;
+}
+
+/** The stored audio key a saved song holds for one part. */
+function songPartKey(song: Song, kind: PartKind): string {
+  return (kind === 'track' ? song.instrumental : kind === 'vocals' ? song.vocals : song.guitar) ?? '';
+}
+
 interface Draft {
   isNew: boolean;
   id: string;
@@ -151,6 +162,140 @@ export function mountAdmin(root: HTMLElement): () => void {
   let analysis: AnalysisState | null = null;
   let analysisController: AbortController | null = null;
   let analysisToken = 0;
+
+  /** Song ids whose detail panel is open on the dashboard list. */
+  const expanded = new Set<string>();
+  /** Key detections run from the list, kept while the dashboard is open. Keyed by song, part and stored file. */
+  const detections = new Map<string, RowDetection>();
+  const detectControllers = new Map<string, AbortController>();
+
+  function detectionId(song: Song, kind: PartKind): string {
+    return `${song.id}|${kind}|${songPartKey(song, kind)}`;
+  }
+
+  function detectionHtml(song: Song, kind: PartKind, current: OrpheusSet): string {
+    const state = detections.get(detectionId(song, kind));
+    const name = PART_LABEL[kind];
+    const id = esc(song.id);
+    const run = (label: string): string =>
+      `<button type="button" class="btn small-btn" data-action="detect-part" data-id="${id}" data-kind="${kind}" ${busy ? 'disabled' : ''}>${label}</button>`;
+    let result = '';
+    let action = run('Detect key');
+    if (state?.active) {
+      result = `<span class="detect-working"><span class="analysis-spinner" aria-hidden="true">${icon(icons.loader, 16)}</span> Analyzing…</span>`;
+      action = `<button type="button" class="btn small-btn" data-action="cancel-detect" data-id="${id}" data-kind="${kind}">Cancel</button>`;
+    } else if (state?.error) {
+      result = `<span class="detect-bad">${esc(state.error)}</span>`;
+      action = run('Try again');
+    } else if (state?.result) {
+      const found = state.result;
+      if (found.status === 'inconclusive') {
+        const why =
+          found.reason === 'too-short'
+            ? 'clip too short'
+            : found.reason === 'too-quiet'
+              ? 'too quiet'
+              : 'no clear tonal content';
+        result = `<span class="muted">Couldn't tell: ${why}</span>`;
+      } else {
+        const heard = song.audioTonic ?? song.tonic;
+        const compare = describeKeyComparison(
+          found.best,
+          heard === null || song.mode === null ? null : { tonic: heard, mode: song.mode },
+          current.accidentals,
+        );
+        result = `<strong>${esc(keyLabel(found.best, current.accidentals))}</strong> <span class="muted small">· also fits ${esc(keyLabel(found.runnerUp, current.accidentals))} · ${found.confidence} confidence</span>${
+          compare.note ? `<div class="detect-note${compare.mismatch ? ' mismatch' : ''}">${esc(compare.note)}</div>` : ''
+        }`;
+      }
+      action = run('Detect again');
+    } else {
+      result = '<span class="muted">Not checked yet</span>';
+    }
+    return `<div class="detect-row" data-detect="${id}|${kind}">
+      <div class="detect-main"><span class="detect-part">${name}</span><div class="detect-result">${result}</div></div>
+      ${action}
+    </div>`;
+  }
+
+  function songDetailHtml(song: Song, current: OrpheusSet, index = current.songs.indexOf(song)): string {
+    const parts = PART_ORDER.filter((kind) => songPartKey(song, kind));
+    const heard = song.audioTonic !== null && song.audioTonic !== undefined ? noteNames(current.accidentals)[song.audioTonic] : '';
+    const facts = [
+      `<div><dt>Performance key</dt><dd>${esc(songKeyLabel(song, current.accidentals))}</dd></div>`,
+      heard ? `<div><dt>MP3 recorded in</dt><dd>${esc(heard)}</dd></div>` : '',
+      `<div><dt>Singers</dt><dd>${song.singers.length ? esc(song.singers.join(', ')) : 'None yet'}</dd></div>`,
+      `<div><dt>Lyrics</dt><dd>${song.lyrics.trim() ? 'Added' : 'None yet'}</dd></div>`,
+    ].join('');
+    const detect = parts.length
+      ? `<div class="detect-block"><h4>Detected key</h4>${parts.map((kind) => detectionHtml(song, kind, current)).join('')}<p class="muted small">Listens to the saved MP3 on this device. Nothing is changed.</p></div>`
+      : '<p class="muted small">Add an MP3 to detect its key.</p>';
+    const sid = esc(song.id);
+    const title = esc(song.title || 'Untitled');
+    const toolbar = `<div class="song-toolbar">
+      <button type="button" class="btn small-btn" data-action="up" data-id="${sid}" aria-label="Move ${title} up" ${index <= 0 || busy ? 'disabled' : ''}>${icon(icons.up, 16)} <span>Move up</span></button>
+      <button type="button" class="btn small-btn" data-action="down" data-id="${sid}" aria-label="Move ${title} down" ${index >= current.songs.length - 1 || busy ? 'disabled' : ''}>${icon(icons.down, 16)} <span>Move down</span></button>
+      <button type="button" class="btn small-btn danger" data-action="delete" data-id="${sid}" aria-label="Delete ${title}" ${busy ? 'disabled' : ''}>${icon(icons.trash, 16)} <span>Delete</span></button>
+    </div>`;
+    return `<div class="song-detail" id="detail-${sid}"><dl class="song-facts">${facts}</dl>${detect}${toolbar}</div>`;
+  }
+
+  function refreshDetections(songId: string): void {
+    if (!alive || !set) return;
+    const song = set.songs.find((item) => item.id === songId);
+    const panel = Array.from(root.querySelectorAll<HTMLElement>('.song-detail')).find(
+      (el) => el.id === `detail-${songId}`,
+    );
+    if (!song || !panel) return;
+    panel.outerHTML = songDetailHtml(song, set);
+    const fresh = Array.from(root.querySelectorAll<HTMLElement>('.song-detail')).find(
+      (el) => el.id === `detail-${songId}`,
+    );
+    if (fresh) {
+      attachSetActions(fresh);
+      bindDetectActions(fresh);
+    }
+  }
+
+  function bindDetectActions(scope: ParentNode): void {
+    scope.querySelectorAll<HTMLButtonElement>('[data-action="detect-part"], [data-action="cancel-detect"]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const id = button.dataset.id;
+        const kind = button.dataset.kind as PartKind | undefined;
+        const song = set?.songs.find((item) => item.id === id);
+        if (!song || !kind) return;
+        if (button.dataset.action === 'cancel-detect') {
+          detectControllers.get(detectionId(song, kind))?.abort();
+          return;
+        }
+        startDetection(song, kind);
+      });
+    });
+  }
+
+  function startDetection(song: Song, kind: PartKind): void {
+    const storageKey = songPartKey(song, kind);
+    if (!alive || busy || !storageKey) return;
+    const id = detectionId(song, kind);
+    if (detections.get(id)?.active) return;
+    const controller = new AbortController();
+    detectControllers.set(id, controller);
+    detections.set(id, { active: true, result: null, error: '' });
+    refreshDetections(song.id);
+    void (async () => {
+      try {
+        const [bytes, client] = await Promise.all([fetchAudioBytes(storageKey), import('./keyAudioClient')]);
+        const result = await client.analyzeAudioBytes(bytes, { a4: set?.a4 ?? 440, signal: controller.signal });
+        detections.set(id, { active: false, result, error: '' });
+      } catch (caught) {
+        if (caught instanceof DOMException && caught.name === 'AbortError') detections.delete(id);
+        else detections.set(id, { active: false, result: null, error: `Couldn't analyze this audio. [${errorCode(caught)}]` });
+      } finally {
+        detectControllers.delete(id);
+        refreshDetections(song.id);
+      }
+    })();
+  }
 
   function clearAnalysis(): void {
     analysisToken++;
@@ -338,6 +483,7 @@ export function mountAdmin(root: HTMLElement): () => void {
 
     if (!set) return;
     attachSetActions();
+    bindDetectActions(root);
   }
 
   function renderSet(current: OrpheusSet): string {
@@ -396,18 +542,25 @@ export function mountAdmin(root: HTMLElement): () => void {
     const warnings = warningsHtml(song);
     const disabled = busy ? 'disabled' : '';
     const title = song.title || 'Untitled';
-    return `<li class="song-item">
-      <div class="song-info">
-        <div class="song-title">${esc(title)}</div>
-        <div class="muted small">${esc(songKeyLabel(song, current.accidentals))}${song.audioTonic !== null && song.audioTonic !== undefined ? ` (MP3 in ${esc(noteNames(current.accidentals)[song.audioTonic])})` : ''} · ${song.duration > 0 ? formatTime(song.duration) : (partsOf(song).length ? 'length missing, re-upload the MP3' : 'no audio')}${song.singers.length ? ` · ${esc(song.singers.join(', '))}` : ''}${song.transition ? ' · transition after' : ''}${song.guitar ? ' <span class="badge">Guitar</span>' : ''}${song.instrumental ? ' <span class="badge">Track</span>' : ''}</div>
-        ${warnings ? `<div class="warnings">${warnings}</div>` : ''}
-      </div>
-      <div class="song-actions">
-        <button type="button" class="icon-btn" data-action="up" data-id="${esc(song.id)}" aria-label="Move ${esc(title)} up" title="Move up" ${index === 0 || busy ? 'disabled' : ''}>${icon(icons.up)}</button>
-        <button type="button" class="icon-btn" data-action="down" data-id="${esc(song.id)}" aria-label="Move ${esc(title)} down" title="Move down" ${index === current.songs.length - 1 || busy ? 'disabled' : ''}>${icon(icons.down)}</button>
+    const open = expanded.has(song.id);
+    const length = song.duration > 0 ? formatTime(song.duration) : partsOf(song).length ? 'length missing' : 'no audio';
+    const meta = [songKeyLabel(song, current.accidentals), length, song.transition ? 'transition after' : ''].filter(Boolean).join(' · ');
+    const badges = PART_ORDER.filter((kind) => kind !== REQUIRED_PART && songPartKey(song, kind))
+      .map((kind) => `<span class="badge">${PART_LABEL[kind]}</span>`)
+      .join('');
+    return `<li class="song-item${open ? ' open' : ''}">
+      <div class="song-row">
+        <button type="button" class="song-toggle" data-action="toggle-song" data-id="${esc(song.id)}" aria-expanded="${open}" aria-controls="detail-${esc(song.id)}">
+          <span class="song-info">
+            <span class="song-title">${esc(title)}</span>
+            <span class="muted small song-meta">${esc(meta)}${badges ? ` ${badges}` : ''}</span>
+            ${warnings ? `<span class="warnings">${warnings}</span>` : ''}
+          </span>
+          <span class="song-chevron" aria-hidden="true">${icon(icons.down, 20)}</span>
+        </button>
         <button type="button" class="icon-btn" data-action="edit" data-id="${esc(song.id)}" aria-label="Edit ${esc(title)}" title="Edit" ${disabled}>${icon(icons.edit)}</button>
-        <button type="button" class="icon-btn danger" data-action="delete" data-id="${esc(song.id)}" aria-label="Delete ${esc(title)}" title="Delete" ${disabled}>${icon(icons.trash)}</button>
       </div>
+      ${open ? songDetailHtml(song, current) : ''}
     </li>`;
   }
 
@@ -543,12 +696,32 @@ export function mountAdmin(root: HTMLElement): () => void {
     render();
   }
 
-  function attachSetActions(): void {
-    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((button) => {
+  function attachSetActions(scope: ParentNode = root): void {
+    scope.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((button) => {
       button.addEventListener('click', () => {
         const action = button.dataset.action;
         if (action && handleAnalysisAction(action)) return;
-        if (action === 'accidentals') {
+        if (action === 'toggle-song') {
+          const id = button.dataset.id;
+          if (!id) return;
+          if (expanded.has(id)) expanded.delete(id);
+          else expanded.add(id);
+          const item = button.closest('li');
+          const song = set?.songs.find((entry) => entry.id === id);
+          if (!item || !song || !set) return;
+          const open = expanded.has(id);
+          item.classList.toggle('open', open);
+          button.setAttribute('aria-expanded', String(open));
+          item.querySelector('.song-detail')?.remove();
+          if (open) {
+            item.insertAdjacentHTML('beforeend', songDetailHtml(song, set));
+            const panel = item.querySelector<HTMLElement>('.song-detail');
+            if (panel) {
+              attachSetActions(panel);
+              bindDetectActions(panel);
+            }
+          }
+        } else if (action === 'accidentals') {
           const value = button.dataset.value as Accidentals;
           if (set && set.accidentals !== value) {
             void commitSet({ ...set, accidentals: value }, `Accidentals set to ${value}s.`);
@@ -874,6 +1047,7 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   return () => {
     alive = false;
+    detectControllers.forEach((controller) => controller.abort());
     root.removeEventListener('toggle', onToggle, true);
     clearAnalysis();
     cancelUploads();

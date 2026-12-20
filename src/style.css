@@ -352,12 +352,7 @@ h3 {
 }
 
 .song-item {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 12px 0;
+  padding: 4px 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -371,8 +366,33 @@ h3 {
   padding: 12px 0;
 }
 
+.song-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.song-toggle {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: space-between;
+  text-align: left;
+  gap: 8px;
+  background: none;
+  border: none;
+  border-radius: 10px;
+  padding: 8px 6px;
+}
+
+.song-toggle:hover {
+  background: var(--panel-2);
+}
+
 .song-info {
-  flex: 1 1 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
   min-width: 0;
 }
 
@@ -382,11 +402,128 @@ h3 {
   overflow-wrap: anywhere;
 }
 
-.song-actions {
+.song-meta {
+  overflow-wrap: anywhere;
+}
+
+.song-chevron {
+  display: inline-flex;
+  color: var(--muted);
+  transition: transform 0.2s ease;
+  flex: none;
+}
+
+.song-item.open .song-chevron {
+  transform: rotate(180deg);
+}
+
+.song-toolbar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.song-toolbar .btn {
+  padding: 8px 6px;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.song-detail {
+  margin: 4px 6px 12px;
+  padding: 12px;
+  background: var(--panel-2);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.song-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.song-facts dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.song-facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.detect-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.detect-block h4,
+.detect-block p {
+  margin: 0;
+}
+
+.detect-block h4 {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.detect-row {
   display: flex;
   align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.detect-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.detect-row .btn {
+  flex: none;
+}
+
+.detect-part {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.detect-result {
+  overflow-wrap: anywhere;
+}
+
+.detect-working {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.detect-bad {
+  color: var(--danger);
+}
+
+.detect-note {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.detect-note.mismatch {
+  color: var(--warning);
 }
 
 .editor {
