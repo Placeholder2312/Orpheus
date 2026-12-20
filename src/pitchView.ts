@@ -8,9 +8,9 @@ import {
 } from './music';
 import { drawGraph, followLow, pushPoint, startLow, type LivePoint } from './graph';
 import { DialState, describeCents, drawDial } from './dial';
-import { midiToName } from './note';
+import { midiToName, noteFrequency } from './note';
 import { WakeLockHolder } from './wakeLock';
-import { rootNoteName } from './tone';
+import { RootTone, rootNoteName } from './tone';
 import pitchWorkletUrl from './pitch-worklet?worker&url';
 import type { OrpheusSet, Song } from './types';
 import { esc, icon, icons, topBar } from './ui';
@@ -53,6 +53,11 @@ export function mountPitch(root: HTMLElement): () => void {
   const dial = new DialState();
   let lastFrameAt = 0;
   let dialTimer = 0;
+  const rootTone = new RootTone();
+  let notePointer: number | null = null;
+  let activeNoteButton: HTMLButtonElement | null = null;
+  let noteHeld = false;
+  let octave = 4;
 
   function updateReadout(): void {
     const centsEl = document.getElementById('pitch-cents');
@@ -107,6 +112,14 @@ export function mountPitch(root: HTMLElement): () => void {
     return shiftedKeyFor(song, getStoredShift(song.id));
   }
 
+  function syncNoteMarks(): void {
+    const tonic = currentKey()?.tonic ?? null;
+    for (const button of document.querySelectorAll<HTMLButtonElement>('.note-btn')) {
+      const pitchClass = Number(button.dataset.pitchClass);
+      button.classList.toggle('tonic', tonic !== null && pitchClass === tonic);
+    }
+  }
+
   function updateKeyIndicator(): void {
     const el = document.getElementById('key-indicator');
     if (!el) return;
@@ -142,6 +155,7 @@ export function mountPitch(root: HTMLElement): () => void {
   }
 
   function updateKeyText(): void {
+    syncNoteMarks();
     const el = document.getElementById('pitch-key');
     if (!el) return;
     const song = currentSong();
@@ -169,7 +183,97 @@ export function mountPitch(root: HTMLElement): () => void {
     updateKeyIndicator();
   }
 
+  function startNote(button: HTMLButtonElement, pitchClass: number): void {
+    if (noteHeld) return;
+    noteHeld = true;
+    activeNoteButton = button;
+    button.classList.add('active');
+    window.clearTimeout(silenceTimer);
+    window.clearTimeout(dialTimer);
+    resetPitchDisplay();
+    void rootTone
+      .start(noteFrequency(pitchClass, octave, set?.a4 ?? 440))
+      .catch(() => stopNote());
+  }
+
+  function stopNote(): void {
+    notePointer = null;
+    if (!noteHeld) return;
+    noteHeld = false;
+    rootTone.stop();
+    activeNoteButton?.classList.remove('active');
+    activeNoteButton = null;
+  }
+
+  function updateOctave(): void {
+    const value = document.getElementById('octave-value');
+    if (value) value.textContent = String(octave);
+    const down = document.getElementById('octave-down') as HTMLButtonElement | null;
+    const up = document.getElementById('octave-up') as HTMLButtonElement | null;
+    if (down) down.disabled = octave <= 2;
+    if (up) up.disabled = octave >= 6;
+  }
+
+  function changeOctave(delta: number): void {
+    const next = Math.min(6, Math.max(2, octave + delta));
+    if (next === octave) return;
+    if (noteHeld) stopNote();
+    octave = next;
+    updateOctave();
+  }
+
+  function bindNoteButton(button: HTMLButtonElement, pitchClass: number): void {
+    button.addEventListener('contextmenu', (event) => event.preventDefault());
+    button.addEventListener('pointerdown', (event) => {
+      if (notePointer !== null) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      event.preventDefault();
+      notePointer = event.pointerId;
+      try {
+        button.setPointerCapture(event.pointerId);
+      } catch {
+        // pointer capture unavailable
+      }
+      startNote(button, pitchClass);
+    });
+    const endPointer = (event: PointerEvent) => {
+      if (notePointer === null || event.pointerId !== notePointer) return;
+      try {
+        if (button.hasPointerCapture(event.pointerId)) {
+          button.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        // already released
+      }
+      stopNote();
+    };
+    button.addEventListener('pointerup', endPointer);
+    button.addEventListener('pointercancel', endPointer);
+    button.addEventListener('lostpointercapture', (event) => {
+      if (notePointer === event.pointerId) stopNote();
+    });
+    button.addEventListener('keydown', (event) => {
+      if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) {
+        event.preventDefault();
+        if (notePointer === null) {
+          notePointer = -1;
+          startNote(button, pitchClass);
+        }
+      }
+    });
+    button.addEventListener('keyup', (event) => {
+      if ((event.key === ' ' || event.key === 'Enter') && notePointer === -1) {
+        event.preventDefault();
+        stopNote();
+      }
+    });
+    button.addEventListener('blur', () => {
+      if (notePointer === -1) stopNote();
+    });
+  }
+
   function onPitch(midi: number, time: number): void {
+    if (noteHeld) return;
     lastMidi = midi;
     low = followLow(low, midi);
     pushPoint(points, { time, midi });
@@ -341,12 +445,16 @@ export function mountPitch(root: HTMLElement): () => void {
   function render(): void {
     if (!alive || !set) return;
     const options = [
-      `<option value="">No song</option>`,
+      `<option value=""${selectedId === '' ? ' selected' : ''}>No song</option>`,
       ...set.songs.map(
         (song) =>
           `<option value="${esc(song.id)}"${song.id === selectedId ? ' selected' : ''}>${esc(song.title || 'Untitled')}${song.singers.length ? ` — ${esc(song.singers.join(', '))}` : ''}</option>`,
       ),
     ].join('');
+    const noteButtons = Array.from({ length: 12 }, (_, pitchClass) => {
+      const name = rootNoteName(pitchClass, set?.accidentals ?? 'sharp');
+      return `<button type="button" class="note-btn" data-pitch-class="${pitchClass}" aria-label="Hold to hear ${esc(name)}">${esc(name)}</button>`;
+    }).join('');
     const fromSong = new URLSearchParams(location.search).get('song');
     const backSong = fromSong ? set.songs.find((song) => song.id === fromSong) : undefined;
     root.innerHTML = `${topBar('pitch')}
@@ -380,6 +488,17 @@ export function mountPitch(root: HTMLElement): () => void {
           <canvas id="pitch-graph" class="pitch-graph" aria-label="Your pitch over the last few seconds"></canvas>
           <div class="muted small graph-hint">Your voice is the blue line. Shaded rows are the notes of the song's scale; the brightest is the root.</div>
         </section>
+        <section class="card note-picker">
+          <div class="note-picker-head">
+            <span class="note-picker-label">Hold to hear a note</span>
+            <div class="octave-stepper" role="group" aria-label="Octave">
+              <button type="button" class="octave-btn" id="octave-down" aria-label="Lower octave">−</button>
+              <span class="octave-value" id="octave-value" aria-live="polite">4</span>
+              <button type="button" class="octave-btn" id="octave-up" aria-label="Raise octave">+</button>
+            </div>
+          </div>
+          <div class="note-grid">${noteButtons}</div>
+        </section>
       </main>`;
     const select = document.getElementById('pitch-song');
     select?.addEventListener('change', () => {
@@ -391,6 +510,12 @@ export function mountPitch(root: HTMLElement): () => void {
       if (micOn || micBusy) stopMic();
       else void startMic();
     });
+    root.querySelectorAll<HTMLButtonElement>('.note-btn').forEach((button) => {
+      bindNoteButton(button, Number(button.dataset.pitchClass));
+    });
+    document.getElementById('octave-down')?.addEventListener('click', () => changeOctave(-1));
+    document.getElementById('octave-up')?.addEventListener('click', () => changeOctave(1));
+    updateOctave();
     syncSelect();
     updateKeyText();
     low = startLow(currentKey());
@@ -409,10 +534,7 @@ export function mountPitch(root: HTMLElement): () => void {
     set = loaded;
     const params = new URLSearchParams(location.search);
     const requested = params.get('song');
-    const chosen =
-      loaded.songs.find((song) => song.id === requested) ??
-      loaded.songs.find((song) => song.tonic !== null) ??
-      loaded.songs[0];
+    const chosen = requested ? loaded.songs.find((song) => song.id === requested) : undefined;
     selectedId = chosen?.id ?? '';
     render();
   })();
@@ -421,6 +543,8 @@ export function mountPitch(root: HTMLElement): () => void {
     alive = false;
     if (frame) cancelAnimationFrame(frame);
     resizeObserver?.disconnect();
+    stopNote();
+    rootTone.destroy();
     stopMic();
     wake.dispose();
   };

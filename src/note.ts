@@ -13,6 +13,11 @@ export function midiToHz(midi: number): number {
   return A4_HZ * 2 ** ((midi - A4_MIDI) / 12);
 }
 
+/** Frequency for a pitch class in a specific octave, tuned to the set's A4. */
+export function noteFrequency(pitchClass: number, octave: number, a4 = A4_HZ): number {
+  return midiToHz(12 * (octave + 1) + pitchClass) * (a4 / A4_HZ);
+}
+
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 export function midiToName(midi: number): string {
