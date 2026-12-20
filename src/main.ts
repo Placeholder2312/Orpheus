@@ -10,6 +10,7 @@ if (!found) throw new Error('Missing #app root');
 const root: HTMLElement = found;
 
 let cleanup: (() => void) | null = null;
+let removeFooter: (() => void) | null = null;
 
 function navigate(path: string): void {
   if (location.pathname + location.search === path) {
@@ -23,6 +24,8 @@ function navigate(path: string): void {
 function render(): void {
   cleanup?.();
   cleanup = null;
+  removeFooter?.();
+  removeFooter = null;
   window.scrollTo(0, 0);
   const path = location.pathname;
   if (path === '/admin' || path === '/admin/') {
@@ -40,6 +43,7 @@ function render(): void {
     cleanup = mountPitch(root);
   } else {
     cleanup = mountSet(root);
+    removeFooter = mountVersionFooter(); // only on the home page
   }
 }
 
@@ -67,4 +71,3 @@ if ('serviceWorker' in navigator) {
 }
 
 render();
-mountVersionFooter();
