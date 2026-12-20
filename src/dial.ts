@@ -107,15 +107,25 @@ export function drawDial(
 
   const cx = w / 2;
 
+  // Before a voice is heard, centre the strip on the song's starting note so it is visible.
+  const nearestTarget = (from: number): number => {
+    for (let d = 0; d < 12; d++) {
+      for (const n of [from + d, from - d]) if (((n % 12) + 12) % 12 === targetPc) return n;
+    }
+    return from;
+  };
+  const view = state.heard || targetPc === null ? state.midi : nearestTarget(Math.round(state.midi));
+  const viewNote = state.heard || targetPc === null ? state.note : Math.round(view);
+
   // Note strip: neighbours slide past as the pitch moves, the shown note is large.
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const stripY = 34;
-  for (let n = state.note - 4; n <= state.note + 4; n++) {
-    const x = cx + (n - state.midi) * STRIP_SPACING;
+  for (let n = viewNote - 4; n <= viewNote + 4; n++) {
+    const x = cx + (n - view) * STRIP_SPACING;
     if (x < -30 || x > w + 30) continue;
     const pc = ((n % 12) + 12) % 12;
-    const isNote = n === state.note;
+    const isNote = n === viewNote;
     const fromCentre = Math.min(1, Math.abs(x - cx) / (w / 2));
     ctx.globalAlpha = (isNote ? 1 : 0.55) * (1 - fromCentre * 0.6) * (state.heard ? 1 : 0.6);
     ctx.fillStyle = isNote && state.heard ? (state.inTune ? ACCENT : '#e8eaed') : '#8d97a5';
@@ -133,14 +143,8 @@ export function drawDial(
 
   // Song's starting note: the nearest one to the needle gets a lime bar, or an edge arrow when off-screen.
   if (targetPc !== null) {
-    let t = Math.round(state.midi);
-    for (let d = 0; d < 12; d++) {
-      const up = Math.round(state.midi) + d;
-      const down = Math.round(state.midi) - d;
-      if (((up % 12) + 12) % 12 === targetPc) { t = up; break; }
-      if (((down % 12) + 12) % 12 === targetPc) { t = down; break; }
-    }
-    const tx = cx + (t - state.midi) * STRIP_SPACING;
+    const t = nearestTarget(Math.round(view));
+    const tx = cx + (t - view) * STRIP_SPACING;
     ctx.fillStyle = ACCENT;
     ctx.strokeStyle = ACCENT;
     ctx.textAlign = 'center';
@@ -158,7 +162,7 @@ export function drawDial(
       const left = tx < 24;
       ctx.font = '700 12px system-ui, sans-serif';
       ctx.textAlign = left ? 'left' : 'right';
-      ctx.fillText(left ? `◀ ${noteNames[targetPc]}` : `${noteNames[targetPc]} ▶`, left ? 8 : w - 8, stripY);
+      ctx.fillText(left ? `◀ ${noteNames[targetPc]}` : `${noteNames[targetPc]} ▶`, left ? 8 : w - 8, stripY + 40);
     }
     ctx.textAlign = 'center';
   }
