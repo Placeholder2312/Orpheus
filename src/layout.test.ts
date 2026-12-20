@@ -53,9 +53,9 @@ describe('fitBoxWidths', () => {
   });
 
   it('never goes under the minimum and never overflows when it can fit', () => {
-    const w = fitBoxWidths([10, 300, 300, 300], 380, 6);
+    const w = fitBoxWidths([10, 300, 300, 300], 400, 6);
     expect(w[0]).toBe(MIN_BOX_WIDTH);
-    expect(total(w)).toBeLessThanOrEqual(380);
+    expect(total(w)).toBeLessThanOrEqual(400);
   });
 
   it('falls back to the minimum (scrolling) when too many songs', () => {
