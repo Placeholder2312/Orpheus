@@ -2,7 +2,9 @@ import {
   DEFAULT_A4,
   MAX_A4,
   MIN_A4,
+  LYRICS_KEY,
   json,
+  readLyricsOverrides,
   requireAdmin,
   storageWriteError,
   type ApiSet,
@@ -184,9 +186,26 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
     a4: checked.a4,
     songs: checked.songs,
   };
+  // The dashboard stays the master: a song whose lyrics it changed (or removed) drops the singers' edit.
+  const overrides = await readLyricsOverrides(env);
+  const before = new Map<string, string>();
+  for (const song of previous.songs as { id?: unknown; lyrics?: unknown }[]) {
+    if (typeof song.id === 'string') before.set(song.id, typeof song.lyrics === 'string' ? song.lyrics : '');
+  }
+  const nextSongs = checked.songs;
+  const stillThere = new Set(nextSongs.map((song) => song.id));
+  let overridesChanged = false;
+  for (const id of Object.keys(overrides)) {
+    const song = nextSongs.find((item) => item.id === id);
+    if (!stillThere.has(id) || (song && song.lyrics !== before.get(id))) {
+      delete overrides[id];
+      overridesChanged = true;
+    }
+  }
   try {
     await env.STORE.put('set.prev.json', previousText);
     await env.STORE.put('set.json', JSON.stringify(next));
+    if (overridesChanged) await env.STORE.put(LYRICS_KEY, JSON.stringify(overrides));
   } catch (error) {
     return json({ error: storageWriteError(error) }, 503);
   }

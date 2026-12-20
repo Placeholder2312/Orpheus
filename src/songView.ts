@@ -1,4 +1,4 @@
-import { fetchAudioBytes, loadSet } from './data';
+import { fetchAudioBytes, loadSet, saveLyrics } from './data';
 import { shiftKey } from './key';
 import { formatTime } from './layout';
 import {
@@ -26,7 +26,7 @@ const ARTWORK = [
 ];
 
 /** Pasted lyrics are often messy; tidy spacing, then show stanzas with hanging-indent lines. */
-function lyricsHtml(raw: string): string {
+function lyricsBodyHtml(raw: string): string {
   const text = raw
     .replace(/\r\n?/g, '\n')
     .split('\n')
@@ -45,7 +45,17 @@ function lyricsHtml(raw: string): string {
           .join('')}</p>`,
     )
     .join('');
-  return `<section class="card lyrics-card"><div class="lyrics">${stanzas}</div></section>`;
+  return `<div class="lyrics">${stanzas}</div>`;
+}
+
+/** The lyrics card: reading view with an Edit button. Hidden when the song has no lyrics. */
+function lyricsCardHtml(raw: string): string {
+  const body = lyricsBodyHtml(raw);
+  if (!body) return '';
+  return `<section class="card lyrics-card" id="lyrics-card">
+    <div class="lyrics-head"><button type="button" class="btn small-btn" id="lyrics-edit">${icon(icons.edit, 16)} <span>Edit lyrics</span></button></div>
+    ${body}
+  </section>`;
 }
 
 export function mountSong(root: HTMLElement, songId: string): () => void {
@@ -327,6 +337,62 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     void player.toggle({ vocals: keyOf('vocals'), guitar: keyOf('guitar'), track: keyOf('track') });
   }
 
+  function bindLyricsEdit(): void {
+    document.getElementById('lyrics-edit')?.addEventListener('click', openLyricsEditor);
+  }
+
+  function closeLyricsEditor(): void {
+    const card = document.getElementById('lyrics-card');
+    if (!card || !song) return;
+    card.outerHTML = lyricsCardHtml(song.lyrics);
+    bindLyricsEdit();
+  }
+
+  /** Lets a singer change the shared lyrics, for example to drop a verse. */
+  function openLyricsEditor(): void {
+    const card = document.getElementById('lyrics-card');
+    if (!card || !song) return;
+    card.innerHTML = `<label class="label" for="lyrics-text">Edit lyrics · everyone will see your changes</label>
+      <textarea id="lyrics-text" class="lyrics-edit" rows="14" spellcheck="false">${esc(song.lyrics)}</textarea>
+      <div class="muted small">Keep a blank line between verses. Delete a verse to remove it.</div>
+      <div id="lyrics-error" class="error" role="alert" hidden></div>
+      <div class="lyrics-actions">
+        <button type="button" class="primary" id="lyrics-save">${icon(icons.save, 18)} <span>Save</span></button>
+        <button type="button" class="btn" id="lyrics-cancel">Cancel</button>
+      </div>`;
+    const text = document.getElementById('lyrics-text') as HTMLTextAreaElement;
+    const save = document.getElementById('lyrics-save') as HTMLButtonElement;
+    const errorEl = document.getElementById('lyrics-error');
+    document.getElementById('lyrics-cancel')?.addEventListener('click', closeLyricsEditor);
+    save.addEventListener('click', () => {
+      const value = text.value.replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').trim();
+      const fail = (message: string): void => {
+        if (errorEl) {
+          errorEl.hidden = false;
+          errorEl.textContent = message;
+        }
+        save.disabled = false;
+      };
+      if (!value) {
+        fail('The lyrics cannot be empty. Cancel to keep the old ones.');
+        return;
+      }
+      save.disabled = true;
+      if (errorEl) errorEl.hidden = true;
+      void saveLyrics(song?.id ?? '', value).then(
+        (saved) => {
+          if (!alive || !song) return;
+          song.lyrics = saved;
+          closeLyricsEditor();
+        },
+        (caught: unknown) => {
+          if (alive) fail(errorMessage(caught, 'Could not save the lyrics.'));
+        },
+      );
+    });
+    text.focus();
+  }
+
   function applyShift(next: number): void {
     if (!song) return;
     const clamped = clampShift(next);
@@ -376,9 +442,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           ${renderMixer()}
           <div id="player-notice" class="warning-line" role="status" hidden></div>
         </section>
-        ${lyricsHtml(song.lyrics)}
+        ${lyricsCardHtml(song.lyrics)}
       </main>`;
 
+    bindLyricsEdit();
     const playButton = document.getElementById('play-button');
     const seek = document.getElementById('seek') as HTMLInputElement | null;
     const shiftDown = document.getElementById('shift-down');

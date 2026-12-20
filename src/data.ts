@@ -87,6 +87,37 @@ export function saveSavedSet(set: OrpheusSet): void {
   }
 }
 
+/** Saves lyrics that a singer edited. Everyone gets them the next time they open the app online. */
+export async function saveLyrics(id: string, text: string): Promise<string> {
+  if (!navigator.onLine) throw new AppError('L-OFFLINE', 'You need to be online to save lyric changes.');
+  let response: Response;
+  try {
+    response = await fetch('/api/lyrics', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, text }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw new AppError('L-NET', 'Could not reach the server. Your changes were not saved.');
+  }
+  if (!response.ok) {
+    let message = 'Could not save the lyrics.';
+    try {
+      const body = (await response.json()) as { error?: unknown };
+      if (typeof body.error === 'string') message = body.error;
+    } catch {
+      // keep the default message
+    }
+    throw new AppError(`L-${response.status}`, message);
+  }
+  const saved = readSavedSet();
+  if (saved) {
+    saveSavedSet({ ...saved, songs: saved.songs.map((song) => (song.id === id ? { ...song, lyrics: text } : song)) });
+  }
+  return text;
+}
+
 export async function loadSet(): Promise<{ set: OrpheusSet; offline: boolean; error?: string }> {
   let error: string | undefined;
   if (navigator.onLine) {

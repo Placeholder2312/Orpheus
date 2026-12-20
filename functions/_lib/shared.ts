@@ -69,3 +69,28 @@ export function requireAdmin(request: Request, env: Env): Response | null {
   }
   return null;
 }
+
+/** Lyric edits made by singers on the song page, kept apart from the set so saving the set never fights them. */
+export type LyricsOverrides = Record<string, { text: string; updated: number }>;
+
+export const LYRICS_KEY = 'lyrics.json';
+export const MAX_LYRICS = 20000;
+
+export async function readLyricsOverrides(env: Env): Promise<LyricsOverrides> {
+  const raw = await env.STORE.get(LYRICS_KEY);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const clean: LyricsOverrides = {};
+    for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
+      const entry = value as { text?: unknown; updated?: unknown } | null;
+      if (entry && typeof entry.text === 'string') {
+        clean[id] = { text: entry.text, updated: typeof entry.updated === 'number' ? entry.updated : 0 };
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
