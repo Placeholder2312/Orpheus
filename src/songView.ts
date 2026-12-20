@@ -13,6 +13,7 @@ import {
   storeShift,
 } from './music';
 import { TrackPlayer, type PlayerState } from './player';
+import { readMix, volumeToGain, writeMix } from './mix';
 import { RootTone, rootFrequency, rootNoteName } from './tone';
 import type { OrpheusSet, Song } from './types';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
@@ -52,6 +53,9 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let accidentals: OrpheusSet['accidentals'] = 'sharp';
   let a4 = 440;
   let shift = 0;
+  let mix = { track: 100, vocals: 100 };
+  let mutedTrack = false;
+  let mutedVocals = false;
   let dragging = false;
   let wakeLock: WakeLockSentinel | null = null;
   let lastTimeUpdate = 0;
@@ -231,6 +235,60 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     text.textContent = message;
   }
 
+  function applyMix(): void {
+    if (!player) return;
+    player.setTrackVolume(mutedTrack ? 0 : volumeToGain(mix.track));
+    player.setVocalsVolume(mutedVocals ? 0 : volumeToGain(mix.vocals));
+  }
+
+  function setMuted(kind: 'track' | 'vocals', muted: boolean): void {
+    if (kind === 'track') mutedTrack = muted;
+    else mutedVocals = muted;
+    const button = document.getElementById(`mute-${kind}`);
+    if (button) {
+      button.setAttribute('aria-pressed', String(muted));
+      button.setAttribute('aria-label', muted ? `Unmute ${kind}` : `Mute ${kind}`);
+      button.textContent = muted ? 'Unmute' : 'Mute';
+    }
+    applyMix();
+  }
+
+  function renderMixer(): string {
+    if (!song) return '';
+    const row = (kind: 'track' | 'vocals', label: string) => `
+      <div class="mix-row">
+        <span class="mix-label" id="mix-${kind}-label">${label}</span>
+        <input class="mix-slider" id="mix-${kind}" type="range" min="0" max="100" step="1" value="${mix[kind]}" aria-labelledby="mix-${kind}-label" />
+        <button type="button" class="mix-mute" id="mute-${kind}" aria-pressed="false" aria-label="Mute ${label.toLowerCase()}">Mute</button>
+      </div>`;
+    return `<div class="mixer">
+      ${row('track', 'Track')}
+      ${song.vocals ? row('vocals', 'Vocals') : ''}
+    </div>`;
+  }
+
+  function attachMixer(): void {
+    const bind = (kind: 'track' | 'vocals') => {
+      const slider = document.getElementById(`mix-${kind}`) as HTMLInputElement | null;
+      if (!slider) return;
+      slider.addEventListener('input', () => {
+        mix[kind] = Number(slider.value);
+        if (kind === 'track' && mutedTrack) setMuted('track', false);
+        if (kind === 'vocals' && mutedVocals) setMuted('vocals', false);
+        applyMix();
+      });
+      slider.addEventListener('change', () => {
+        if (song) writeMix(song.id, mix);
+      });
+      document.getElementById(`mute-${kind}`)?.addEventListener('click', () => {
+        const muted = kind === 'track' ? mutedTrack : mutedVocals;
+        setMuted(kind, !muted);
+      });
+    };
+    bind('track');
+    if (song?.vocals) bind('vocals');
+  }
+
   function updateControls(state?: PlayerState): void {
     if (!alive || !player || !song) return;
     if (!state) return;
@@ -257,7 +315,11 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       errorEl.hidden = true;
       errorEl.textContent = '';
     }
-    void player.toggle(() => fetchAudioBytes(song?.instrumental ?? ''));
+    const vocalsKey = song.vocals;
+    void player.toggle({
+      track: () => fetchAudioBytes(song?.instrumental ?? ''),
+      vocals: vocalsKey ? () => fetchAudioBytes(vocalsKey) : null,
+    });
   }
 
   function applyShift(next: number): void {
@@ -306,6 +368,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           <div class="time-row muted small"><span id="current-time">${formatTime(startPosition)}</span><span id="total-time">${formatTime(total)}</span></div>
           <div id="player-status" class="muted small" role="status">Ready</div>
           <div id="player-error" class="error" role="alert" hidden></div>
+          ${renderMixer()}
+          <div id="player-notice" class="warning-line" role="status" hidden></div>
         </section>
         ${lyricsHtml(song.lyrics)}
       </main>`;
@@ -392,6 +456,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       }
     });
     syncShiftUi();
+    attachMixer();
   }
 
   void (async () => {
@@ -406,6 +471,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     }
     song = found;
     shift = getStoredShift(found.id);
+    mix = readMix(found.id);
     player = new TrackPlayer({
       onState: (state) => {
         if (!alive) return;
@@ -449,7 +515,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       },
       onNotice: (message) => {
         if (!alive) return;
-        const notice = document.getElementById('shift-notice');
+        const notice = document.getElementById('player-notice');
         if (notice) {
           notice.hidden = false;
           notice.textContent = message;
@@ -459,6 +525,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     player.setShift(shift);
     startPosition = getStoredPosition(found.id, found.duration);
     if (startPosition > 0) player.seek(startPosition);
+    applyMix();
     renderSong();
     updateControls('idle');
     setMediaMetadata(song);
