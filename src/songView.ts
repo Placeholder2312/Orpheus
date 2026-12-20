@@ -48,12 +48,12 @@ function lyricsBodyHtml(raw: string): string {
   return `<div class="lyrics">${stanzas}</div>`;
 }
 
-/** The lyrics card: reading view with an Edit button. Hidden when the song has no lyrics. */
+/** The lyrics card: reading view with an Edit button, or an Add lyrics button when the song has none. */
 function lyricsCardHtml(raw: string): string {
   const body = lyricsBodyHtml(raw);
-  if (!body) return '';
+  const label = body ? 'Edit lyrics' : 'Add lyrics';
   return `<section class="card lyrics-card" id="lyrics-card">
-    <div class="lyrics-head"><button type="button" class="btn small-btn" id="lyrics-edit">${icon(icons.edit, 16)} <span>Edit lyrics</span></button></div>
+    <div class="lyrics-head"><button type="button" class="btn small-btn" id="lyrics-edit">${icon(icons.edit, 16)} <span>${label}</span></button></div>
     ${body}
   </section>`;
 }
@@ -352,9 +352,9 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   function openLyricsEditor(): void {
     const card = document.getElementById('lyrics-card');
     if (!card || !song) return;
-    card.innerHTML = `<label class="label" for="lyrics-text">Edit lyrics · everyone will see your changes</label>
+    card.innerHTML = `<label class="label" for="lyrics-text">${song.lyrics.trim() ? 'Edit' : 'Add'} lyrics · everyone will see your changes</label>
       <textarea id="lyrics-text" class="lyrics-edit" rows="14" spellcheck="false">${esc(song.lyrics)}</textarea>
-      <div class="muted small">Keep a blank line between verses. Delete a verse to remove it.</div>
+      <div class="muted small">Keep a blank line between verses.${song.lyrics.trim() ? ' Delete a verse to remove it.' : ''}</div>
       <div id="lyrics-error" class="error" role="alert" hidden></div>
       <div class="lyrics-actions">
         <button type="button" class="primary" id="lyrics-save">${icon(icons.save, 18)} <span>Save</span></button>
@@ -374,7 +374,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         save.disabled = false;
       };
       if (!value) {
-        fail('The lyrics cannot be empty. Cancel to keep the old ones.');
+        fail(song?.lyrics.trim() ? 'The lyrics cannot be empty. Cancel to keep the old ones.' : 'Type or paste the lyrics first.');
         return;
       }
       save.disabled = true;
