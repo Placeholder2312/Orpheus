@@ -1,7 +1,7 @@
 import SignalsmithStretch, { type StretchNode } from 'signalsmith-stretch';
-import { errorCode, errorMessage } from './errors';
+import { AppError, errorCode, errorMessage } from './errors';
 import { MAX_SHIFT, MIN_SHIFT } from './music';
-import { OPTIONAL_PARTS, PART_LABEL, PART_ORDER, type PartKind } from './parts';
+import { PART_LABEL, PART_ORDER, type PartKind } from './parts';
 import { WakeLockHolder } from './wakeLock';
 
 export type PlayerState = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error';
@@ -13,12 +13,8 @@ export interface PlayerEvents {
   onNotice?: (message: string) => void;
 }
 
-/** The files a song can play: the required track, plus optional vocals and guitar. */
-export interface PlayerLoad {
-  track: () => Promise<ArrayBuffer>;
-  vocals?: (() => Promise<ArrayBuffer>) | null;
-  guitar?: (() => Promise<ArrayBuffer>) | null;
-}
+/** The files a song can play. The first one present (vocals, then guitar, then track) must load; the rest are optional. */
+export type PlayerLoad = Partial<Record<PartKind, (() => Promise<ArrayBuffer>) | null>>;
 
 function disposeStretch(node: StretchNode | null): void {
   if (!node) return;
@@ -185,7 +181,7 @@ export class TrackPlayer {
 
   /** Starts both files through stretch nodes at one shared output time. */
   private async startStretch(run: number): Promise<boolean> {
-    if (!this.buffers.track) return false;
+    if (!this.loaded().length) return false;
     const context = this.ensureContext();
     const nodes: { node: StretchNode; buffer: AudioBuffer }[] = [];
     try {
@@ -257,7 +253,7 @@ export class TrackPlayer {
     this.stopNodes();
     const duration = this.bufferDuration();
     this.offset = Math.max(0, Math.min(offset, duration));
-    if (!this.buffers.track) return;
+    if (!this.loaded().length) return;
 
     if (this.shift !== 0) {
       const stretched = await this.startStretch(run);
@@ -324,9 +320,9 @@ export class TrackPlayer {
     // Each restart copies every file into new stretch nodes (hundreds of MB), so rapid taps on
     // the shift buttons are merged into one restart.
     window.clearTimeout(this.shiftTimer);
-    if (this.buffers.track && (this.state === 'playing' || this.state === 'loading')) {
+    if (this.loaded().length && (this.state === 'playing' || this.state === 'loading')) {
       this.shiftTimer = window.setTimeout(() => {
-        if (this.destroyed || !this.buffers.track) return;
+        if (this.destroyed || !this.loaded().length) return;
         if (this.state === 'playing' || this.state === 'loading') void this.begin(this.currentTime());
       }, 300);
     }
@@ -343,19 +339,22 @@ export class TrackPlayer {
     const resumePromise = context.resume().catch(() => {});
     this.setState('loading');
     try {
-      if (!this.buffers.track) {
-        const bytes = await load.track();
+      const kinds = PART_ORDER.filter((kind) => load[kind]);
+      const [required, ...optional] = kinds;
+      if (!required) throw new AppError('P-NOKEY', 'This song has no audio yet.');
+      if (!this.buffers[required]) {
+        const bytes = await load[required]!();
         await resumePromise;
         if (this.destroyed) return;
-        this.buffers.track = await context.decodeAudioData(bytes);
+        this.buffers[required] = await context.decodeAudioData(bytes);
         if (this.destroyed) return;
       }
       // Optional parts load together; one that fails is skipped with a notice and never blocks playback.
       const failed: PartKind[] = [];
       const failCodes: string[] = [];
       await Promise.all(
-        OPTIONAL_PARTS.map(async (kind) => {
-          const loader = load[kind as 'vocals' | 'guitar'];
+        optional.map(async (kind) => {
+          const loader = load[kind];
           if (this.buffers[kind] || !loader) return;
           try {
             const bytes = await loader();
@@ -405,7 +404,7 @@ export class TrackPlayer {
     }
     const target = Math.max(0, Math.min(duration, seconds));
     this.offset = target;
-    if (this.state === 'playing' || (this.state === 'loading' && this.buffers.track)) {
+    if (this.state === 'playing' || (this.state === 'loading' && this.loaded().length > 0)) {
       if (target >= duration - 0.01) {
         this.finish();
         return;

@@ -13,7 +13,7 @@ import type { KeyGuess, KeyMode } from './key';
 import { formatTime } from './layout';
 import { parseCutSeconds, trimMp3 } from './mp3Trim';
 import { describeKeyComparison, keyLabel, songKeyLabel } from './music';
-import { PART_LABEL, PART_ORDER, type PartKind } from './parts';
+import { PART_LABEL, PART_ORDER, REQUIRED_PART, partsOf, type PartKind } from './parts';
 import type { Accidentals, OrpheusSet, Song } from './types';
 import { errorCode } from './errors';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
@@ -103,7 +103,7 @@ function draftToSong(draft: Draft): Song {
 
 function missingFields(song: Song): string[] {
   const missing: string[] = [];
-  if (!song.instrumental) missing.push('audio');
+  if (!song.vocals) missing.push('vocals');
   if (song.tonic === null || song.mode === null) missing.push('key');
   if (song.singers.length === 0) missing.push('singers');
   return missing;
@@ -390,7 +390,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     return `<li class="song-item">
       <div class="song-info">
         <div class="song-title">${esc(title)}</div>
-        <div class="muted small">${esc(songKeyLabel(song, current.accidentals))} · ${song.duration > 0 ? formatTime(song.duration) : (song.instrumental ? 'length missing, re-upload the MP3' : 'no audio')}${song.singers.length ? ` · ${esc(song.singers.join(', '))}` : ''}${song.transition ? ' · transition after' : ''}${song.vocals ? ' <span class="badge">Vocals</span>' : ''}${song.guitar ? ' <span class="badge">Guitar</span>' : ''}</div>
+        <div class="muted small">${esc(songKeyLabel(song, current.accidentals))} · ${song.duration > 0 ? formatTime(song.duration) : (partsOf(song).length ? 'length missing, re-upload the MP3' : 'no audio')}${song.singers.length ? ` · ${esc(song.singers.join(', '))}` : ''}${song.transition ? ' · transition after' : ''}${song.guitar ? ' <span class="badge">Guitar</span>' : ''}${song.instrumental ? ' <span class="badge">Track</span>' : ''}</div>
         ${warnings ? `<div class="warnings">${warnings}</div>` : ''}
       </div>
       <div class="song-actions">
@@ -417,15 +417,15 @@ export function mountAdmin(root: HTMLElement): () => void {
       .join('');
     const uploadActive = anyUploadActive(draft);
     const uploadField = (kind: PartKind): string => {
-      const isTrack = kind === 'track';
+      const isRequired = kind === REQUIRED_PART;
       const key = draftKey(draft, kind);
       const state = draft.uploads[kind];
       const name = PART_LABEL[kind];
       return `<div class="field">
-        <span class="label">${isTrack ? 'Track MP3 (required, max 20 MB)' : `${name} MP3 (optional, max 20 MB)`}</span>
+        <span class="label">${isRequired ? `${name} MP3 (required, max 20 MB)` : `${name} MP3 (optional, max 20 MB)`}</span>
         <label class="btn file-btn" for="f-file-${kind}">${icon(icons.upload)}<span>${key ? `Replace ${name.toLowerCase()}` : `Choose ${name.toLowerCase()}`}</span></label>
         <input id="f-file-${kind}" class="sr-only" type="file" accept="audio/mpeg,.mp3" ${disabled} />
-        ${key ? `<div class="upload-current muted small"><span>Current: ${esc(key)}${isTrack ? ` · ${formatTime(draft.duration)}` : ''}</span><button type="button" class="btn small-btn" data-action="remove-${kind}" ${disabled}>Remove</button></div>` : ''}
+        ${key ? `<div class="upload-current muted small"><span>Current: ${esc(key)}${isRequired ? ` · ${formatTime(draft.duration)}` : ''}</span><button type="button" class="btn small-btn" data-action="remove-${kind}" ${disabled}>Remove</button></div>` : ''}
         <div id="upload-${kind}-status" class="upload-status"${state.active ? '' : ' hidden'}>
           <div class="muted small" id="upload-${kind}-label">${esc(state.message)}</div>
           <div class="progress"><span id="upload-${kind}-bar" style="width:${Math.round(state.progress * 100)}%"></span></div>
@@ -567,7 +567,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           const kind = action.slice('remove-'.length) as PartKind;
           uploadTokens[kind]++;
           setDraftKey(editing, kind, '');
-          if (kind === 'track') editing.duration = 0;
+          if (kind === REQUIRED_PART) editing.duration = 0;
           editing.uploads[kind] = idleUpload();
           if (analysis?.source === kind) clearAnalysis();
           render();
@@ -706,7 +706,8 @@ export function mountAdmin(root: HTMLElement): () => void {
   }
 
   async function handleUpload(chosen: File, draft: Draft, kind: PartKind): Promise<void> {
-    const isTrack = kind === 'track';
+    // The required part sets the song length; any part does when the song has no length yet.
+    const readsDuration = kind === REQUIRED_PART || draft.duration <= 0;
     let file = chosen;
     const cut = parseCutSeconds(draft.cutText ?? '');
     if (Number.isNaN(cut)) {
@@ -744,17 +745,17 @@ export function mountAdmin(root: HTMLElement): () => void {
         if (label) label.textContent = state.message;
       });
       if (!alive || token !== currentToken() || editing !== draft) return;
-      if (isTrack) {
-        const state = draft.uploads.track;
+      if (readsDuration) {
+        const state = draft.uploads[kind];
         state.progress = 1;
         state.message = 'Reading duration from audio…';
-        const label = document.getElementById('upload-track-label');
+        const label = document.getElementById(`upload-${kind}-label`);
         if (label) label.textContent = state.message;
         const duration = await decodeDuration(file);
         if (!alive || token !== currentToken() || editing !== draft) return;
-        draft.instrumental = key;
+        setDraftKey(draft, kind, key);
         draft.duration = Math.round(duration * 1000) / 1000;
-        draft.uploads.track = {
+        draft.uploads[kind] = {
           active: false,
           progress: 1,
           message: `Uploaded · ${formatTime(draft.duration)} · ${key}`,

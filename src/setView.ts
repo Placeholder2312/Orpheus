@@ -120,7 +120,7 @@ export function mountSet(root: HTMLElement): () => void {
   }
 
   function songsWithAudio(): OrpheusSet['songs'] {
-    return (currentSet?.songs ?? []).filter((song) => Boolean(song.instrumental));
+    return (currentSet?.songs ?? []).filter((song) => songAudioKeys(song).length > 0);
   }
 
   function allAudioKeys(): string[] {
@@ -221,7 +221,7 @@ export function mountSet(root: HTMLElement): () => void {
 
   async function handleDownload(): Promise<void> {
     if (downloading || !currentSet) return;
-    const songs = currentSet.songs.filter((song) => song.instrumental);
+    const songs = currentSet.songs.filter((song) => songAudioKeys(song).length > 0);
     const doneEl = document.getElementById('offline-done');
     const errorEl = document.getElementById('offline-error');
     const progressWrap = document.getElementById('offline-progress');
@@ -292,7 +292,7 @@ export function mountSet(root: HTMLElement): () => void {
         const shift = getStoredShift(song.id);
         const keyText = key ? keyLabel(shiftKey(key, shift), set.accidentals) : '';
         const shiftBadge = key && shift !== 0 ? ` <span class="box-shift">${shift > 0 ? '+' : ''}${shift}</span>` : '';
-        const savedCheck = song.instrumental
+        const savedCheck = songAudioKeys(song).length
           ? `<span class="box-saved" data-song="${esc(song.id)}" title="Saved offline" aria-label="Saved offline" hidden>${icon(icons.check, 16)}</span>`
           : '';
         return `<a class="song-box" href="/song/${encodeURIComponent(song.id)}" data-nav data-duration="${song.duration > 0 ? song.duration : 0}">
@@ -306,7 +306,7 @@ export function mountSet(root: HTMLElement): () => void {
         </a>`;
       })
       .join('');
-    const hasAudio = set.songs.some((song) => song.instrumental);
+    const hasAudio = set.songs.some((song) => songAudioKeys(song).length > 0);
     root.innerHTML = `${topBar('set')}
       <main class="page">
         <div class="screen-head">

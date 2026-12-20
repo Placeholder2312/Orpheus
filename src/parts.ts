@@ -11,8 +11,10 @@ export const PART_LABEL: Record<PartKind, string> = {
   track: 'Track',
 };
 
-/** Parts that may be left empty. Only the track is required. */
-export const OPTIONAL_PARTS: readonly PartKind[] = ['vocals', 'guitar'];
+/** The one part every song needs. Guitar and track may be left empty. */
+export const REQUIRED_PART: PartKind = 'vocals';
+
+export const OPTIONAL_PARTS: readonly PartKind[] = ['guitar', 'track'];
 
 type PartSource = Pick<Song, 'instrumental' | 'vocals' | 'guitar'>;
 

@@ -252,9 +252,9 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     applyMix();
   }
 
-  /** Parts that get a slider: the track always, vocals and guitar only when the song has them. */
+  /** Parts that get a slider: only the ones the song has. */
   function mixerParts(current: Song): PartKind[] {
-    return PART_ORDER.filter((kind) => kind === 'track' || partKey(current, kind) !== '');
+    return PART_ORDER.filter((kind) => partKey(current, kind) !== '');
   }
 
   function renderMixer(): string {
@@ -319,13 +319,11 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       errorEl.hidden = true;
       errorEl.textContent = '';
     }
-    const vocalsKey = partKey(song, 'vocals');
-    const guitarKey = partKey(song, 'guitar');
-    void player.toggle({
-      track: () => fetchAudioBytes(song?.instrumental ?? ''),
-      vocals: vocalsKey ? () => fetchAudioBytes(vocalsKey) : null,
-      guitar: guitarKey ? () => fetchAudioBytes(guitarKey) : null,
-    });
+    const keyOf = (kind: PartKind): (() => Promise<ArrayBuffer>) | null => {
+      const key = song ? partKey(song, kind) : '';
+      return key ? () => fetchAudioBytes(key) : null;
+    };
+    void player.toggle({ vocals: keyOf('vocals'), guitar: keyOf('guitar'), track: keyOf('track') });
   }
 
   function applyShift(next: number): void {
