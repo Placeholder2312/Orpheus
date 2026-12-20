@@ -1,4 +1,4 @@
-import { keyName, SCALE_STEPS, shiftKey, type KeyGuess } from './key';
+import { keyName, SCALE_STEPS, shiftKey, type KeyGuess, type KeyMode } from './key';
 import type { Accidentals, Song } from './types';
 
 const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -48,6 +48,49 @@ export function songKey(song: Pick<Song, 'tonic' | 'mode'>): KeyGuess | null {
 export function songKeyLabel(song: Pick<Song, 'tonic' | 'mode'>, accidentals: Accidentals): string {
   const key = songKey(song);
   return key ? keyLabel(key, accidentals) : 'No key';
+}
+
+export type KeyRelation = 'unset' | 'match' | 'relative-major' | 'relative-minor' | 'different';
+
+export interface KeyComparison {
+  relation: KeyRelation;
+  /** True when the detected key differs from the key the user set. */
+  mismatch: boolean;
+  note: string;
+}
+
+/**
+ * Compares an analysis guess with the key the user set and explains the
+ * relative-major/minor case, the most common false alarm.
+ */
+export function describeKeyComparison(
+  detected: KeyGuess,
+  setKey: KeyGuess | null,
+  accidentals: Accidentals = 'sharp',
+): KeyComparison {
+  if (!setKey) return { relation: 'unset', mismatch: false, note: '' };
+  const detectedTonic = ((Math.round(detected.tonic) % 12) + 12) % 12;
+  const setTonic = ((Math.round(setKey.tonic) % 12) + 12) % 12;
+  if (detectedTonic === setTonic && detected.mode === setKey.mode) {
+    return { relation: 'match', mismatch: false, note: 'Matches the key you set.' };
+  }
+  const detectedLabel = keyLabel({ tonic: detectedTonic, mode: detected.mode }, accidentals);
+  const setLabel = keyLabel({ tonic: setTonic, mode: setKey.mode }, accidentals);
+  const relativeMode: KeyMode = setKey.mode === 'minor' ? 'major' : 'minor';
+  const relativeTonic = (setTonic + (setKey.mode === 'minor' ? 3 : 9)) % 12;
+  if (detectedTonic === relativeTonic && detected.mode === relativeMode) {
+    const relativeName = relativeMode === 'major' ? 'relative major' : 'relative minor';
+    return {
+      relation: relativeMode === 'major' ? 'relative-major' : 'relative-minor',
+      mismatch: true,
+      note: `Analysis says ${detectedLabel}, you set ${setLabel} — that's the ${relativeName}, a common false alarm.`,
+    };
+  }
+  return {
+    relation: 'different',
+    mismatch: true,
+    note: `Analysis says ${detectedLabel}, you set ${setLabel}.`,
+  };
 }
 
 export function shiftedKeyFor(

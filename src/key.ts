@@ -61,6 +61,23 @@ function pearson(a: readonly number[], b: readonly number[]): number {
 }
 
 /**
+ * Correlates a 12-bin pitch-class histogram with the 24 rotated major and minor
+ * Krumhansl-Schmuckler profiles.
+ */
+export function scoreChroma(chroma: readonly number[]): KeyEstimate {
+  const scored: { guess: KeyGuess; score: number }[] = [];
+  for (const mode of ['major', 'minor'] as const) {
+    const profile = mode === 'major' ? MAJOR_PROFILE : MINOR_PROFILE;
+    for (let tonic = 0; tonic < 12; tonic++) {
+      const rotated = profile.map((_, pc) => profile[(pc - tonic + 12) % 12]);
+      scored.push({ guess: { tonic, mode }, score: pearson(chroma, rotated) });
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return { best: scored[0].guess, runnerUp: scored[1].guess, margin: scored[0].score - scored[1].score };
+}
+
+/**
  * Estimates the key of the guide: a pitch-class histogram correlated with the
  * 24 rotated key profiles. It counts the raw pitch frames inside each block
  * (each frame rounded to the nearest semitone, worth `hopSeconds`) rather than
@@ -80,16 +97,7 @@ export function detectKey(notes: readonly NoteBlock[], hopSeconds: number): KeyE
   if (total < MIN_NOTE_SECONDS) return null;
   if (hist.filter((v) => v / total >= USED_SHARE).length < MIN_PITCH_CLASSES) return null;
 
-  const scored: { guess: KeyGuess; score: number }[] = [];
-  for (const mode of ['major', 'minor'] as const) {
-    const profile = mode === 'major' ? MAJOR_PROFILE : MINOR_PROFILE;
-    for (let tonic = 0; tonic < 12; tonic++) {
-      const rotated = profile.map((_, pc) => profile[(pc - tonic + 12) % 12]);
-      scored.push({ guess: { tonic, mode }, score: pearson(hist, rotated) });
-    }
-  }
-  scored.sort((a, b) => b.score - a.score);
-  return { best: scored[0].guess, runnerUp: scored[1].guess, margin: scored[0].score - scored[1].score };
+  return scoreChroma(hist);
 }
 
 /** The guess moved by a key shift in semitones. */
