@@ -484,10 +484,6 @@ export function mountPitch(root: HTMLElement): () => void {
           <div class="muted small pitch-hz" id="pitch-hz">&nbsp;</div>
           <div class="key-indicator neutral" id="key-indicator" role="status">Mic off</div>
         </section>
-        <section class="card graph-card">
-          <canvas id="pitch-graph" class="pitch-graph" aria-label="Your pitch over the last few seconds"></canvas>
-          <div class="muted small graph-hint">Your voice is the blue line. Shaded rows are the notes of the song's scale; the brightest is the root.</div>
-        </section>
         <section class="card note-picker">
           <div class="note-picker-head">
             <span class="note-picker-label">Hold to hear a note</span>
@@ -498,6 +494,10 @@ export function mountPitch(root: HTMLElement): () => void {
             </div>
           </div>
           <div class="note-grid">${noteButtons}</div>
+        </section>
+        <section class="card graph-card">
+          <canvas id="pitch-graph" class="pitch-graph" aria-label="Your pitch over the last few seconds"></canvas>
+          <div class="muted small graph-hint">Your voice is the blue line. Shaded rows are the notes of the song's scale; the brightest is the root.</div>
         </section>
       </main>`;
     const select = document.getElementById('pitch-song');
