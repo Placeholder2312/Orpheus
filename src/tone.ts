@@ -8,7 +8,7 @@ export const FADE_SECONDS = 0.04;
 export const RELEASE_TIME_CONSTANT = 0.04;
 /** After letting go, the silent oscillator keeps running this long so the speaker stays awake (no power-down pop). */
 export const PARK_SECONDS = 20;
-const TONE_LEVEL = 0.8;
+const TONE_LEVEL = 1;
 /** Pure sine, like the F-Droid Pitch Pipe: only the fundamental. */
 export const HARMONIC_COUNT = 1;
 
