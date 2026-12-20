@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'orpheus-shell-v3';
+const SHELL_CACHE = 'orpheus-shell-v4';
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -37,7 +37,8 @@ self.addEventListener('activate', (event) => {
 
 async function handleNavigation(request) {
   try {
-    const response = await fetch(request);
+    // A dead connection can hang instead of failing, so give up quickly and use the saved page.
+    const response = await fetch(request, { signal: AbortSignal.timeout(3000) });
     if (response.ok) {
       const cache = await caches.open(SHELL_CACHE);
       await cache.put('/index.html', response.clone());

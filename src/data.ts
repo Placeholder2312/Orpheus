@@ -77,7 +77,8 @@ export function saveSavedSet(set: OrpheusSet): void {
 export async function loadSet(): Promise<{ set: OrpheusSet; offline: boolean }> {
   if (navigator.onLine) {
     try {
-      const response = await fetch('/api/set', { cache: 'no-store' });
+      // A dead connection can hang instead of failing; fall back to the saved set after 4 s.
+      const response = await fetch('/api/set', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
       if (!response.ok) throw new Error(`Set request failed (${response.status})`);
       const set = parseSet(await response.json());
       saveSavedSet(set);
