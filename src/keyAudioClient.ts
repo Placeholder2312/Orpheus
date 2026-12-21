@@ -39,7 +39,7 @@ async function decodeToMono(
     const channels: Float32Array[] = [];
     for (let i = 0; i < buffer.numberOfChannels; i++) channels.push(buffer.getChannelData(i));
     const samples = mixAndResample(channels, buffer.sampleRate, TARGET_SAMPLE_RATE);
-    let ai = new Float32Array(0); // the neural model is optional: never let it break the analysis
+    let ai: Float32Array = new Float32Array(0); // the neural model is optional: never let it break the analysis
     try {
       ai = centreWindow(mixAndResample(channels, buffer.sampleRate, KEY_SAMPLE_RATE));
     } catch {
