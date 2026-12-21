@@ -73,7 +73,7 @@ export function topBar(active: NavSection, pitchHref = '/pitch'): string {
       icon(node, 18)
     }<span>${label}</span></a>`;
   return `<header class="topbar">
-    <a class="brand" href="/" data-nav>${icon(Music, 22)}<span>Orpheus by Harsh</span></a>
+    <a class="brand" href="/" data-nav>${icon(Music, 22)}<span class="brand-text"><span class="brand-name">Orpheus</span><span class="brand-by">by Harsh</span></span></a>
     <nav class="nav" aria-label="Main">
       ${link('/', 'set', 'Set', icons.set)}
       ${link(pitchHref, 'pitch', 'Pitch', icons.mic)}
