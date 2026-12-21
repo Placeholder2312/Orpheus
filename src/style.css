@@ -1501,3 +1501,20 @@ textarea {
 .mix-help {
   margin: 8px 0 0;
 }
+
+.cut-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cut-row span {
+  width: 36px;
+  flex: none;
+}
+
+.cut-row input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}

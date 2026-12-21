@@ -11,7 +11,7 @@ import type { AiMessage } from './aiWorker';
 import { AppError, errorMessage } from './errors';
 import { formatTime } from './layout';
 import { keyLabel } from './music';
-import { parseCutSeconds, trimMp3 } from './mp3Trim';
+import { trimMp3 } from './mp3Trim';
 import { trimChannels } from './stems';
 import type { KeyAnalysisResult } from './keyAudio';
 import type { StemMessage } from './stemsWorker';
@@ -76,8 +76,8 @@ export function mountAdd(root: HTMLElement): () => void {
   let file: File | null = null;
   let fileSeconds = 0;
   let title = '';
-  let startText = '';
-  let endText = '';
+  let cutStart = 0; // seconds kept from the start of the file (set with the slider)
+  let cutEnd = 0; // seconds where the kept part ends; 0 until the length is known
   let split = true;
   let ai = false; // optional high quality (AI) separation
   let aiConfirmed = false; // the singer agreed to the model download
@@ -134,10 +134,7 @@ export function mountAdd(root: HTMLElement): () => void {
         <input id="add-file" type="file" accept="audio/*,.mp3,.m4a,.wav" hidden />
         ${file ? `<p class="muted small" id="add-file-info">${esc(file.name)}${fileSeconds ? ` · ${formatTime(fileSeconds)}` : ''}</p>` : ''}
         <label class="field"><span class="label">Song title</span><input id="add-title" type="text" maxlength="80" autocomplete="off" value="${esc(title)}" /></label>
-        <div class="field-row">
-          <label class="field grow"><span class="label">Start (optional)</span><input id="add-start" type="text" inputmode="decimal" autocomplete="off" placeholder="0:00" value="${esc(startText)}" /></label>
-          <label class="field grow"><span class="label">End (optional)</span><input id="add-end" type="text" inputmode="decimal" autocomplete="off" placeholder="${fileSeconds ? formatTime(fileSeconds) : '4:30'}" value="${esc(endText)}" /></label>
-        </div>
+        ${cutHtml()}
         <label class="check-field"><input id="add-split" type="checkbox"${split ? ' checked' : ''} /><span>Separate vocals and backing</span></label>
         <label class="check-field ai-option"><input id="add-ai" type="checkbox"${ai ? ' checked' : ''}${split ? '' : ' disabled'} /><span>High quality vocals (AI, slow)</span></label>
         <p class="muted small ai-note">Cleaner vocals. Downloads about ${modelSizeLabel()} once. Takes a few minutes.${ai && fileSeconds > AI_WARN_SECONDS ? ' This song is long, so it will take a while.' : ''}</p>
@@ -146,6 +143,18 @@ export function mountAdd(root: HTMLElement): () => void {
         ${aiFailed ? '<button type="button" class="btn" id="add-quick">Use the quick method instead</button>' : ''}
         <button type="button" class="primary" id="add-next" ${file ? '' : 'disabled'}>Next</button>
       </section>`;
+  }
+
+  /** Two sliders to keep just part of the song. Hidden until the file's length is known. */
+  function cutHtml(): string {
+    const total = Math.floor(fileSeconds);
+    if (total < 2) return '';
+    return `<div class="field cut-field">
+      <span class="label">Part of the song to use: <strong id="cut-label">${formatTime(cutStart)} to ${formatTime(cutEnd)}</strong></span>
+      <label class="cut-row"><span class="muted small">Start</span><input id="add-start" type="range" min="0" max="${total}" step="1" value="${cutStart}" aria-label="Start of the part to use" /></label>
+      <label class="cut-row"><span class="muted small">End</span><input id="add-end" type="range" min="0" max="${total}" step="1" value="${cutEnd}" aria-label="End of the part to use" /></label>
+      <span class="muted small">Drag to cut off the beginning or end. Leave both as they are to use the whole song.</span>
+    </div>`;
   }
 
   function confirmHtml(): string {
@@ -211,21 +220,40 @@ export function mountAdd(root: HTMLElement): () => void {
       if (!picked) return;
       file = picked;
       fileSeconds = 0;
+      cutStart = 0;
+      cutEnd = 0;
       title = title.trim() ? title : titleFromName(picked.name);
       error = '';
       render();
       void readDuration(picked).then((seconds) => {
         if (file !== picked || !alive) return;
         fileSeconds = seconds;
-        const info = byId('add-file-info');
-        if (info) info.textContent = `${picked.name}${seconds ? ` · ${formatTime(seconds)}` : ''}`;
-        const end = byId<HTMLInputElement>('add-end');
-        if (end && seconds) end.placeholder = formatTime(seconds);
+        cutStart = 0;
+        cutEnd = Math.floor(seconds);
+        render();
       });
     });
     byId<HTMLInputElement>('add-title')?.addEventListener('input', (e) => (title = (e.target as HTMLInputElement).value));
-    byId<HTMLInputElement>('add-start')?.addEventListener('input', (e) => (startText = (e.target as HTMLInputElement).value));
-    byId<HTMLInputElement>('add-end')?.addEventListener('input', (e) => (endText = (e.target as HTMLInputElement).value));
+    const moveCut = (which: 'start' | 'end'): void => {
+      const startEl = byId<HTMLInputElement>('add-start');
+      const endEl = byId<HTMLInputElement>('add-end');
+      if (!startEl || !endEl) return;
+      let from = Number(startEl.value);
+      let to = Number(endEl.value);
+      // Keep at least one second between the two handles.
+      if (to - from < 1) {
+        if (which === 'start') from = Math.max(0, to - 1);
+        else to = Math.min(Number(endEl.max), from + 1);
+      }
+      cutStart = from;
+      cutEnd = to;
+      startEl.value = String(from);
+      endEl.value = String(to);
+      const label = byId('cut-label');
+      if (label) label.textContent = `${formatTime(from)} to ${formatTime(to)}`;
+    };
+    byId<HTMLInputElement>('add-start')?.addEventListener('input', () => moveCut('start'));
+    byId<HTMLInputElement>('add-end')?.addEventListener('input', () => moveCut('end'));
     byId<HTMLInputElement>('add-split')?.addEventListener('change', (e) => {
       split = (e.target as HTMLInputElement).checked;
       const aiBox = byId<HTMLInputElement>('add-ai');
@@ -279,8 +307,8 @@ export function mountAdd(root: HTMLElement): () => void {
     file = null;
     fileSeconds = 0;
     title = '';
-    startText = '';
-    endText = '';
+    cutStart = 0;
+    cutEnd = 0;
     prepared = null;
     tonic = '';
     error = '';
@@ -355,13 +383,9 @@ export function mountAdd(root: HTMLElement): () => void {
       render();
       return;
     }
-    const start = parseCutSeconds(startText);
-    const end = parseCutSeconds(endText);
-    if (Number.isNaN(start) || Number.isNaN(end) || (end > 0 && end <= start)) {
-      error = 'Start and End must look like 0:30 or 2:15, and End must be after Start.';
-      render();
-      return;
-    }
+    // Sliders at their ends mean "use everything" (end 0 = to the end of the file).
+    const start = cutStart;
+    const end = cutEnd > 0 && cutEnd < Math.floor(fileSeconds) ? cutEnd : 0;
     const useAi = split && ai;
     if (useAi && !aiConfirmed && !(await isModelCached())) {
       step = 'confirm';
@@ -392,10 +416,10 @@ export function mountAdd(root: HTMLElement): () => void {
         if (token !== run) return;
         const [left, right] = trimChannels([decoded.left, decoded.right], decoded.rate, start, end);
         const seconds = left.length / decoded.rate;
-        if (seconds < 1) throw new AppError('W-SHORT', 'That is too short. Check the Start and End times.');
-        if (seconds > MAX_SECONDS) throw new AppError('W-LONG', 'That is longer than 12 minutes. Use Start and End to cut it.');
+        if (seconds < 1) throw new AppError('W-SHORT', 'That is too short. Check the sliders.');
+        if (seconds > MAX_SECONDS) throw new AppError('W-LONG', 'That is longer than 12 minutes. Use the sliders to cut it.');
         if (useAi && seconds > AI_MAX_SECONDS) {
-          throw new AppError('W-LONG', 'The AI method handles songs up to 6 minutes. Use Start and End to cut it, or use the quick method.');
+          throw new AppError('W-LONG', 'The AI method handles songs up to 6 minutes. Use the sliders to cut it, or use the quick method.');
         }
         const done = useAi
           ? await runAiWorker(left.slice(), right.slice(), token)
@@ -404,7 +428,7 @@ export function mountAdd(root: HTMLElement): () => void {
         result = { track: done.track, vocals: done.vocals, duration: seconds, mono: done.mono, analysis: null };
       }
       if (result.track.length > MAX_BYTES || (result.vocals?.length ?? 0) > MAX_BYTES) {
-        throw new AppError('W-BIG', 'The result is over 20 MB. Use Start and End to make it shorter.');
+        throw new AppError('W-BIG', 'The result is over 20 MB. Use the sliders to make it shorter.');
       }
       setProgress('Finding the scale', 0.9);
       try {
