@@ -39,7 +39,12 @@ async function decodeToMono(
     const channels: Float32Array[] = [];
     for (let i = 0; i < buffer.numberOfChannels; i++) channels.push(buffer.getChannelData(i));
     const samples = mixAndResample(channels, buffer.sampleRate, TARGET_SAMPLE_RATE);
-    const ai = centreWindow(mixAndResample(channels, buffer.sampleRate, KEY_SAMPLE_RATE));
+    let ai = new Float32Array(0); // the neural model is optional: never let it break the analysis
+    try {
+      ai = centreWindow(mixAndResample(channels, buffer.sampleRate, KEY_SAMPLE_RATE));
+    } catch {
+      ai = new Float32Array(0);
+    }
     // Drop the decoded buffer as soon as the small mono copy exists.
     channels.length = 0;
     buffer = null;
@@ -144,7 +149,13 @@ export async function analyzeAudioBytes(
   if (options.signal?.aborted) throw abortError();
   // The neural model is the main method; the older chroma method is the fallback when the
   // model cannot be downloaded or started (offline, very old phone).
-  const neural = await analyzeWithModel(ai, options.signal);
+  let neural: KeyAnalysisResult | null = null;
+  try {
+    neural = await analyzeWithModel(ai, options.signal);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    neural = null; // any other failure: use the chroma method
+  }
   if (neural) return neural;
   return analyzeInWorker(samples, options.a4, options.signal);
 }
