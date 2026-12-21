@@ -6,6 +6,8 @@ import {
   setSingerName,
   uploadCommunityAudio,
 } from './data';
+import { AI_MAX_SECONDS, AI_WARN_SECONDS, isModelCached, modelSizeLabel } from './aiModel';
+import type { AiMessage } from './aiWorker';
 import { AppError, errorMessage } from './errors';
 import { formatTime } from './layout';
 import { keyLabel } from './music';
@@ -14,6 +16,7 @@ import { trimChannels } from './stems';
 import type { KeyAnalysisResult } from './keyAudio';
 import type { StemMessage } from './stemsWorker';
 import { esc, icon, icons, topBar } from './ui';
+import { WakeLockHolder } from './wakeLock';
 import type { Accidentals } from './types';
 
 const MAX_SECONDS = 12 * 60;
@@ -22,7 +25,7 @@ const DISCLAIMER = 'Disclaimer: AUTO DETECTED SCALE GALAT HO SAKTA HAIII';
 const NOTES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const NOTES_FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
-type Step = 'form' | 'working' | 'review' | 'saving' | 'done';
+type Step = 'form' | 'confirm' | 'working' | 'review' | 'saving' | 'done';
 
 interface Prepared {
   track: Uint8Array<ArrayBuffer>;
@@ -76,6 +79,10 @@ export function mountAdd(root: HTMLElement): () => void {
   let startText = '';
   let endText = '';
   let split = true;
+  let ai = false; // optional high quality (AI) separation
+  let aiConfirmed = false; // the singer agreed to the model download
+  let aiFailed = false; // the last attempt used AI and failed, so offer the quick method
+  let wake: WakeLockHolder | null = null;
   let name = getSingerName();
   const passcode = '';
   let error = '';
@@ -112,6 +119,7 @@ export function mountAdd(root: HTMLElement): () => void {
     if (!alive) return;
     let body = '';
     if (step === 'form') body = formHtml();
+    else if (step === 'confirm') body = confirmHtml();
     else if (step === 'working' || step === 'saving') body = workingHtml();
     else if (step === 'review') body = reviewHtml();
     else body = doneHtml();
@@ -131,9 +139,22 @@ export function mountAdd(root: HTMLElement): () => void {
           <label class="field grow"><span class="label">End (optional)</span><input id="add-end" type="text" inputmode="decimal" autocomplete="off" placeholder="${fileSeconds ? formatTime(fileSeconds) : '4:30'}" value="${esc(endText)}" /></label>
         </div>
         <label class="check-field"><input id="add-split" type="checkbox"${split ? ' checked' : ''} /><span>Separate vocals and backing</span></label>
+        <label class="check-field ai-option"><input id="add-ai" type="checkbox"${ai ? ' checked' : ''}${split ? '' : ' disabled'} /><span>High quality vocals (AI, slow)</span></label>
+        <p class="muted small ai-note">Cleaner vocals. Downloads about ${modelSizeLabel()} once. Takes a few minutes.${ai && fileSeconds > AI_WARN_SECONDS ? ' This song is long, so it will take a while.' : ''}</p>
         <label class="field"><span class="label">Your name (optional)</span><input id="add-name" type="text" maxlength="40" autocomplete="off" value="${esc(name)}" /></label>
         ${errorHtml()}
+        ${aiFailed ? '<button type="button" class="btn" id="add-quick">Use the quick method instead</button>' : ''}
         <button type="button" class="primary" id="add-next" ${file ? '' : 'disabled'}>Next</button>
+      </section>`;
+  }
+
+  function confirmHtml(): string {
+    return `<div class="screen-head"><div><h1>Download the AI model?</h1><p class="muted small">High quality vocals need a one-time download.</p></div></div>
+      <section class="card add-card">
+        <p>The model is about <strong>${modelSizeLabel()}</strong>. It is saved on this phone, so you only download it once. Use Wi-Fi if you can.</p>
+        <button type="button" class="primary" id="add-ai-go">Download and continue</button>
+        <button type="button" class="btn" id="add-ai-quick">Use the quick method instead</button>
+        <button type="button" class="btn" id="add-ai-back">Back</button>
       </section>`;
   }
 
@@ -205,7 +226,26 @@ export function mountAdd(root: HTMLElement): () => void {
     byId<HTMLInputElement>('add-title')?.addEventListener('input', (e) => (title = (e.target as HTMLInputElement).value));
     byId<HTMLInputElement>('add-start')?.addEventListener('input', (e) => (startText = (e.target as HTMLInputElement).value));
     byId<HTMLInputElement>('add-end')?.addEventListener('input', (e) => (endText = (e.target as HTMLInputElement).value));
-    byId<HTMLInputElement>('add-split')?.addEventListener('change', (e) => (split = (e.target as HTMLInputElement).checked));
+    byId<HTMLInputElement>('add-split')?.addEventListener('change', (e) => {
+      split = (e.target as HTMLInputElement).checked;
+      const aiBox = byId<HTMLInputElement>('add-ai');
+      if (aiBox) aiBox.disabled = !split;
+    });
+    byId<HTMLInputElement>('add-ai')?.addEventListener('change', (e) => {
+      ai = (e.target as HTMLInputElement).checked;
+      aiFailed = false;
+      render();
+    });
+    byId('add-quick')?.addEventListener('click', () => useQuickMethod());
+    byId('add-ai-quick')?.addEventListener('click', () => useQuickMethod());
+    byId('add-ai-go')?.addEventListener('click', () => {
+      aiConfirmed = true;
+      void prepare();
+    });
+    byId('add-ai-back')?.addEventListener('click', () => {
+      step = 'form';
+      render();
+    });
     byId<HTMLInputElement>('add-name')?.addEventListener('input', (e) => (name = (e.target as HTMLInputElement).value));
     byId('add-next')?.addEventListener('click', () => void prepare());
     byId('add-cancel')?.addEventListener('click', cancel);
@@ -216,10 +256,26 @@ export function mountAdd(root: HTMLElement): () => void {
     byId('add-another')?.addEventListener('click', reset);
   }
 
+  /** Drops AI mode and carries on with the same file and settings. */
+  function useQuickMethod(): void {
+    ai = false;
+    aiFailed = false;
+    aiConfirmed = false;
+    void prepare();
+  }
+
+  function stopWake(): void {
+    wake?.dispose();
+    wake = null;
+  }
+
   function reset(): void {
     run++;
     worker?.terminate();
     worker = null;
+    stopWake();
+    aiConfirmed = false;
+    aiFailed = false;
     file = null;
     fileSeconds = 0;
     title = '';
@@ -236,6 +292,7 @@ export function mountAdd(root: HTMLElement): () => void {
     run++;
     worker?.terminate();
     worker = null;
+    stopWake();
     step = 'form';
     error = '';
     render();
@@ -265,6 +322,30 @@ export function mountAdd(root: HTMLElement): () => void {
     });
   }
 
+  function runAiWorker(left: Float32Array, right: Float32Array, token: number): Promise<Extract<AiMessage, { type: 'done' }>> {
+    return new Promise((resolve, reject) => {
+      const created = new Worker(new URL('./aiWorker.ts', import.meta.url), { type: 'module' });
+      worker = created;
+      created.onmessage = (event: MessageEvent<AiMessage>) => {
+        if (token !== run) return;
+        const message = event.data;
+        if (message.type === 'progress') setProgress(message.label, message.fraction);
+        else if (message.type === 'done') {
+          created.terminate();
+          resolve(message);
+        } else {
+          created.terminate();
+          reject(new AppError(message.code, message.message));
+        }
+      };
+      created.onerror = () => {
+        created.terminate();
+        reject(new AppError('W-WORKER', 'The AI method stopped unexpectedly. The phone may have run out of memory.'));
+      };
+      created.postMessage({ left, right, sampleRate: 44100 }, [left.buffer, right.buffer]);
+    });
+  }
+
   async function prepare(): Promise<void> {
     if (!file) return;
     error = '';
@@ -281,10 +362,21 @@ export function mountAdd(root: HTMLElement): () => void {
       render();
       return;
     }
+    const useAi = split && ai;
+    if (useAi && !aiConfirmed && !(await isModelCached())) {
+      step = 'confirm';
+      render();
+      return;
+    }
     const token = ++run;
     step = 'working';
+    aiFailed = false;
     setProgress('Reading the file', 0.02);
     render();
+    if (useAi) {
+      wake ??= new WakeLockHolder();
+      wake.set(true);
+    }
     try {
       const source = await file.arrayBuffer();
       let result: Prepared;
@@ -302,7 +394,12 @@ export function mountAdd(root: HTMLElement): () => void {
         const seconds = left.length / decoded.rate;
         if (seconds < 1) throw new AppError('W-SHORT', 'That is too short. Check the Start and End times.');
         if (seconds > MAX_SECONDS) throw new AppError('W-LONG', 'That is longer than 12 minutes. Use Start and End to cut it.');
-        const done = await runWorker(left.slice(), right.slice(), decoded.rate, token);
+        if (useAi && seconds > AI_MAX_SECONDS) {
+          throw new AppError('W-LONG', 'The AI method handles songs up to 6 minutes. Use Start and End to cut it, or use the quick method.');
+        }
+        const done = useAi
+          ? await runAiWorker(left.slice(), right.slice(), token)
+          : await runWorker(left.slice(), right.slice(), decoded.rate, token);
         if (token !== run) return;
         result = { track: done.track, vocals: done.vocals, duration: seconds, mono: done.mono, analysis: null };
       }
@@ -328,7 +425,10 @@ export function mountAdd(root: HTMLElement): () => void {
     } catch (caught) {
       if (token !== run) return;
       error = errorMessage(caught, 'Could not prepare this file.');
+      aiFailed = useAi;
       step = 'form';
+    } finally {
+      if (token === run) stopWake();
     }
     render();
   }
@@ -376,5 +476,6 @@ export function mountAdd(root: HTMLElement): () => void {
     alive = false;
     run++;
     worker?.terminate();
+    stopWake();
   };
 }

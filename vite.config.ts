@@ -28,6 +28,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
   },
+  // The AI worker loads onnxruntime-web, which needs code splitting that the default worker format lacks.
+  worker: { format: 'es' },
   define: {
     __APP_COMMIT__: JSON.stringify(commit),
     __APP_BUILT__: JSON.stringify(built),

@@ -3,7 +3,8 @@
  * so a screenshot is enough to tell what went wrong.
  *
  * Prefixes: S set load, A admin save, U upload, D offline download, P playback/audio load,
- * M microphone, K key analysis. Browser errors keep their own name, e.g. "[EncodingError]".
+ * M microphone, K key analysis, W add-song audio (W-MODEL AI model download or start,
+ * W-MEM out of memory, W-AI AI separation failed, W-WORKER audio worker stopped). Browser errors keep their own name, e.g. "[EncodingError]".
  */
 export class AppError extends Error {
   constructor(

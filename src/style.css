@@ -1485,3 +1485,15 @@ textarea {
   display: flex;
   gap: 12px;
 }
+
+.ai-option {
+  margin-bottom: 0;
+}
+
+.ai-option:has(input:disabled) {
+  opacity: 0.5;
+}
+
+.ai-note {
+  margin: -2px 0 8px 32px;
+}
