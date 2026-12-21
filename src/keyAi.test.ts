@@ -22,3 +22,19 @@ describe('neural key mapping', () => {
     expect(centreWindow(new Float32Array(22050 * 300)).length).toBe(22050 * 120);
   });
 });
+
+describe('combining recordings', () => {
+  const mk = (i: number, p: number) => {
+    const a = new Array(24).fill((1 - p) / 23);
+    a[i] = p;
+    return resultFromProbs(a)!;
+  };
+  it('lets the instruments outvote a doubtful voice', async () => {
+    const { combineResults } = await import('./keyAi');
+    const out = combineResults([
+      { result: mk(22, 0.8), weight: 1 },
+      { result: mk(0, 0.4), weight: 0.5 },
+    ]);
+    expect(out.status === 'ok' && out.best).toEqual({ tonic: 9, mode: 'minor' });
+  });
+});

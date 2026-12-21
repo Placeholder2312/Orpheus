@@ -1,5 +1,5 @@
 import { AppError } from './errors';
-import { centreWindow, KEY_MIN_SECONDS, KEY_SAMPLE_RATE, resultFromProbs } from './keyAi';
+import { centreWindow, combineResults, type WeightedResult, KEY_MIN_SECONDS, KEY_SAMPLE_RATE, resultFromProbs } from './keyAi';
 import {
   mixAndResample,
   TARGET_SAMPLE_RATE,
@@ -158,4 +158,26 @@ export async function analyzeAudioBytes(
   }
   if (neural) return neural;
   return analyzeInWorker(samples, options.a4, options.signal);
+}
+
+/**
+ * Analyses every recording of a song and combines them into one answer. A part that fails
+ * is skipped; it only throws when none of them could be analysed.
+ */
+export async function analyzeParts(
+  parts: readonly { bytes: ArrayBuffer; weight: number }[],
+  options: AnalyzeAudioOptions = {},
+): Promise<KeyAnalysisResult> {
+  const done: WeightedResult[] = [];
+  let failure: unknown = null;
+  for (const part of parts) {
+    try {
+      done.push({ result: await analyzeAudioBytes(part.bytes, options), weight: part.weight });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') throw error;
+      failure = error;
+    }
+  }
+  if (done.length === 0) throw failure ?? new Error('Nothing to analyse.');
+  return combineResults(done);
 }

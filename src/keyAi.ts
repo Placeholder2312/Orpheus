@@ -1,5 +1,5 @@
 import type { KeyGuess } from './key';
-import type { AnalysisConfidence, KeyAnalysisOk } from './keyAudio';
+import type { AnalysisConfidence, KeyAnalysisOk, KeyAnalysisResult } from './keyAudio';
 
 /**
  * Neural key detection: Deezer's S-KEY (MIT licence), exported to ONNX by musetric.
@@ -64,5 +64,35 @@ export function resultFromProbs(probs: ArrayLike<number>): KeyAnalysisOk | null 
     runnerUp: keyFromClass(second),
     margin,
     confidence: confidenceFor(probs[best], margin),
+    probs: Array.from(probs),
   };
+}
+
+export interface WeightedResult {
+  result: KeyAnalysisResult;
+  weight: number;
+}
+
+/**
+ * Combines the key estimates of several recordings of the same song (backing, guitar, vocals).
+ * Harmonic instruments say more about the key than a lone voice, so they get a bigger weight.
+ */
+export function combineResults(items: readonly WeightedResult[]): KeyAnalysisResult {
+  const neural = items.filter(
+    (item): item is { result: KeyAnalysisOk & { probs: number[] }; weight: number } =>
+      item.result.status === 'ok' && Array.isArray(item.result.probs) && item.result.probs.length === KEY_MAP.length,
+  );
+  if (neural.length > 0) {
+    const sum = new Array(KEY_MAP.length).fill(0);
+    let total = 0;
+    for (const { result, weight } of neural) {
+      total += weight;
+      result.probs.forEach((p, i) => (sum[i] += p * weight));
+    }
+    const combined = resultFromProbs(sum.map((v) => v / total));
+    if (combined) return combined;
+  }
+  const ok = items.filter((i) => i.result.status === 'ok').map((i) => i.result as KeyAnalysisOk);
+  if (ok.length > 0) return ok.reduce((a, b) => (b.margin > a.margin ? b : a));
+  return items[0]?.result ?? { status: 'inconclusive', reason: 'too-short' };
 }

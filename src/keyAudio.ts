@@ -34,6 +34,8 @@ export interface KeyAnalysisOk {
   runnerUp: KeyGuess;
   margin: number;
   confidence: AnalysisConfidence;
+  /** Neural model only: probability of each of the 24 keys, used to combine several recordings. */
+  probs?: number[];
 }
 
 export interface KeyAnalysisInconclusive {

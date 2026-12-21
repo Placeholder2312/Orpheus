@@ -340,23 +340,8 @@ export function mountAdmin(root: HTMLElement): () => void {
       return `<button type="button" class="btn small-btn analysis-btn" data-action="cancel-analysis">Cancel</button>`;
     }
     const disabled = busy || anyUploadActive(draft) ? 'disabled' : '';
-    const buttons: string[] = [];
-    if (draft.instrumental) {
-      buttons.push(
-        `<button type="button" class="btn small-btn analysis-btn" data-action="check-key" ${disabled}>Check key</button>`,
-      );
-    }
-    if (draft.vocals) {
-      buttons.push(
-        `<button type="button" class="btn small-btn analysis-btn" data-action="check-vocals" ${disabled}>Check vocals</button>`,
-      );
-    }
-    if (draft.guitar) {
-      buttons.push(
-        `<button type="button" class="btn small-btn analysis-btn" data-action="check-guitar" ${disabled}>Check guitar</button>`,
-      );
-    }
-    return buttons.join('');
+    if (!draft.instrumental && !draft.vocals && !draft.guitar) return '';
+    return `<button type="button" class="btn small-btn analysis-btn" data-action="check-key" ${disabled}>Check key</button>`;
   }
 
   function analysisHtml(draft: Draft, current: OrpheusSet): string {
@@ -389,14 +374,15 @@ export function mountAdmin(root: HTMLElement): () => void {
       refreshAnalysis();
       return true;
     }
-    const source: AnalysisSource | null =
-      action === 'check-key' ? 'track' : action === 'check-vocals' ? 'vocals' : action === 'check-guitar' ? 'guitar' : null;
-    if (!source) return false;
+    if (action !== 'check-key') return false;
     if (!editing || !set || busy) return true;
     const draft = editing;
-    const key = draftKey(draft, source);
-    if (!key) return true;
-    startAnalysis(draft, source, () => fetchAudioBytes(key));
+    const parts = (['instrumental', 'guitar', 'vocals'] as const)
+      .map((field) => ({ key: draft[field], weight: field === 'vocals' ? 0.5 : 1 }))
+      .filter((part): part is { key: string; weight: number } => !!part.key);
+    if (parts.length === 0) return true;
+    startAnalysis(draft, 'track', async () =>
+      (await Promise.all(parts.map(async (part) => ({ bytes: await fetchAudioBytes(part.key), weight: part.weight })))));
     return true;
   }
 
@@ -416,7 +402,7 @@ export function mountAdmin(root: HTMLElement): () => void {
   function startAnalysis(
     draft: Draft,
     source: AnalysisSource,
-    loadBytes: () => Promise<ArrayBuffer>,
+    loadParts: () => Promise<{ bytes: ArrayBuffer; weight: number }[]>,
   ): void {
     if (!alive || editing !== draft) return;
     clearAnalysis();
@@ -428,9 +414,9 @@ export function mountAdmin(root: HTMLElement): () => void {
     void (async () => {
       const isCurrent = () => alive && editing === draft && token === analysisToken;
       try {
-        const [bytes, client] = await Promise.all([loadBytes(), import('./keyAudioClient')]);
+        const [parts, client] = await Promise.all([loadParts(), import('./keyAudioClient')]);
         if (!isCurrent()) return;
-        const result = await client.analyzeAudioBytes(bytes, {
+        const result = await client.analyzeParts(parts, {
           a4: set?.a4 ?? 440,
           signal: controller.signal,
         });
@@ -886,7 +872,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         const chosen = input.files?.[0];
         if (!chosen) return;
         void handleUpload(chosen, draft, kind);
-        if (kind === 'track') startAnalysis(draft, 'track', () => chosen.arrayBuffer());
+        if (kind === 'track') startAnalysis(draft, 'track', async () => [{ bytes: await chosen.arrayBuffer(), weight: 1 }]);
       });
     }
     form.addEventListener('submit', (event) => {

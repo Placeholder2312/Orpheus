@@ -432,13 +432,10 @@ export function mountAdd(root: HTMLElement): () => void {
       }
       setProgress('Finding the scale', 0.9);
       try {
-        const { analyzeAudioBytes } = await import('./keyAudioClient');
-        result.analysis = await analyzeAudioBytes(result.track.slice().buffer, { a4 });
-        if (result.analysis.status !== 'ok' && result.vocals) {
-          // A very quiet or empty backing can hide the scale: the vocals may still show it.
-          const fromVocals = await analyzeAudioBytes(result.vocals.slice().buffer, { a4 });
-          if (fromVocals.status === 'ok') result.analysis = fromVocals;
-        }
+        const { analyzeParts } = await import('./keyAudioClient');
+        const parts = [{ bytes: result.track.slice().buffer, weight: 1 }];
+        if (result.vocals) parts.push({ bytes: result.vocals.slice().buffer, weight: 0.5 });
+        result.analysis = await analyzeParts(parts, { a4 });
       } catch {
         result.analysis = null; // the scale can still be picked by hand
       }
