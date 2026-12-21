@@ -77,7 +77,6 @@ export function topBar(active: NavSection, pitchHref = '/pitch'): string {
     <nav class="nav" aria-label="Main">
       ${link('/', 'set', 'Set', icons.set)}
       ${link(pitchHref, 'pitch', 'Pitch', icons.mic)}
-      ${link('/add', 'add', 'Add', icons.plus)}
     </nav>
   </header>`;
 }
