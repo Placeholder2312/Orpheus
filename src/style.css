@@ -1550,3 +1550,20 @@ textarea {
 .community-add:active {
   color: var(--text);
 }
+
+.community-title-head {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.community.empty {
+  display: flex;
+  justify-content: center;
+}
+
+.community-add {
+  font-size: 12px;
+  opacity: 0.55;
+}

@@ -339,9 +339,9 @@ export function mountSet(root: HTMLElement): () => void {
         <div class="strip-wrap">
           ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}${tapes}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
         </div>
-        <section class="community">
-          <div class="community-head"><h2>Singers' songs</h2><a class="community-add" href="/add" data-nav>${icon(icons.plus, 14)} <span>Add a song</span></a></div>
-          ${community.length ? `<ul class="community-list">${communityList}</ul>` : '<p class="muted small">Songs that singers add show up here.</p>'}
+        <section class="community${community.length ? '' : ' empty'}">
+          ${community.length ? `<h2 class="community-title-head">Singers' songs</h2><ul class="community-list">${communityList}</ul>` : ''}
+          <a class="community-add" href="/add" data-nav>${icon(icons.plus, 12)} <span>Add a song</span></a>
         </section>
       </main>`;
     document.getElementById('download-offline')?.addEventListener('click', () => {
