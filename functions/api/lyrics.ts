@@ -1,4 +1,4 @@
-import { json, MAX_LYRICS, readLyricsOverrides, storageWriteError, LYRICS_KEY, type ApiSet, type Env } from '../_lib/shared';
+import { json, MAX_LYRICS, readCommunity, readLyricsOverrides, storageWriteError, LYRICS_KEY, type ApiSet, type Env } from '../_lib/shared';
 
 /** Singers edit lyrics from the song page. No password: the lyrics are shared by everyone who has the app. */
 export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
@@ -30,6 +30,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   } catch {
     known = false;
   }
+  if (!known) known = (await readCommunity(env)).some((song) => song.id === body.id);
   if (!known) return json({ error: 'That song does not exist.' }, 404);
 
   const overrides = await readLyricsOverrides(env);

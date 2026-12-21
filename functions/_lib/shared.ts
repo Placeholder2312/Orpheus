@@ -1,6 +1,8 @@
 export interface Env {
   STORE: KVNamespace;
   ADMIN_PASSWORD?: string;
+  /** Shared passcode that lets singers add songs. Adding is switched off until it is set. */
+  SINGER_PASSCODE?: string;
 }
 
 export interface ApiSet {
@@ -93,4 +95,63 @@ export async function readLyricsOverrides(env: Env): Promise<LyricsOverrides> {
   } catch {
     return {};
   }
+}
+
+/** Songs singers added themselves (the second set). Kept apart from set.json so nothing fights over one file. */
+export interface CommunitySong {
+  id: string;
+  title: string;
+  singers: string[];
+  tonic: number | null;
+  mode: 'major' | 'minor' | null;
+  instrumental: string;
+  vocals: string;
+  duration: number;
+  lyrics: string;
+  addedBy: string;
+  added: number;
+}
+
+export const COMMUNITY_KEY = 'community.json';
+export const MAX_COMMUNITY_SONGS = 100;
+export const DAILY_UPLOAD_LIMIT = 40;
+export const AUDIO_KEY = /^audio\/[a-z0-9]+-[a-f0-9]{8}\.mp3$/;
+
+export async function readCommunity(env: Env): Promise<CommunitySong[]> {
+  const raw = await env.STORE.get(COMMUNITY_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as CommunitySong[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Returns an error response unless the request carries the singers' passcode. */
+export function requireSinger(request: Request, env: Env): Response | null {
+  const expected = env.SINGER_PASSCODE;
+  if (!expected) {
+    return json({ error: 'Adding songs is not switched on yet. Ask the admin to set a singer passcode.' }, 503);
+  }
+  const supplied = request.headers.get('X-Singer-Passcode') ?? '';
+  let diff = supplied.length ^ expected.length;
+  for (let i = 0; i < expected.length; i++) diff |= (supplied.charCodeAt(i) || 0) ^ expected.charCodeAt(i);
+  return diff === 0 ? null : json({ error: 'Wrong passcode.' }, 401);
+}
+
+/** Counts one upload against today's limit (UTC day). False when the limit is used up. */
+export async function takeUploadSlot(env: Env): Promise<boolean> {
+  const day = new Date().toISOString().slice(0, 10);
+  let count = 0;
+  try {
+    const raw = await env.STORE.get('quota.json');
+    const parsed = raw ? (JSON.parse(raw) as { day?: string; count?: number }) : null;
+    if (parsed && parsed.day === day && typeof parsed.count === 'number') count = parsed.count;
+  } catch {
+    count = 0;
+  }
+  if (count >= DAILY_UPLOAD_LIMIT) return false;
+  await env.STORE.put('quota.json', JSON.stringify({ day, count: count + 1 }));
+  return true;
 }
