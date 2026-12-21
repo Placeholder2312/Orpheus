@@ -1,8 +1,6 @@
 export interface Env {
   STORE: KVNamespace;
   ADMIN_PASSWORD?: string;
-  /** Shared passcode that lets singers add songs. Adding is switched off until it is set. */
-  SINGER_PASSCODE?: string;
 }
 
 export interface ApiSet {
@@ -128,16 +126,11 @@ export async function readCommunity(env: Env): Promise<CommunitySong[]> {
   }
 }
 
-/** Returns an error response unless the request carries the singers' passcode. */
-export function requireSinger(request: Request, env: Env): Response | null {
-  const expected = env.SINGER_PASSCODE;
-  if (!expected) {
-    return json({ error: 'Adding songs is not switched on yet. Ask the admin to set a singer passcode.' }, 503);
-  }
-  const supplied = request.headers.get('X-Singer-Passcode') ?? '';
-  let diff = supplied.length ^ expected.length;
-  for (let i = 0; i < expected.length; i++) diff |= (supplied.charCodeAt(i) || 0) ^ expected.charCodeAt(i);
-  return diff === 0 ? null : json({ error: 'Wrong passcode.' }, 401);
+/** No passcode: the link is only shared with singers. Just blocks other websites from posting. */
+export function requireSinger(request: Request, _env: Env): Response | null {
+  const origin = request.headers.get('Origin');
+  if (origin && new URL(origin).host !== new URL(request.url).host) return json({ error: 'Not allowed.' }, 403);
+  return null;
 }
 
 /** Counts one upload against today's limit (UTC day). False when the limit is used up. */

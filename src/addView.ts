@@ -1,11 +1,9 @@
 import {
   addCommunitySong,
   getSingerName,
-  getSingerPasscode,
   loadSet,
   looksLikeMp3,
   setSingerName,
-  setSingerPasscode,
   uploadCommunityAudio,
 } from './data';
 import { AppError, errorMessage } from './errors';
@@ -79,7 +77,7 @@ export function mountAdd(root: HTMLElement): () => void {
   let endText = '';
   let split = true;
   let name = getSingerName();
-  let passcode = getSingerPasscode();
+  const passcode = '';
   let error = '';
 
   let prepared: Prepared | null = null;
@@ -134,7 +132,6 @@ export function mountAdd(root: HTMLElement): () => void {
         </div>
         <label class="check-field"><input id="add-split" type="checkbox"${split ? ' checked' : ''} /><span>Separate vocals and backing</span></label>
         <label class="field"><span class="label">Your name (optional)</span><input id="add-name" type="text" maxlength="40" autocomplete="off" value="${esc(name)}" /></label>
-        ${passcode ? '' : `<label class="field"><span class="label">Singers' passcode</span><input id="add-passcode" type="password" autocomplete="off" value="" /></label>`}
         ${errorHtml()}
         <button type="button" class="primary" id="add-next" ${file ? '' : 'disabled'}>Next</button>
       </section>`;
@@ -210,7 +207,6 @@ export function mountAdd(root: HTMLElement): () => void {
     byId<HTMLInputElement>('add-end')?.addEventListener('input', (e) => (endText = (e.target as HTMLInputElement).value));
     byId<HTMLInputElement>('add-split')?.addEventListener('change', (e) => (split = (e.target as HTMLInputElement).checked));
     byId<HTMLInputElement>('add-name')?.addEventListener('input', (e) => (name = (e.target as HTMLInputElement).value));
-    byId<HTMLInputElement>('add-passcode')?.addEventListener('input', (e) => (passcode = (e.target as HTMLInputElement).value.trim()));
     byId('add-next')?.addEventListener('click', () => void prepare());
     byId('add-cancel')?.addEventListener('click', cancel);
     byId<HTMLSelectElement>('add-tonic')?.addEventListener('change', (e) => (tonic = (e.target as HTMLSelectElement).value));
@@ -275,11 +271,6 @@ export function mountAdd(root: HTMLElement): () => void {
     title = title.trim();
     if (!title) {
       error = 'Give the song a title.';
-      render();
-      return;
-    }
-    if (!passcode) {
-      error = 'Enter the singers\' passcode.';
       render();
       return;
     }
@@ -370,18 +361,11 @@ export function mountAdd(root: HTMLElement): () => void {
         { title, addedBy: name.trim(), tonic: picked, mode: picked === null ? null : mode, instrumental, vocals, duration: p.duration },
         passcode,
       );
-      setSingerPasscode(passcode);
       setSingerName(name.trim());
       prepared = null;
       step = 'done';
     } catch (caught) {
-      if (caught instanceof AppError && caught.code === 'C-401') {
-        setSingerPasscode('');
-        passcode = '';
-        error = 'Wrong passcode. Go back and enter it again.';
-      } else {
-        error = errorMessage(caught, 'Could not add the song.');
-      }
+      error = errorMessage(caught, 'Could not add the song.');
       step = 'review';
     }
     render();
