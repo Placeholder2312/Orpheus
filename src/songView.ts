@@ -48,13 +48,13 @@ function lyricsBodyHtml(raw: string): string {
   return `<div class="lyrics">${stanzas}</div>`;
 }
 
-/** The lyrics card: reading view with an Edit button, or an Add lyrics button when the song has none. */
+/** The lyrics card: reading view with an Edit button, or an Add button when the song has none yet. */
 function lyricsCardHtml(raw: string): string {
   const body = lyricsBodyHtml(raw);
   const label = body ? 'Edit lyrics' : 'Add lyrics';
   return `<section class="card lyrics-card" id="lyrics-card">
     <div class="lyrics-head"><button type="button" class="btn small-btn" id="lyrics-edit">${icon(icons.edit, 16)} <span>${label}</span></button></div>
-    ${body}
+    ${body || '<p class="muted small">No lyrics yet.</p>'}
   </section>`;
 }
 
