@@ -290,7 +290,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         detections.set(id, { active: false, result, error: '' });
       } catch (caught) {
         if (caught instanceof DOMException && caught.name === 'AbortError') detections.delete(id);
-        else detections.set(id, { active: false, result: null, error: `Couldn't analyze this audio. [${errorCode(caught)}]` });
+        else detections.set(id, { active: false, result: null, error: `Couldn't analyze this audio. [${errorCode(caught)}] ${caught instanceof Error ? caught.message.slice(0, 120) : ''}` });
       } finally {
         detectControllers.delete(id);
         refreshDetections(song.id);
@@ -430,7 +430,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         if (caught instanceof DOMException && caught.name === 'AbortError') {
           analysis = null;
         } else {
-          analysis = { active: false, source, result: null, error: `Couldn't analyze this audio. [${errorCode(caught)}]` };
+          analysis = { active: false, source, result: null, error: `Couldn't analyze this audio. [${errorCode(caught)}] ${caught instanceof Error ? caught.message.slice(0, 120) : ''}` };
         }
         refreshAnalysis();
       }
