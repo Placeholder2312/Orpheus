@@ -17,7 +17,7 @@ export const AI_MAX_SECONDS = 6 * 60;
 export const AI_WARN_SECONDS = 4 * 60;
 
 export function modelSizeLabel(): string {
-  return `${Math.round(MODEL_BYTES / 1e6)} MB`;
+  return `${Math.round(MODEL_BYTES / 1e7) * 10} MB`; // 180 MB, rounded so it reads as an estimate
 }
 
 /** True when the model is already stored on this device, so no download is needed. */

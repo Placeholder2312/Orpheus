@@ -282,6 +282,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     // Order is Vocals, Guitar, Track.
     return `<div class="mixer">
       ${mixerParts(song).map(row).join('')}
+      ${mixerParts(song).includes('vocals') ? '<p class="muted small mix-help">Vocals is the singer\'s voice. Turn it down to sing it yourself, or up to follow along.</p>' : ''}
     </div>`;
   }
 

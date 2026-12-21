@@ -96,13 +96,13 @@ async function modelBytes(): Promise<ArrayBuffer> {
   return blob.arrayBuffer();
 }
 
-async function createSession(bytes: ArrayBuffer): Promise<ort.InferenceSession> {
+async function createSession(bytes: ArrayBuffer, providers: string[]): Promise<ort.InferenceSession> {
   post({ type: 'progress', label: 'Starting the model', fraction: 0.97 });
   ort.env.wasm.wasmPaths = { wasm: wasmUrl };
   ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
   try {
     return await ort.InferenceSession.create(new Uint8Array(bytes), {
-      executionProviders: ['webgpu', 'wasm'],
+      executionProviders: providers,
       graphOptimizationLevel: 'basic',
     });
   } catch (error) {
@@ -121,13 +121,14 @@ function minutesLeft(startedAt: number, done: number, total: number): string {
 async function run({ left, right, sampleRate }: AiRequest): Promise<void> {
   if (sampleRate !== 44100) throw new AiError('W-AI', 'The AI method needs 44.1 kHz audio.');
   const buffer = await modelBytes();
-  const session = await createSession(buffer);
+  let session = await createSession(buffer, ['webgpu', 'wasm']);
   const total = left.length;
   const starts = planSegments(total);
   const overlap = overlapSamples();
   const vocalsLeft = new Float32Array(total);
   const vocalsRight = new Float32Array(total);
   const startedAt = Date.now();
+  let usedCpuOnly = false;
   const inputName = session.inputNames[0];
   const spectrumName = session.inputNames[1];
 
@@ -142,7 +143,16 @@ async function run({ left, right, sampleRate }: AiRequest): Promise<void> {
     if (spectrumName) feeds[spectrumName] = new ort.Tensor('float32', input.spectrum, [1, 4, SPEC_BINS, SPEC_FRAMES]);
     let results: ort.InferenceSession.OnnxValueMapType;
     try {
-      results = await session.run(feeds);
+      try {
+        results = await session.run(feeds);
+      } catch (error) {
+        // Some phones accept WebGPU but fail while running: retry once on the slower CPU path.
+        if (k > 0 || usedCpuOnly) throw error;
+        await session.release();
+        session = await createSession(buffer, ['wasm']);
+        usedCpuOnly = true;
+        results = await session.run(feeds);
+      }
     } catch (error) {
       const failure = describeFailure(error);
       throw new AiError(failure.code, failure.message);

@@ -159,7 +159,7 @@ export function mountAdd(root: HTMLElement): () => void {
   }
 
   function workingHtml(): string {
-    return `<div class="screen-head"><div><h1>${step === 'saving' ? 'Adding your song' : 'Getting it ready'}</h1><p class="muted small">Keep this page open. It runs on your phone.</p></div></div>
+    return `<div class="screen-head"><div><h1>${step === 'saving' ? 'Adding your song' : 'Getting it ready'}</h1><p class="muted small">Keep this page open. It runs on your phone.${ai && split && step === 'working' ? ' High quality can take a few minutes, so keep the screen on.' : ''}</p></div></div>
       <section class="card add-card">
         <div class="muted small" id="add-progress-label" role="status">${esc(progressLabel)}</div>
         <div class="progress"><span id="add-progress-bar" style="width:${Math.round(progressFraction * 100)}%"></span></div>
@@ -410,6 +410,11 @@ export function mountAdd(root: HTMLElement): () => void {
       try {
         const { analyzeAudioBytes } = await import('./keyAudioClient');
         result.analysis = await analyzeAudioBytes(result.track.slice().buffer, { a4 });
+        if (result.analysis.status !== 'ok' && result.vocals) {
+          // A very quiet or empty backing can hide the scale: the vocals may still show it.
+          const fromVocals = await analyzeAudioBytes(result.vocals.slice().buffer, { a4 });
+          if (fromVocals.status === 'ok') result.analysis = fromVocals;
+        }
       } catch {
         result.analysis = null; // the scale can still be picked by hand
       }
