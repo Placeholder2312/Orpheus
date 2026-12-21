@@ -12,6 +12,8 @@ export interface Song {
   mode: KeyMode | null;
   /** Key the MP3s are recorded in, when different from the performance key (tonic). Null or missing means the same. */
   audioTonic?: number | null;
+  /** Name of the singer who added this song (songs in the singers' set only). */
+  addedBy?: string;
   /** Backing track (instrumental). */
   instrumental: string;
   /** Optional guide vocal; empty or missing means none. */
@@ -31,4 +33,6 @@ export interface OrpheusSet {
   /** Reference tuning for A4 in Hz. */
   a4: number;
   songs: Song[];
+  /** Songs singers added themselves: the second set. */
+  community?: Song[];
 }

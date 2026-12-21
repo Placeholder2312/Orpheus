@@ -65,7 +65,7 @@ export const icons = {
   close: X,
 };
 
-export type NavSection = 'set' | 'pitch' | 'admin';
+export type NavSection = 'set' | 'pitch' | 'add' | 'admin';
 
 export function topBar(active: NavSection, pitchHref = '/pitch'): string {
   const link = (href: string, section: NavSection, label: string, node: IconNode) =>
@@ -77,6 +77,7 @@ export function topBar(active: NavSection, pitchHref = '/pitch'): string {
     <nav class="nav" aria-label="Main">
       ${link('/', 'set', 'Set', icons.set)}
       ${link(pitchHref, 'pitch', 'Pitch', icons.mic)}
+      ${link('/add', 'add', 'Add', icons.plus)}
     </nav>
   </header>`;
 }

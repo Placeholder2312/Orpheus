@@ -1,4 +1,4 @@
-import { loadSet } from './data';
+import { allSongs, loadSet } from './data';
 import type { KeyGuess } from './key';
 import {
   getStoredShift,
@@ -103,7 +103,7 @@ export function mountPitch(root: HTMLElement): () => void {
   root.innerHTML = `${topBar('pitch')}<main class="page"><div class="card row muted">${icon(icons.loader)} Loading…</div></main>`;
 
   function currentSong(): Song | null {
-    return set?.songs.find((song) => song.id === selectedId) ?? null;
+    return (set ? allSongs(set) : []).find((song) => song.id === selectedId) ?? null;
   }
 
   function currentKey(): KeyGuess | null {
@@ -454,7 +454,7 @@ export function mountPitch(root: HTMLElement): () => void {
     if (!alive || !set) return;
     const options = [
       `<option value=""${selectedId === '' ? ' selected' : ''}>No song</option>`,
-      ...set.songs.map(
+      ...allSongs(set).map(
         (song) =>
           `<option value="${esc(song.id)}"${song.id === selectedId ? ' selected' : ''}>${esc(song.title || 'Untitled')}${song.singers.length ? ` — ${esc(song.singers.join(', '))}` : ''}</option>`,
       ),
@@ -464,7 +464,7 @@ export function mountPitch(root: HTMLElement): () => void {
       return `<button type="button" class="note-btn" data-pitch-class="${pitchClass}" aria-label="Hold to hear ${esc(name)}">${esc(name)}</button>`;
     }).join('');
     const fromSong = new URLSearchParams(location.search).get('song');
-    const backSong = fromSong ? set.songs.find((song) => song.id === fromSong) : undefined;
+    const backSong = fromSong ? allSongs(set).find((song) => song.id === fromSong) : undefined;
     root.innerHTML = `${topBar('pitch')}
       <main class="page">
         <div class="screen-head">
@@ -476,7 +476,7 @@ export function mountPitch(root: HTMLElement): () => void {
         <section class="card">
           <label class="field">
             <span class="label">Song</span>
-            <select id="pitch-song" ${set.songs.length ? '' : 'disabled'}>${options}</select>
+            <select id="pitch-song" ${allSongs(set).length ? '' : 'disabled'}>${options}</select>
           </label>
           <div class="muted small" id="pitch-key"></div>
           ${backSong ? `<a class="back-link" href="/song/${encodeURIComponent(backSong.id)}" data-nav>${icon(icons.back, 16)} Back to ${esc(backSong.title || 'song')}</a>` : ''}
@@ -542,7 +542,7 @@ export function mountPitch(root: HTMLElement): () => void {
     set = loaded;
     const params = new URLSearchParams(location.search);
     const requested = params.get('song');
-    const chosen = requested ? loaded.songs.find((song) => song.id === requested) : undefined;
+    const chosen = requested ? allSongs(loaded).find((song) => song.id === requested) : undefined;
     selectedId = chosen?.id ?? '';
     render();
   })();

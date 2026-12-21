@@ -4,6 +4,7 @@ import {
   getStoredPassword,
   loadSet,
   putSet,
+  removeCommunitySong,
   storePassword,
   uploadMp3,
   MAX_MP3_BYTES,
@@ -535,7 +536,19 @@ export function mountAdmin(root: HTMLElement): () => void {
         ${newEditor}${items}
       </ul>
       ${current.songs.length === 0 && !newEditor ? '<div class="empty muted">No songs yet. Add the first one.</div>' : ''}
-    </section>`;
+    </section>
+    ${communityCard(current)}`;
+  }
+
+  function communityCard(current: OrpheusSet): string {
+    const songs = current.community ?? [];
+    if (!songs.length) return '';
+    const items = songs
+      .map(
+        (song) => `<li class="song-item"><div class="song-info"><div class="song-title">${esc(song.title || 'Untitled')}</div><div class="muted small">${esc([song.addedBy ? `added by ${song.addedBy}` : '', song.duration > 0 ? formatTime(song.duration) : ''].filter(Boolean).join(' · '))}</div></div><button type="button" data-action="remove-community" data-id="${esc(song.id)}" ${busy ? 'disabled' : ''}>Remove</button></li>`,
+      )
+      .join('');
+    return `<section class="card"><div class="section-head"><div><h2>Singers' songs</h2><p class="muted small">Added from the Add page. Removing one frees its audio.</p></div></div><ul class="song-list">${items}</ul></section>`;
   }
 
   function renderSongItem(song: Song, index: number, current: OrpheusSet): string {
@@ -782,6 +795,25 @@ export function mountAdmin(root: HTMLElement): () => void {
           const songs = [...set.songs];
           [songs[index], songs[target]] = [songs[target], songs[index]];
           void commitSet({ ...set, songs }, 'Order saved.');
+        } else if (action === 'remove-community') {
+          const id = button.dataset.id;
+          const song = set?.community?.find((item) => item.id === id);
+          if (!set || !id || !song || busy || !password) return;
+          if (!window.confirm(`Remove "${song.title || 'Untitled'}" from Singers' songs?`)) return;
+          busy = true;
+          render();
+          void removeCommunitySong(password, id)
+            .then(() => {
+              if (set) set = { ...set, community: (set.community ?? []).filter((item) => item.id !== id) };
+              notice = 'Song removed.';
+            })
+            .catch((caught: unknown) => {
+              error = errorMessage(caught, 'Could not remove the song.');
+            })
+            .finally(() => {
+              busy = false;
+              render();
+            });
         } else if (action === 'delete') {
           const id = button.dataset.id;
           if (!set || !id || busy) return;
@@ -1029,7 +1061,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     try {
       const saved = await putSet(password, next);
       if (!alive) return;
-      set = saved;
+      set = { ...saved, community: next.community ?? set?.community ?? [] };
       after?.();
       notice = `${successMessage} Live now (version ${saved.version}).`;
     } catch (caught) {

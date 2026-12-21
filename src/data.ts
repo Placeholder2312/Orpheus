@@ -52,8 +52,9 @@ export function normalizeSong(raw: unknown): Song | null {
       ? value.duration
       : 0;
   const lyrics = typeof value.lyrics === 'string' ? value.lyrics : '';
+  const addedBy = typeof value.addedBy === 'string' ? value.addedBy : '';
   const transition = value.transition === true;
-  return { id: value.id, title, singers, tonic, mode, audioTonic, instrumental, vocals, guitar, duration, lyrics, transition };
+  return { id: value.id, title, singers, tonic, mode, audioTonic, instrumental, vocals, guitar, duration, lyrics, transition, ...(addedBy ? { addedBy } : {}) };
 }
 
 export function parseSet(raw: unknown): OrpheusSet {
@@ -66,7 +67,15 @@ export function parseSet(raw: unknown): OrpheusSet {
   const songs = Array.isArray(value.songs)
     ? value.songs.map(normalizeSong).filter((song): song is Song => song !== null)
     : [];
-  return { version, accidentals, a4, songs };
+  const community = Array.isArray(value.community)
+    ? value.community.map(normalizeSong).filter((song): song is Song => song !== null)
+    : [];
+  return { version, accidentals, a4, songs, community };
+}
+
+/** The main set followed by the songs singers added. */
+export function allSongs(set: Pick<OrpheusSet, 'songs' | 'community'>): Song[] {
+  return [...set.songs, ...(set.community ?? [])];
 }
 
 export function readSavedSet(): OrpheusSet | null {
@@ -438,4 +447,106 @@ export async function fetchAudioBytes(key: string): Promise<ArrayBuffer> {
   }
   if (!response.ok) throw new AppError(`P-${response.status}`, `Could not load audio (${response.status}).`);
   return response.arrayBuffer();
+}
+
+/* ---------- Singers adding songs ---------- */
+
+const PASSCODE_KEY = 'orpheus.singerPasscode';
+const NAME_KEY = 'orpheus.singerName';
+
+export function getSingerPasscode(): string {
+  try {
+    return localStorage.getItem(PASSCODE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function setSingerPasscode(value: string): void {
+  try {
+    if (value) localStorage.setItem(PASSCODE_KEY, value);
+    else localStorage.removeItem(PASSCODE_KEY);
+  } catch {
+    // storage unavailable: the passcode is just asked again next time
+  }
+}
+
+export function getSingerName(): string {
+  try {
+    return localStorage.getItem(NAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function setSingerName(value: string): void {
+  try {
+    localStorage.setItem(NAME_KEY, value);
+  } catch {
+    // ignore
+  }
+}
+
+async function communityRequest(path: string, passcode: string, init: RequestInit): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      headers: { ...(init.headers ?? {}), 'X-Singer-Passcode': passcode },
+      signal: AbortSignal.timeout(60000),
+    });
+  } catch {
+    throw new AppError('C-NET', 'Could not reach the server. Check your connection and try again.');
+  }
+  if (!response.ok) {
+    let message = 'Could not add the song.';
+    try {
+      const body = (await response.json()) as { error?: unknown };
+      if (typeof body.error === 'string') message = body.error;
+    } catch {
+      // keep the default message
+    }
+    throw new AppError(`C-${response.status}`, message);
+  }
+  return response;
+}
+
+/** Uploads one finished MP3 and returns its storage key. */
+export async function uploadCommunityAudio(bytes: Uint8Array<ArrayBuffer>, passcode: string): Promise<string> {
+  const form = new FormData();
+  form.append('file', new File([bytes], 'audio.mp3', { type: 'audio/mpeg' }));
+  const response = await communityRequest('/api/community/upload', passcode, { method: 'POST', body: form });
+  const data = (await response.json()) as { key?: unknown };
+  if (typeof data.key !== 'string') throw new AppError('C-KEY', 'Upload response did not include a key.');
+  return data.key;
+}
+
+export interface NewCommunitySong {
+  title: string;
+  addedBy: string;
+  tonic: number | null;
+  mode: 'major' | 'minor' | null;
+  instrumental: string;
+  vocals: string;
+  duration: number;
+}
+
+export async function addCommunitySong(song: NewCommunitySong, passcode: string): Promise<Song> {
+  const response = await communityRequest('/api/community/add', passcode, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(song),
+  });
+  const data = (await response.json()) as { song?: unknown };
+  const saved = normalizeSong(data.song);
+  if (!saved) throw new AppError('C-RESP', 'The server sent back something unexpected.');
+  return saved;
+}
+
+export async function removeCommunitySong(password: string, id: string): Promise<void> {
+  const response = await fetch(`/api/admin/community?id=${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${password}` },
+  });
+  if (!response.ok) throw new AppError(`A-${response.status}`, await responseError(response));
 }

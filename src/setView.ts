@@ -3,10 +3,11 @@ import {
   isSongAudioCached,
   loadSet,
   pruneAudioCache,
+  allSongs,
   songAudioKeys,
 } from './data';
 import { BOX_GAP, formatTime, layoutSet, type SetView } from './layout';
-import { getStoredShift, keyLabel, songKey } from './music';
+import { getStoredShift, keyLabel, songKey, songKeyLabel } from './music';
 import { shiftKey } from './key';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
 import type { OrpheusSet } from './types';
@@ -120,7 +121,7 @@ export function mountSet(root: HTMLElement): () => void {
   }
 
   function songsWithAudio(): OrpheusSet['songs'] {
-    return (currentSet?.songs ?? []).filter((song) => songAudioKeys(song).length > 0);
+    return (currentSet ? allSongs(currentSet) : []).filter((song) => songAudioKeys(song).length > 0);
   }
 
   function allAudioKeys(): string[] {
@@ -221,7 +222,7 @@ export function mountSet(root: HTMLElement): () => void {
 
   async function handleDownload(): Promise<void> {
     if (downloading || !currentSet) return;
-    const songs = currentSet.songs.filter((song) => songAudioKeys(song).length > 0);
+    const songs = allSongs(currentSet).filter((song) => songAudioKeys(song).length > 0);
     const doneEl = document.getElementById('offline-done');
     const errorEl = document.getElementById('offline-error');
     const progressWrap = document.getElementById('offline-progress');
@@ -306,7 +307,15 @@ export function mountSet(root: HTMLElement): () => void {
         </a>`;
       })
       .join('');
-    const hasAudio = set.songs.some((song) => songAudioKeys(song).length > 0);
+    const hasAudio = allSongs(set).some((song) => songAudioKeys(song).length > 0);
+    const community = set.community ?? [];
+    const communityList = community
+      .map((song) => {
+        const keyText = songKeyLabel(song, set.accidentals);
+        const meta = [song.duration > 0 ? formatTime(song.duration) : '', keyText !== 'No key' ? keyText : '', song.addedBy ? `added by ${song.addedBy}` : ''].filter(Boolean).join(' · ');
+        return `<li><a class="community-item" href="/song/${encodeURIComponent(song.id)}" data-nav><span class="community-title">${esc(song.title || 'Untitled')}</span><span class="muted small">${esc(meta)}</span></a></li>`;
+      })
+      .join('');
     root.innerHTML = `${topBar('set')}
       <main class="page">
         <div class="screen-head">
@@ -330,6 +339,10 @@ export function mountSet(root: HTMLElement): () => void {
         <div class="strip-wrap">
           ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}${tapes}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
         </div>
+        <section class="community">
+          <div class="community-head"><h2>Singers' songs</h2><a class="btn" href="/add" data-nav>${icon(icons.plus, 16)} <span>Add a song</span></a></div>
+          ${community.length ? `<ul class="community-list">${communityList}</ul>` : '<p class="muted small">Songs that singers add show up here.</p>'}
+        </section>
       </main>`;
     document.getElementById('download-offline')?.addEventListener('click', () => {
       void handleDownload();

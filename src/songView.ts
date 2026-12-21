@@ -1,4 +1,4 @@
-import { fetchAudioBytes, loadSet, saveLyrics } from './data';
+import { allSongs, fetchAudioBytes, loadSet, saveLyrics } from './data';
 import { shiftKey } from './key';
 import { formatTime } from './layout';
 import {
@@ -536,7 +536,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (!alive) return;
     accidentals = set.accidentals;
     a4 = set.a4;
-    const found = set.songs.find((item) => item.id === songId);
+    const found = allSongs(set).find((item) => item.id === songId);
     if (!found) {
       renderMissing();
       return;

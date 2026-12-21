@@ -1,4 +1,5 @@
 import './style.css';
+import { mountAdd } from './addView';
 import { mountAdmin } from './adminView';
 import { mountPitch } from './pitchView';
 import { mountSet } from './setView';
@@ -39,6 +40,8 @@ function render(): void {
       // keep raw id
     }
     cleanup = mountSong(root, id);
+  } else if (path === '/add' || path === '/add/') {
+    cleanup = mountAdd(root);
   } else if (path === '/pitch' || path === '/pitch/') {
     cleanup = mountPitch(root);
   } else {
