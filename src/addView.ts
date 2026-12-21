@@ -128,7 +128,7 @@ export function mountAdd(root: HTMLElement): () => void {
   }
 
   function formHtml(): string {
-    return `<div class="screen-head"><div><h1>Add a song</h1><p class="muted small">Pick an audio file from your phone. It will show up in Singers' songs.</p></div></div>
+    return `<div class="screen-head"><div><h1>Add a song</h1><p class="muted small" style="margin-top:6px">Pick an audio file from your phone.</p></div></div>
       <section class="card add-card">
         <button type="button" class="btn big-btn" id="add-pick">${icon(icons.upload, 20)} <span>${file ? 'Choose another file' : 'Choose audio file'}</span></button>
         <input id="add-file" type="file" accept="audio/*,.mp3,.m4a,.wav" hidden />

@@ -1567,3 +1567,21 @@ textarea {
   font-size: 12px;
   opacity: 0.55;
 }
+
+.add-card .check-field {
+  margin: 0;
+  min-height: 40px;
+}
+
+.add-card .field + .check-field,
+.add-card .check-field + .field {
+  margin-top: 14px;
+}
+
+.community-add {
+  padding-left: 0;
+}
+
+.add-card .ai-note {
+  margin: 0 0 8px 32px;
+}
