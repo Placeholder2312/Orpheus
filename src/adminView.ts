@@ -381,8 +381,18 @@ export function mountAdmin(root: HTMLElement): () => void {
       .map((field) => ({ key: draft[field], weight: field === 'vocals' ? 0.5 : 1 }))
       .filter((part): part is { key: string; weight: number } => !!part.key);
     if (parts.length === 0) return true;
-    startAnalysis(draft, 'track', async () =>
-      (await Promise.all(parts.map(async (part) => ({ bytes: await fetchAudioBytes(part.key), weight: part.weight })))));
+    startAnalysis(draft, 'track', async () => {
+      // A recording that cannot be loaded is skipped; the others still give an answer.
+      const loaded = await Promise.allSettled(
+        parts.map(async (part) => ({ bytes: await fetchAudioBytes(part.key), weight: part.weight })),
+      );
+      const ok = loaded.flatMap((item) => (item.status === 'fulfilled' ? [item.value] : []));
+      if (ok.length === 0) {
+        const first = loaded.find((item): item is PromiseRejectedResult => item.status === 'rejected');
+        throw first?.reason ?? new Error('No audio could be loaded.');
+      }
+      return ok;
+    });
     return true;
   }
 
