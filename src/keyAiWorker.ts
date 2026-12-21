@@ -3,6 +3,7 @@ import * as ort from 'onnxruntime-web/wasm';
 import { KEY_MODEL_BYTES, KEY_MODEL_CACHE, KEY_MODEL_URL } from './keyAi';
 
 const wasmUrl = new URL('../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm', import.meta.url).href;
+const mjsUrl = new URL('../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs', import.meta.url).href;
 
 async function modelBytes(): Promise<ArrayBuffer> {
   let cache: Cache | null = null;
@@ -31,7 +32,7 @@ async function modelBytes(): Promise<ArrayBuffer> {
 self.onmessage = async (event: MessageEvent<{ samples: Float32Array }>) => {
   try {
     const bytes = await modelBytes();
-    ort.env.wasm.wasmPaths = { wasm: wasmUrl };
+    ort.env.wasm.wasmPaths = { wasm: wasmUrl, mjs: mjsUrl };
     ort.env.wasm.numThreads = 1;
     const session = await ort.InferenceSession.create(new Uint8Array(bytes), { executionProviders: ['wasm'] });
     const { samples } = event.data;
