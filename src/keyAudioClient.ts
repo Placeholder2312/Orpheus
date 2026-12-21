@@ -1,4 +1,5 @@
 import { AppError } from './errors';
+import { centreWindow, KEY_MIN_SECONDS, KEY_SAMPLE_RATE, resultFromProbs } from './keyAi';
 import {
   mixAndResample,
   TARGET_SAMPLE_RATE,
@@ -23,7 +24,10 @@ function decodeContext(): AudioContext | OfflineAudioContext {
   return new AudioContext();
 }
 
-async function decodeToMono(bytes: ArrayBuffer, signal?: AbortSignal): Promise<Float32Array> {
+async function decodeToMono(
+  bytes: ArrayBuffer,
+  signal?: AbortSignal,
+): Promise<{ samples: Float32Array; ai: Float32Array }> {
   if (signal?.aborted) throw abortError();
   const context = decodeContext();
   try {
@@ -35,10 +39,11 @@ async function decodeToMono(bytes: ArrayBuffer, signal?: AbortSignal): Promise<F
     const channels: Float32Array[] = [];
     for (let i = 0; i < buffer.numberOfChannels; i++) channels.push(buffer.getChannelData(i));
     const samples = mixAndResample(channels, buffer.sampleRate, TARGET_SAMPLE_RATE);
+    const ai = centreWindow(mixAndResample(channels, buffer.sampleRate, KEY_SAMPLE_RATE));
     // Drop the decoded buffer as soon as the small mono copy exists.
     channels.length = 0;
     buffer = null;
-    return samples;
+    return { samples, ai };
   } finally {
     if (context instanceof AudioContext) await context.close().catch(() => {});
   }
@@ -92,6 +97,40 @@ function analyzeInWorker(
   });
 }
 
+const MODEL_TIMEOUT_MS = 60_000;
+
+/** Neural key detection. Returns null for anything that should fall back to the chroma method. */
+function analyzeWithModel(samples: Float32Array, signal?: AbortSignal): Promise<KeyAnalysisResult | null> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(abortError());
+    if (samples.length / KEY_SAMPLE_RATE < KEY_MIN_SECONDS) return resolve(null);
+    let peak = 0;
+    for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
+    if (peak < 1e-4) return resolve(null);
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL('./keyAiWorker.ts', import.meta.url), { type: 'module' });
+    } catch {
+      return resolve(null);
+    }
+    const finish = (value: KeyAnalysisResult | null, error?: Error) => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      worker.terminate();
+      if (error) reject(error);
+      else resolve(value);
+    };
+    const onAbort = () => finish(null, abortError());
+    const timer = setTimeout(() => finish(null), MODEL_TIMEOUT_MS);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    worker.onmessage = (event: MessageEvent<{ ok: boolean; probs?: number[] }>) =>
+      finish(event.data.ok && event.data.probs ? resultFromProbs(event.data.probs) : null);
+    worker.onerror = () => finish(null);
+    const copy = samples.slice();
+    worker.postMessage({ samples: copy }, [copy.buffer]);
+  });
+}
+
 /**
  * Decodes an audio file, resamples it to 11 kHz mono and runs the key analysis
  * in a worker. Load this module dynamically so the analysis code stays out of
@@ -101,7 +140,11 @@ export async function analyzeAudioBytes(
   bytes: ArrayBuffer,
   options: AnalyzeAudioOptions = {},
 ): Promise<KeyAnalysisResult> {
-  const samples = await decodeToMono(bytes, options.signal);
+  const { samples, ai } = await decodeToMono(bytes, options.signal);
   if (options.signal?.aborted) throw abortError();
+  // The neural model is the main method; the older chroma method is the fallback when the
+  // model cannot be downloaded or started (offline, very old phone).
+  const neural = await analyzeWithModel(ai, options.signal);
+  if (neural) return neural;
   return analyzeInWorker(samples, options.a4, options.signal);
 }
