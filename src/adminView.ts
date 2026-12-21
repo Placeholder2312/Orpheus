@@ -330,7 +330,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     const comparison = describeKeyComparison(result.best, draftKey, current.accidentals);
     const sourcePrefix = analysis.source === 'track' ? '' : `${PART_LABEL[analysis.source]} · `;
     return `<div class="analysis-result">
-      <div class="analysis-line">${sourcePrefix}Detected: <strong>${esc(detected)}</strong> · also fits: ${esc(runnerUp)} · ${result.confidence} confidence</div>
+      <div class="analysis-line">${sourcePrefix}<strong>${esc(detected)}</strong> <span class="muted">· ${result.confidence}</span></div>
       ${comparison.note ? `<div class="analysis-note${comparison.mismatch ? ' mismatch' : ''}">${esc(comparison.note)}</div>` : ''}
     </div>`;
   }
@@ -605,10 +605,10 @@ export function mountAdmin(root: HTMLElement): () => void {
       const state = draft.uploads[kind];
       const name = PART_LABEL[kind];
       return `<div class="field">
-        <span class="label">${isRequired ? `${name} MP3 (required, max 20 MB)` : `${name} MP3 (optional, max 20 MB)`}</span>
+        <span class="label">${isRequired ? `${name} MP3` : `${name} MP3 · optional`}</span>
         <label class="btn file-btn" for="f-file-${kind}">${icon(icons.upload)}<span>${key ? `Replace ${name.toLowerCase()}` : `Choose ${name.toLowerCase()}`}</span></label>
         <input id="f-file-${kind}" class="sr-only" type="file" accept="audio/mpeg,.mp3" ${disabled} />
-        ${key ? `<div class="upload-current muted small"><span>Current: ${esc(key)}${isRequired ? ` · ${formatTime(draft.duration)}` : ''}</span><button type="button" class="btn small-btn" data-action="remove-${kind}" ${disabled}>Remove</button></div>` : ''}
+        ${key ? `<div class="upload-current muted small"><span>${isRequired ? formatTime(draft.duration) : 'Added'}</span><button type="button" class="btn small-btn" data-action="remove-${kind}" ${disabled}>Remove</button></div>` : ''}
         <div id="upload-${kind}-status" class="upload-status"${state.active ? '' : ' hidden'}>
           <div class="muted small" id="upload-${kind}-label">${esc(state.message)}</div>
           <div class="progress"><span id="upload-${kind}-bar" style="width:${Math.round(state.progress * 100)}%"></span></div>
@@ -652,15 +652,13 @@ export function mountAdmin(root: HTMLElement): () => void {
         </label>
       </div>
       <label class="field">
-        <span class="label">MP3 is recorded in (only if different)</span>
+        <span class="label">MP3 key (only if different)</span>
         <select id="f-audio-tonic" ${disabled}>${audioOptions}</select>
-        <span class="muted small">Singers only see the performance key. The song page shifts the MP3 to it automatically.</span>
       </label>
       ${analysisHtml(draft, current)}
       <label class="field">
-        <span class="label">Cut audio to (optional)</span>
+        <span class="label">Cut to (optional)</span>
         <input id="f-cut" type="text" inputmode="decimal" autocomplete="off" value="${esc(draft.cutText ?? '')}" placeholder="e.g. 2:30" ${disabled} />
-        <span class="muted small">Applies to every MP3 you choose below. Cuts without re-encoding, so no quality loss.</span>
       </label>
       ${PART_ORDER.map(uploadField).join('\n      ')}
       <div class="warnings" id="editor-warnings">${warningsHtml(draftToSong(draft))}</div>
@@ -1010,7 +1008,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         draft.uploads[kind] = {
           active: false,
           progress: 1,
-          message: `Uploaded · ${formatTime(draft.duration)} · ${key}`,
+          message: '',
           error: '',
         };
       } else {
@@ -1018,7 +1016,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         draft.uploads[kind] = {
           active: false,
           progress: 1,
-          message: `Uploaded · ${key}`,
+          message: '',
           error: '',
         };
       }
