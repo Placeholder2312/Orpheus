@@ -16,7 +16,7 @@ export interface PlayerEvents {
 }
 
 /** The files a song can play. The first one present (vocals, then guitar, then track) must load; the rest are optional. */
-export type PlayerLoad = Partial<Record<PartKind, (() => Promise<ArrayBuffer>) | null>>;
+export type PlayerLoad = Partial<Record<PartKind, (() => Promise<ArrayBuffer | AudioBuffer>) | null>>;
 
 function disposeStretch(node: StretchNode | null): void {
   if (!node) return;
@@ -76,8 +76,28 @@ export class TrackPlayer {
     }
   };
 
-  constructor(private readonly events: PlayerEvents) {
+  /** Automatic key change per section: from `at` seconds, add `shift` semitones. */
+  private plan: { at: number; shift: number }[] = [];
+
+  constructor(
+    private readonly events: PlayerEvents,
+    private readonly sampleRate?: number,
+  ) {
     document.addEventListener('visibilitychange', this.onVisible);
+  }
+
+  setPlan(plan: { at: number; shift: number }[]): void {
+    this.plan = plan;
+  }
+
+  private planAt(time: number): number {
+    let value = 0;
+    for (const step of this.plan) if (step.at <= time) value = step.shift;
+    return value;
+  }
+
+  private needsStretch(): boolean {
+    return this.shift !== 0 || this.plan.some((step) => step.shift !== 0);
   }
 
   get duration(): number {
@@ -123,7 +143,12 @@ export class TrackPlayer {
 
   private ensureContext(): AudioContext {
     if (!this.context) {
-      const context = new AudioContext();
+      let context: AudioContext;
+      try {
+        context = new AudioContext(this.sampleRate ? { sampleRate: this.sampleRate } : undefined);
+      } catch {
+        context = new AudioContext();
+      }
       for (const kind of PART_ORDER) {
         const gain = context.createGain();
         gain.gain.value = this.levels[kind];
@@ -203,12 +228,20 @@ export class TrackPlayer {
           node.schedule({
             active: true,
             output: when,
+            outputTime: when,
             input: Math.min(this.offset, buffer.duration),
             rate: 1,
-            semitones: this.shift,
-          }),
+            semitones: this.shift + this.planAt(this.offset),
+          } as Parameters<StretchNode['schedule']>[0]),
         ),
       );
+      for (const step of this.plan) {
+        if (step.at <= this.offset) continue;
+        const at = when + (step.at - this.offset);
+        await Promise.all(
+          nodes.map(({ node }) => node.schedule({ output: at, outputTime: at, semitones: this.shift + step.shift } as Parameters<StretchNode['schedule']>[0])),
+        );
+      }
       if (run !== this.runId || this.destroyed) {
         nodes.forEach(({ node }) => disposeStretch(node));
         return false;
@@ -257,7 +290,7 @@ export class TrackPlayer {
     this.offset = Math.max(0, Math.min(offset, duration));
     if (!this.loaded().length) return;
 
-    if (this.shift !== 0) {
+    if (this.needsStretch()) {
       const stretched = await this.startStretch(run);
       if (run !== this.runId || this.destroyed) return;
       if (stretched) {
@@ -345,10 +378,10 @@ export class TrackPlayer {
       const [required, ...optional] = kinds;
       if (!required) throw new AppError('P-NOKEY', 'This song has no audio yet.');
       if (!this.buffers[required]) {
-        const bytes = await load[required]!();
+        const data = await load[required]!();
         await resumePromise;
         if (this.destroyed) return;
-        this.buffers[required] = await context.decodeAudioData(bytes);
+        this.buffers[required] = data instanceof ArrayBuffer ? await context.decodeAudioData(data) : data;
         if (this.destroyed) return;
       }
       try {
@@ -364,9 +397,9 @@ export class TrackPlayer {
           const loader = load[kind];
           if (this.buffers[kind] || !loader) return;
           try {
-            const bytes = await loader();
+            const data = await loader();
             if (this.destroyed) return;
-            const buffer = await context.decodeAudioData(bytes);
+            const buffer = data instanceof ArrayBuffer ? await context.decodeAudioData(data) : data;
             if (this.destroyed) return;
             this.buffers[kind] = buffer;
           } catch (caught) {

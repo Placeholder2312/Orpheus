@@ -27,6 +27,20 @@ export interface Song {
   transition: boolean;
 }
 
+/** Extra data for songs that are played as one, stored apart from the set. */
+export interface Medley {
+  /** One entry per song and one per change between them, edited by singers. */
+  text: { songs: string[]; changes: string[] };
+  /** Optional single joined recording of the whole medley. */
+  audio?: {
+    vocals?: string;
+    guitar?: string;
+    track?: string;
+    duration: number;
+    marks: { start: number; next: number }[];
+  };
+}
+
 export interface OrpheusSet {
   version: number;
   accidentals: Accidentals;
@@ -35,4 +49,6 @@ export interface OrpheusSet {
   songs: Song[];
   /** Songs singers added themselves: the second set. */
   community?: Song[];
+  /** Keyed by the linked song ids joined with "+". */
+  medleys?: Record<string, Medley>;
 }

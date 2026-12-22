@@ -1,4 +1,4 @@
-import type { Accidentals, OrpheusSet, Song } from './types';
+import type { Accidentals, Medley, OrpheusSet, Song } from './types';
 import type { KeyMode } from './key';
 
 import { AppError } from './errors';
@@ -70,7 +70,68 @@ export function parseSet(raw: unknown): OrpheusSet {
   const community = Array.isArray(value.community)
     ? value.community.map(normalizeSong).filter((song): song is Song => song !== null)
     : [];
-  return { version, accidentals, a4, songs, community };
+  const medleys: Record<string, Medley> = {};
+  if (value.medleys && typeof value.medleys === 'object') {
+    for (const [id, raw] of Object.entries(value.medleys as Record<string, unknown>)) {
+      const medley = normalizeMedley(raw);
+      if (medley) medleys[id] = medley;
+    }
+  }
+  return { version, accidentals, a4, songs, community, medleys };
+}
+
+export function normalizeMedley(raw: unknown): Medley | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as { text?: { songs?: unknown; changes?: unknown }; audio?: Record<string, unknown> };
+  const strings = (list: unknown): string[] => (Array.isArray(list) ? list.map((t) => (typeof t === 'string' ? t : '')) : []);
+  const medley: Medley = { text: { songs: strings(value.text?.songs), changes: strings(value.text?.changes) } };
+  const audio = value.audio;
+  if (audio && typeof audio === 'object' && typeof audio.duration === 'number' && Array.isArray(audio.marks)) {
+    medley.audio = {
+      duration: audio.duration,
+      marks: (audio.marks as { start?: unknown; next?: unknown }[]).map((m) => ({ start: Number(m?.start), next: Number(m?.next) })),
+    };
+    for (const kind of ['vocals', 'guitar', 'track'] as const) {
+      const key = audio[kind];
+      if (typeof key === 'string' && key) medley.audio[kind] = key;
+    }
+  }
+  return medley;
+}
+
+/** Audio files of every joined medley recording. */
+export function medleyKeys(set: Pick<OrpheusSet, 'medleys'>): string[] {
+  return Object.values(set.medleys ?? {}).flatMap((m) =>
+    [m.audio?.vocals, m.audio?.guitar, m.audio?.track].filter((key): key is string => !!key),
+  );
+}
+
+/** Saves medley lyrics (anyone) or the joined recording (admin, with the password). */
+export async function saveMedley(
+  id: string,
+  change: { text: Medley['text'] } | { audio: Medley['audio'] | null },
+  password?: string,
+): Promise<Medley> {
+  if (!navigator.onLine) throw new AppError('L-OFFLINE', 'You need to be online to save.');
+  let response: Response;
+  try {
+    response = await fetch('/api/medley', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...(password ? { Authorization: `Bearer ${password}` } : {}) },
+      body: JSON.stringify({ id, ...change }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw new AppError('L-NET', 'Could not reach the server. Your changes were not saved.');
+  }
+  const body = (await response.json().catch(() => ({}))) as { error?: unknown; medley?: unknown };
+  const medley = normalizeMedley(body.medley);
+  if (!response.ok || !medley) {
+    throw new AppError(`L-${response.status}`, typeof body.error === 'string' ? body.error : 'Could not save.');
+  }
+  const saved = readSavedSet();
+  if (saved) saveSavedSet({ ...saved, medleys: { ...saved.medleys, [id]: medley } });
+  return medley;
 }
 
 /** The main set followed by the songs singers added. */

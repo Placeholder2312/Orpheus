@@ -148,3 +148,19 @@ export async function takeUploadSlot(env: Env): Promise<boolean> {
   await env.STORE.put('quota.json', JSON.stringify({ day, count: count + 1 }));
   return true;
 }
+
+export interface StoredMedley {
+  text: { songs: string[]; changes: string[] };
+  audio?: { vocals?: string; guitar?: string; track?: string; duration: number; marks: { start: number; next: number }[] };
+}
+
+export const MEDLEYS_KEY = 'medleys.json';
+
+export async function readMedleys(env: Env): Promise<Record<string, StoredMedley>> {
+  try {
+    const parsed = JSON.parse((await env.STORE.get(MEDLEYS_KEY)) ?? '{}') as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, StoredMedley>) : {};
+  } catch {
+    return {};
+  }
+}

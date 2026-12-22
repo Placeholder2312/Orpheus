@@ -1,4 +1,4 @@
-import { defaultSet, json, normalizeA4, readCommunity, readLyricsOverrides, type ApiSet, type Env } from '../_lib/shared';
+import { defaultSet, json, normalizeA4, readCommunity, readLyricsOverrides, readMedleys, type ApiSet, type Env } from '../_lib/shared';
 
 export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
   const raw = await env.STORE.get('set.json');
@@ -19,7 +19,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
       const override = overrides[song.id];
       return override ? { ...song, lyrics: override.text } : song;
     });
-    return json({ ...parsed, songs, community, a4: normalizeA4(parsed.a4) });
+    const medleys = await readMedleys(env);
+    return json({ ...parsed, songs, community, medleys, a4: normalizeA4(parsed.a4) });
   } catch {
     return json(defaultSet());
   }
