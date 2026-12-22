@@ -129,10 +129,10 @@ export function drawDial(
     const fromCentre = Math.min(1, Math.abs(x - cx) / (w / 2));
     ctx.globalAlpha = (isNote ? 1 : 0.55) * (1 - fromCentre * 0.6) * (state.heard ? 1 : 0.6);
     ctx.fillStyle = isNote && state.heard ? (state.inTune ? ACCENT : '#e8eaed') : '#8d97a5';
-    ctx.font = `${isNote ? 700 : 600} ${isNote ? 44 : 26}px system-ui, sans-serif`;
+    ctx.font = `${isNote ? 700 : 600} ${isNote ? 44 : 26}px Figtree, system-ui, sans-serif`;
     ctx.fillText(noteNames[pc], x, stripY);
     if (isNote && state.heard) {
-      ctx.font = '600 15px system-ui, sans-serif';
+      ctx.font = '600 15px Figtree, system-ui, sans-serif';
       ctx.textAlign = 'left';
       const octave = Math.floor(n / 12) - 1;
       ctx.fillText(String(octave), x + ctx.measureText(noteNames[pc]).width * 0.5 + 18, stripY + 12);
@@ -156,11 +156,11 @@ export function drawDial(
       ctx.moveTo(tx - half, stripY + 32);
       ctx.lineTo(tx + half, stripY + 32);
       ctx.stroke();
-      ctx.font = '700 10px system-ui, sans-serif';
+      ctx.font = '700 10px Figtree, system-ui, sans-serif';
       ctx.fillText('SCALE', tx, stripY + 44);
     } else {
       const left = tx < 24;
-      ctx.font = '700 12px system-ui, sans-serif';
+      ctx.font = '700 12px Figtree, system-ui, sans-serif';
       ctx.textAlign = left ? 'left' : 'right';
       ctx.fillText(left ? `◀ ${noteNames[targetPc]}` : `${noteNames[targetPc]} ▶`, left ? 8 : w - 8, stripY + 40);
     }
@@ -199,7 +199,7 @@ export function drawDial(
 
   // Edge labels
   ctx.fillStyle = '#8d97a5';
-  ctx.font = '600 13px system-ui, sans-serif';
+  ctx.font = '600 13px Figtree, system-ui, sans-serif';
   const [lx, ly] = point(-50, radius + 48);
   const [rx, ry] = point(50, radius + 48);
   ctx.textAlign = 'center';
