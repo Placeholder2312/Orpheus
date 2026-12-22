@@ -2055,26 +2055,36 @@ textarea {
 }
 
 .stage-round {
-  width: 56px;
-  min-width: 56px;
-  min-height: 56px;
+  width: 64px;
+  min-width: 64px;
+  min-height: 64px;
   padding: 0;
   border-radius: 50%;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
+}
+
+.stage-cap {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
 }
 
 .stage-play {
-  width: 76px;
-  min-width: 76px;
-  height: 76px;
-  min-height: 76px;
+  width: 84px;
+  min-width: 84px;
+  height: 84px;
+  min-height: 84px;
   padding: 0;
   border-radius: 50%;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
 }
 
 .stage-play.busy {
@@ -2149,12 +2159,6 @@ textarea {
   }
 }
 
-.stage-gap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 2px 0 4px 36px;
-}
 
 .gap-step {
   width: 40px;
@@ -2187,4 +2191,37 @@ textarea {
 
 .stage-ring.held {
   opacity: 0.45;
+}
+
+.stage-settings {
+  margin-top: 18px;
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+}
+
+.stage-settings summary {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.gap-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+}
+
+.gap-line .gap-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gap-title {
+  margin: 14px 0 2px;
 }
