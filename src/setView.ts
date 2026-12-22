@@ -3,6 +3,7 @@ import {
   downloadSongAudio,
   medleyKeys,
   isSongAudioCached,
+  isAudioCached,
   loadSet,
   pruneAudioCache,
   allSongs,
@@ -150,7 +151,11 @@ export function mountSet(root: HTMLElement): () => void {
     if (!alive) return;
     el.hidden = false;
     const done = total - missing;
-    if (missing === 0) {
+    // A joined transition recording has to be saved too, or "ready" would not be true.
+    let joinedMissing = false;
+    for (const key of currentSet ? medleyKeys(currentSet) : []) joinedMissing ||= !(await isAudioCached(key));
+    if (!alive) return;
+    if (missing === 0 && !joinedMissing) {
       el.className = 'offline-status ready';
       el.innerHTML = `${icon(icons.check, 13)} <span>Ready offline · all ${total} song${total === 1 ? '' : 's'} saved</span>`;
     } else if (syncing) {
@@ -158,9 +163,10 @@ export function mountSet(root: HTMLElement): () => void {
       el.innerHTML = `<span>Saving for offline · ${done} of ${total} saved…</span>`;
     } else {
       const online = navigator.onLine;
+      const what = missing ? `${missing} of ${total} song${total === 1 ? '' : 's'}` : 'Transition recording';
       // Without a connection there is nothing to do yet, so stay calm.
       el.className = online ? 'offline-status missing' : 'offline-status busy';
-      el.innerHTML = `${online ? icon(icons.alert, 18) : ''} <span>${missing} of ${total} song${total === 1 ? '' : 's'} not saved offline${online ? ' · tap Download & sync' : ' · connect to save them'}</span>`;
+      el.innerHTML = `${online ? icon(icons.alert, 18) : ''} <span>${what} not saved offline${online ? ' · tap Download & sync' : ' · connect to save them'}</span>`;
     }
   }
 
@@ -196,7 +202,7 @@ export function mountSet(root: HTMLElement): () => void {
       await updateStatus();
       return;
     }
-    void saveMedleyAudio();
+    void saveMedleyAudio().then(() => updateStatus(downloading));
     const missing = await missingSongs();
     if (!missing.length) {
       await updateStatus();
