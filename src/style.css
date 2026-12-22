@@ -1708,7 +1708,7 @@ textarea {
 }
 
 .medley-part {
-  border-left: 4px solid var(--accent);
+  border-left: 4px solid #7d8a5c;
   padding-left: 12px;
   scroll-margin-top: 16px;
 }
@@ -1718,15 +1718,15 @@ textarea {
 }
 
 .medley-change {
-  border-left-color: var(--warning);
+  border-left-color: #8f7a56;
 }
 
 .medley-change .lyrics {
-  color: var(--warning);
+  color: #cdbd9c;
 }
 
 .medley-song-1 {
-  border-left-color: #7cc4ff;
+  border-left-color: #5d7689;
 }
 
 .medley-part .ly-stanza:last-child {
