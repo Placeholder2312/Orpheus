@@ -1807,16 +1807,30 @@ textarea {
   width: 100%;
 }
 
+.download-block {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.download-block h4 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
 .download-row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  padding: 8px 0;
+}
+
+.download-row a {
+  padding-inline: 4px;
 }
 
 .download-row a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   text-decoration: none;
 }

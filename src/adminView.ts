@@ -245,7 +245,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       <button type="button" class="btn small-btn" data-action="down" data-id="${sid}" aria-label="Move ${title} down" ${index >= current.songs.length - 1 || busy ? 'disabled' : ''}>${icon(icons.down, 16)} <span>Move down</span></button>
       <button type="button" class="btn small-btn danger" data-action="delete" data-id="${sid}" aria-label="Delete ${title}" ${busy ? 'disabled' : ''}>${icon(icons.trash, 16)} <span>Delete</span></button>
     </div>`;
-    return `<div class="song-detail" id="detail-${sid}"><dl class="song-facts">${facts}</dl>${detect}${toolbar}</div>`;
+    return `<div class="song-detail" id="detail-${sid}"><dl class="song-facts">${facts}</dl>${detect}${downloadsHtml(song)}${toolbar}</div>`;
   }
 
   function refreshDetections(songId: string): void {
@@ -570,9 +570,9 @@ export function mountAdmin(root: HTMLElement): () => void {
   /** One button per MP3 of the song, saved under a readable name. */
   function downloadsHtml(song: Song): string {
     const links = PART_ORDER.filter((kind) => songPartKey(song, kind))
-      .map((kind) => `<a class="btn small-btn" href="${esc(audioUrl(songPartKey(song, kind)))}" download="${esc(`${song.title || 'Untitled'} - ${PART_LABEL[kind]}.mp3`)}">${icon(icons.download, 16)} ${PART_LABEL[kind]}</a>`)
+      .map((kind) => `<a class="btn small-btn" href="${esc(audioUrl(songPartKey(song, kind)))}" download="${esc(`${song.title || 'Untitled'} - ${PART_LABEL[kind]}.mp3`)}">${icon(icons.download, 16)} <span>${PART_LABEL[kind]}</span></a>`)
       .join('');
-    return links ? `<div class="download-row" role="group" aria-label="Download MP3 files">${links}</div>` : '';
+    return links ? `<div class="download-block"><h4>Download MP3</h4><div class="download-row" role="group" aria-label="Download MP3 files">${links}</div></div>` : '';
   }
 
   function renderSongItem(song: Song, index: number, current: OrpheusSet): string {
@@ -597,7 +597,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         </button>
         <button type="button" class="icon-btn" data-action="edit" data-id="${esc(song.id)}" aria-label="Edit ${esc(title)}" title="Edit" ${disabled}>${icon(icons.edit)}</button>
       </div>
-      ${open ? songDetailHtml(song, current) + downloadsHtml(song) : ''}
+      ${open ? songDetailHtml(song, current) : ''}
     </li>`;
   }
 
