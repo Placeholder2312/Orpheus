@@ -41,12 +41,12 @@ export function mountSet(root: HTMLElement): () => void {
     strip.classList.toggle('vertical', view === 'vertical');
     if (view === 'vertical') strip.scrollLeft = 0;
     const boxes = Array.from(track.querySelectorAll<HTMLElement>('.song-box'));
-    // In the horizontal view the tape sits in its own widened gap, overlapping only the box padding.
+    // In the horizontal view the chip sits in its own widened gap, clear of both boxes.
     const extraGaps: number[] = boxes.map(() => 0);
     if (view === 'horizontal') {
       track.querySelectorAll<HTMLElement>('.transition-tape').forEach((tape) => {
         const i = Number(tape.dataset.after);
-        if (i >= 0 && i < extraGaps.length) extraGaps[i] = Math.max(0, tape.offsetWidth - BOX_GAP - 16);
+        if (i >= 0 && i < extraGaps.length) extraGaps[i] = Math.max(0, tape.offsetWidth - BOX_GAP + 8);
       });
     }
     const layout = layoutSet(
@@ -283,7 +283,7 @@ export function mountSet(root: HTMLElement): () => void {
     const tapes = set.songs
       .map((song, index) =>
         song.transition && index < set.songs.length - 1
-          ? `<span class="transition-tape" data-after="${index}" aria-label="Transition into ${esc(set.songs[index + 1].title || 'the next song')}">transition</span>`
+          ? `<span class="transition-tape" data-after="${index}" aria-label="Transition into ${esc(set.songs[index + 1].title || 'the next song')}">${icon(icons.next, 14)}</span>`
           : '',
       )
       .join('');
