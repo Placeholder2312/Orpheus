@@ -2239,3 +2239,13 @@ textarea {
 .stage-gaprow .gap-step{width:40px;height:40px}
 
 .song-head .muted.small a{color:var(--muted);text-decoration:underline}
+
+.link-row{list-style:none;display:flex;justify-content:center;margin:-2px 0}
+.link-btn{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:6px 14px;border-radius:999px;border:1px dashed var(--border);background:transparent;color:var(--muted);font-size:13px}
+.link-row.on .link-btn{border-style:solid;border-color:var(--accent);color:var(--accent)}
+.status-line{margin:0;font-size:14px;color:var(--muted)}
+.status-line.ok{color:var(--accent)}
+.mashup-more summary{cursor:pointer;padding:10px 0;font-size:14px}
+.mashup-more[open] summary{margin-bottom:4px}
+.mashup-steps{margin:0 0 12px;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.mashup-more{display:flex;flex-direction:column;gap:10px}

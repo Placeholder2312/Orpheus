@@ -1,7 +1,7 @@
 /** Dashboard panel: upload one joined recording for linked songs and mark where each part starts. */
 import { audioUrl, decodeDuration, loadSet, saveMedley, uploadMp3 } from './data';
 import { formatTime } from './layout';
-import { chainFor, medleyId } from './medley';
+import { chainFor, MAX_CHAIN, medleyId } from './medley';
 import { PART_LABEL, PART_ORDER, type PartKind } from './parts';
 import type { Medley, Song } from './types';
 import { errorMessage, esc, icon, icons } from './ui';
@@ -14,11 +14,33 @@ interface Draft {
   busy: boolean;
 }
 
+/** Songs that are linked but cannot play as one, with the reason. */
+function linkProblems(songs: readonly Song[]): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < songs.length) {
+    let j = i;
+    while (songs[j].transition && j < songs.length - 1) j++;
+    const group = songs.slice(i, j + 1);
+    if (group.length > 1 && !chainFor(songs, songs[i].id)) {
+      const names = group.map((song) => song.title || 'Untitled').join(', ');
+      out.push(
+        group.length > MAX_CHAIN
+          ? `Linked songs (${names}) will play one at a time: at most ${MAX_CHAIN} songs can play as one. Unlink one of them.`
+          : `Linked songs (${names}) will play one at a time: every song needs an MP3.`,
+      );
+    }
+    i = j + 1;
+  }
+  return out;
+}
+
 export function createMedleyPanel(password: () => string): { element: HTMLElement; update: (songs: readonly Song[]) => void } {
   const element = document.createElement('div');
   const drafts = new Map<string, Draft>();
   let saved: Record<string, Medley> = {};
   let chains: Song[][] = [];
+  let problems: string[] = [];
   let shown = '';
   // Players get the whole file as a blob: seeking a streamed one needs byte ranges the server does not send.
   const blobs = new Map<string, string>();
@@ -53,9 +75,9 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
         (['start', 'next'] as const)
           .map((field) => {
             const value = draft.marks[i][field];
-            const label = field === 'start' ? 'Transition starts' : `${esc(song.title || `Song ${i + 2}`)} starts`;
+            const label = field === 'start' ? 'The change begins' : `${esc(song.title || `Song ${i + 2}`)} is fully in`;
             return `<div class="mark-row"><span>${label} <strong>${value ? formatTime(value) : 'not marked'}</strong></span>
-              <button type="button" class="btn small-btn" data-mark="${i}" data-field="${field}" ${first ? off : 'disabled'}>Now</button>
+              <button type="button" class="btn small-btn" data-mark="${i}" data-field="${field}" ${first ? off : 'disabled'}>Mark here</button>
               <button type="button" class="btn small-btn" data-nudge="${i}" data-field="${field}" data-step="-1" aria-label="One second earlier" ${value ? off : 'disabled'}>${icon(icons.minus, 16)}</button>
               <button type="button" class="btn small-btn" data-nudge="${i}" data-field="${field}" data-step="1" aria-label="One second later" ${value ? off : 'disabled'}>${icon(icons.plus, 16)}</button></div>`;
           })
@@ -63,8 +85,15 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
       )
       .join('');
     return `<section class="card medley-card" data-medley="${esc(id)}">
-      <h2>Play as one: ${chain.map((song) => esc(song.title || 'Untitled')).join(' → ')}</h2>
-      <p class="muted small">${saved[id]?.audio ? 'Singers hear your joined recording.' : 'Singers hear the separate songs back to back. Optional: add one joined recording, sung in the performance keys. All files must be the same length.'}</p>
+      <h2>Mashup: ${chain.map((song) => esc(song.title || 'Untitled')).join(' → ')}</h2>
+      <p class="status-line ${saved[id]?.audio ? 'ok' : ''}">${saved[id]?.audio ? 'Singers hear your joined recording.' : 'Singers hear these songs one right after the other. This works already, nothing more to do.'}</p>
+      <details class="mashup-more"${saved[id]?.audio || first ? ' open' : ''}>
+        <summary>${saved[id]?.audio ? 'Change the joined recording' : 'Want a smoother mashup? Add your own joined recording'}</summary>
+        <ol class="mashup-steps muted small">
+          <li>Upload the joined MP3 for each recording below. All files must be the same length and sung in the performance keys.</li>
+          <li>Play it, stop where the change begins and tap <strong>Mark here</strong>. Do the same where the next song is fully in.</li>
+          <li>Tap <strong>Save joined recording</strong>.</li>
+        </ol>
       ${files}
       ${first ? `<audio controls preload="metadata" data-key="${esc(first)}"></audio>` : ''}
       <div class="download-row">${PART_ORDER.filter((kind) => draft.keys[kind])
@@ -74,12 +103,13 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
       ${draft.message ? `<div class="notice" role="status">${esc(draft.message)}</div>` : ''}
       <button type="button" class="primary" data-save ${first ? off : 'disabled'}>Save joined recording</button>
       ${saved[id]?.audio ? `<button type="button" class="btn" data-remove ${off}>Remove joined recording</button>` : ''}
+      </details>
     </section>`;
   }
 
   function render(chain?: Song[]): void {
     if (!chain) {
-      element.innerHTML = chains.map(cardHtml).join('');
+      element.innerHTML = problems.map((text) => `<div class="warning-line">${esc(text)}</div>`).join('') + chains.map(cardHtml).join('');
       element.querySelectorAll<HTMLElement>('[data-medley]').forEach((card, i) => bind(card, chains[i]));
       return;
     }
@@ -216,6 +246,7 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
       if (signature === shown) return;
       shown = signature;
       chains = [...found.values()];
+      problems = linkProblems(songs);
       render();
     });
   }

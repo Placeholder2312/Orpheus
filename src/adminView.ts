@@ -511,6 +511,15 @@ export function mountAdmin(root: HTMLElement): () => void {
         }
         return renderSongItem(song, index, current);
       })
+      .map((html, index) => {
+        const song = current.songs[index];
+        const last = index >= current.songs.length - 1;
+        const editingThis = editing && !editing.isNew && editing.id === song.id;
+        if (last || editingThis) return html;
+        const linked = song.transition;
+        const next = current.songs[index + 1].title || 'Untitled';
+        return `${html}<li class="link-row${linked ? ' on' : ''}"><button type="button" class="link-btn" data-action="link" data-id="${esc(song.id)}" aria-pressed="${linked}" aria-label="${linked ? 'Unlink from' : 'Link with'} ${esc(next)}" ${busy ? 'disabled' : ''}>${icon(icons.link, 16)}<span>${linked ? 'Linked as a mashup · tap to unlink' : 'Link as a mashup with the next song'}</span></button></li>`;
+      })
       .join('');
     const newEditor = editing && editing.isNew ? `<li class="song-item editing">${renderEditor(current)}</li>` : '';
 
@@ -581,7 +590,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     const title = song.title || 'Untitled';
     const open = expanded.has(song.id);
     const length = song.duration > 0 ? formatTime(song.duration) : partsOf(song).length ? 'length missing' : 'no audio';
-    const meta = [songKeyLabel(song, current.accidentals), length, song.transition ? 'transition after' : ''].filter(Boolean).join(' · ');
+    const meta = [songKeyLabel(song, current.accidentals), length, song.transition ? 'linked to next' : ''].filter(Boolean).join(' · ');
     const badges = PART_ORDER.filter((kind) => kind !== REQUIRED_PART && songPartKey(song, kind))
       .map((kind) => `<span class="badge">${PART_LABEL[kind]}</span>`)
       .join('');
@@ -660,7 +669,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       </label>
       <label class="check-field">
         <input id="f-transition" type="checkbox"${draft.transition ? ' checked' : ''} ${disabled} />
-        <span>Transition into the next song</span>
+        <span>Mashup: play straight into the next song</span>
       </label>
       <div class="field-row">
         <label class="field grow">
@@ -809,6 +818,13 @@ export function mountAdmin(root: HTMLElement): () => void {
             openEditor(song);
             if (editing && editing.duration <= 0) void healDuration(editing);
           }
+        } else if (action === 'link') {
+          const id = button.dataset.id;
+          if (!set || !id || busy) return;
+          const target = set.songs.find((item) => item.id === id);
+          if (!target) return;
+          const on = !target.transition;
+          void commitSet({ ...set, songs: set.songs.map((item) => (item.id === id ? { ...item, transition: on } : item)) }, on ? 'Linked. These songs now play as one.' : 'Unlinked.');
         } else if (action === 'up' || action === 'down') {
           const id = button.dataset.id;
           if (!set || !id || busy) return;
