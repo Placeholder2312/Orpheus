@@ -346,7 +346,7 @@ export function mountSet(root: HTMLElement): () => void {
           ${set.songs.length ? '<button type="button" class="btn" id="view-toggle"></button>' : ''}
         </div>
         <div class="offline-status" id="offline-status" role="status" hidden></div>
-        ${offline ? `<div class="warning-line">${icon(icons.alert, 16)} Offline — showing the last saved set.</div>` : ''}
+        ${offline ? `<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>${result.error ? "Can't reach the server" : 'Offline'} · using your saved set</span>${result.error ? `<span class="offline-code">${esc(result.error)}</span>` : ''}</div>` : ''}
         <div class="card" id="offline-progress" hidden>
           <div class="muted small" id="offline-label"></div>
           <div class="progress"><span id="offline-bar"></span></div>
@@ -374,7 +374,6 @@ export function mountSet(root: HTMLElement): () => void {
     }
     void refreshChecks();
     void updateStatus();
-    if (result.error) showOnlineError(`Could not reach the server, showing your saved set. [${result.error}]`);
     if (!offline) {
       void pruneAudioCache(allAudioKeys());
       void autoSync();

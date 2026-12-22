@@ -146,6 +146,7 @@ export function mountAdmin(root: HTMLElement): () => void {
   let set: OrpheusSet | null = null;
   let loading = false;
   let loadError = '';
+  let offlineCopy = false;
   let error = '';
   let notice = '';
   let busy = false;
@@ -464,7 +465,8 @@ export function mountAdmin(root: HTMLElement): () => void {
         </label>
         <button type="submit" class="primary">${icon(icons.lock)} Load set</button>
       </form>
-      ${loadError ? `<div class="error">${icon(icons.alert, 16)} ${esc(loadError)}</div>` : ''}
+      ${offlineCopy ? '<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>Offline · showing your saved set. Connect to save changes.</span></div>' : ''}
+        ${loadError ? `<div class="error">${icon(icons.alert, 16)} ${esc(loadError)}</div>` : ''}
     </section>`;
 
     let body = '';
@@ -691,6 +693,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     const token = ++loadToken;
     loading = true;
     loadError = '';
+    offlineCopy = false;
     error = '';
     notice = '';
     render();
@@ -699,7 +702,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     set = result.set;
     loading = false;
     if (result.offline) {
-      loadError = 'Offline or server unreachable — showing the last saved set. Saving needs a connection.';
+      offlineCopy = true;
     }
     render();
   }
