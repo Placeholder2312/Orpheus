@@ -20,6 +20,7 @@ import type { Accidentals, OrpheusSet, Song } from './types';
 import { errorCode } from './errors';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
 import { createMedleyPanel } from './medleyAdmin';
+import { createBinPanel } from './binView';
 
 const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -144,6 +145,7 @@ function noteNames(accidentals: Accidentals): string[] {
 export function mountAdmin(root: HTMLElement): () => void {
   let alive = true;
   const medleyPanel = createMedleyPanel(() => password);
+  const binPanel = createBinPanel({ password: () => password, set: () => set, save: (next, message) => commitSet(next, message) });
   let password = getStoredPassword();
   let set: OrpheusSet | null = null;
   let loading = false;
@@ -490,6 +492,11 @@ export function mountAdmin(root: HTMLElement): () => void {
       slot.replaceWith(medleyPanel.element); // the same node each time, so uploads in progress survive
       medleyPanel.update(set.songs);
     }
+    const bin = root.querySelector('#bin-slot');
+    if (bin) {
+      bin.replaceWith(binPanel.element);
+      binPanel.refresh();
+    }
     bindDetectActions(root);
   }
 
@@ -544,7 +551,8 @@ export function mountAdmin(root: HTMLElement): () => void {
       ${current.songs.length === 0 && !newEditor ? '<div class="empty muted">No songs yet. Add the first one.</div>' : ''}
     </section>
     <div id="medley-slot"></div>
-    ${communityCard(current)}`;
+    ${communityCard(current)}
+    <div id="bin-slot"></div>`;
   }
 
   function communityCard(current: OrpheusSet): string {

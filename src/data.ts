@@ -236,6 +236,33 @@ async function responseError(response: Response): Promise<string> {
   return `Request failed (${response.status}).`;
 }
 
+/** A stored MP3 that no song uses, with the song it was removed from when known. */
+export interface BinFile {
+  key: string;
+  name?: string;
+  size?: number;
+  record?: { song: Song; part: 'instrumental' | 'vocals' | 'guitar'; removedAt: number };
+}
+
+async function binRequest(password: string, init?: RequestInit): Promise<{ files?: BinFile[]; deleted?: string[] }> {
+  let response: Response;
+  try {
+    response = await fetch('/api/admin/bin', { ...init, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${password}` } });
+  } catch {
+    throw new AppError('B-NET', 'Could not reach the server.');
+  }
+  if (!response.ok) throw new AppError(`B-${response.status}`, await responseError(response));
+  return (await response.json()) as { files?: BinFile[]; deleted?: string[] };
+}
+
+export async function fetchBin(password: string): Promise<BinFile[]> {
+  return (await binRequest(password)).files ?? [];
+}
+
+export async function deleteBinFiles(password: string, keys: string[]): Promise<string[]> {
+  return (await binRequest(password, { method: 'DELETE', body: JSON.stringify({ keys }) })).deleted ?? [];
+}
+
 export async function putSet(password: string, set: OrpheusSet): Promise<OrpheusSet> {
   const response = await fetch('/api/admin/set', {
     method: 'PUT',
