@@ -1,5 +1,5 @@
 /** Loudness of each slice of the audio (0..1), for the small waveform above the seek bar. */
-export function computePeaks(buffer: AudioBuffer, bins = 120): Float32Array {
+export function computePeaks(buffer: AudioBuffer, bins = 72): Float32Array {
   const peaks = new Float32Array(bins);
   const size = Math.max(1, Math.floor(buffer.length / bins));
   for (let c = 0; c < buffer.numberOfChannels; c++) {
@@ -35,7 +35,7 @@ export function drawWaveform(canvas: HTMLCanvasElement, peaks: Float32Array | nu
   const idle = style.getPropertyValue('--wave-idle').trim() || '#3a3f4a';
   const done = style.getPropertyValue('--wave-done').trim() || '#d6ff4a';
   const step = width / peaks.length;
-  const barWidth = Math.max(1, step * 0.55);
+  const barWidth = Math.max(1, step * 0.6);
   const played = Math.max(0, Math.min(1, progress)) * peaks.length;
   for (let i = 0; i < peaks.length; i++) {
     const h = Math.max(2 * ratio, peaks[i] * height);
