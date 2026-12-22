@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chainFor, joinedAudio, memoryLevel, sectionAt, sharedParts } from './medley';
+import { chainFor, joinedAudio, keyPlan, memoryLevel, sectionAt, sharedParts } from './medley';
 import type { Song } from './types';
 
 const song = (id: string, transition = false, extra: Partial<Song> = {}): Song => ({
@@ -46,5 +46,9 @@ describe('medley', () => {
     expect(memoryLevel({ seconds: 900, recordings: 3, failures: 0 })).toBe(1);
     expect(memoryLevel({ seconds: 400, recordings: 1, failures: 1 })).toBe(1);
     expect(memoryLevel({ seconds: 400, recordings: 1, failures: 2 })).toBe(2);
+  });
+
+  it('adds a change to one song on top of its recording offset', () => {
+    expect(keyPlan([{ start: 90, next: 100 }], [0, 2], [-1, 0])).toEqual([{ at: 0, shift: -1 }, { at: 100, shift: 2 }]);
   });
 });

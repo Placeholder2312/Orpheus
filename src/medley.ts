@@ -57,6 +57,11 @@ export function sectionAt(marks: readonly Mark[], time: number): { song: number;
   return { song, inChange: song < marks.length && time >= marks[song].start };
 }
 
+/** Automatic key change from each song's start: its recording offset plus the singer's change to that song alone. */
+export function keyPlan(marks: readonly Mark[], base: readonly number[], offsets: readonly number[]): { at: number; shift: number }[] {
+  return [0, ...marks.map((mark) => mark.next)].map((at, i) => ({ at, shift: (base[i] ?? 0) + (offsets[i] ?? 0) }));
+}
+
 export function decodedBytes(seconds: number, recordings: number): number {
   return Math.max(0, seconds) * MEDLEY_RATE * 4 * Math.max(0, recordings);
 }

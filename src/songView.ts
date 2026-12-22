@@ -28,9 +28,12 @@ import {
   medleyControlsHtml,
   medleyLoaders,
   medleyParts,
+  medleyPlan,
   medleySections,
+  songKeysHtml,
   recordFailure,
   storeChoice,
+  storeOffsets,
   type MedleyState,
 } from './medleyView';
 import { saveMedley } from './data';
@@ -201,12 +204,21 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     return medley ? medley.chain[section.song] : song;
   }
 
+  function shiftFor(index: number): number {
+    return clampShift(shift + (medley?.offsets[index] ?? 0));
+  }
+
+  /** Lower / Higher, plus any change made to the playing song alone. */
+  function currentShift(): number {
+    return medley ? shiftFor(section.song) : shift;
+  }
+
   function effectiveKeyText(): string {
     const current = keySong();
     if (!current) return 'No key';
     const key = songKey(current);
     if (!key) return 'No key';
-    return keyLabel(shiftKey(key, shift), accidentals);
+    return keyLabel(shiftKey(key, currentShift()), accidentals);
   }
 
   function shiftText(): string {
@@ -218,16 +230,17 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       : '';
     if (!key) return now || 'No key set for this song';
     const original = keyLabel(key, accidentals);
-    if (shift === 0) return now;
-    const steps = Math.abs(shift);
-    return `${now ? `${now} · ` : ''}Original ${original} · ${shift > 0 ? 'up' : 'down'} ${steps} semitone${steps === 1 ? '' : 's'}`;
+    const total = currentShift();
+    if (total === 0) return now;
+    const steps = Math.abs(total);
+    return `${now ? `${now} · ` : ''}Original ${original} · ${total > 0 ? 'up' : 'down'} ${steps} semitone${steps === 1 ? '' : 's'}`;
   }
 
   function rootPitchClass(): number | null {
     const current = keySong();
     if (!current) return null;
     const key = songKey(current);
-    return key ? shiftKey(key, shift).tonic : null;
+    return key ? shiftKey(key, currentShift()).tonic : null;
   }
 
   function stopRootTone(): void {
@@ -273,6 +286,34 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (down) down.disabled = !key || shift <= MIN_SHIFT;
     if (up) up.disabled = !key || shift >= MAX_SHIFT;
     updateRootToneButton();
+    syncSongKeys();
+  }
+
+  function syncSongKeys(): void {
+    if (!medley) return;
+    medley.chain.forEach((item, i) => {
+      const key = songKey(item);
+      const label = document.querySelector(`[data-song-key="${i}"]`);
+      if (label) label.textContent = key ? keyLabel(shiftKey(key, shiftFor(i)), accidentals) : 'No key';
+      document.querySelectorAll<HTMLButtonElement>(`[data-offset="${i}"]`).forEach((button) => {
+        const next = shift + medley!.offsets[i] + Number(button.dataset.step);
+        button.disabled = next < MIN_SHIFT || next > MAX_SHIFT;
+      });
+    });
+    const reset = document.getElementById('song-keys-reset');
+    if (reset) reset.hidden = !medley.offsets.some(Boolean);
+    // Pitch check follows the song that is playing.
+    const pitch = document.querySelector<HTMLAnchorElement>('a[href^="/pitch"]');
+    if (pitch) pitch.setAttribute('href', `/pitch?song=${encodeURIComponent(medley.chain[section.song].id)}`);
+  }
+
+  /** Lower / Higher moved, or one song's key changed: save it and tell the player. */
+  function applySongKeys(): void {
+    if (!medley) return;
+    storeOffsets(medley.id, medley.offsets);
+    // Each song remembers its key, so the Set screen and Pitch check agree.
+    medley.chain.forEach((item, i) => storeShift(item.id, shiftFor(i)));
+    player?.setPlan(medleyPlan(medley));
   }
 
   function showError(message: string): void {
@@ -375,7 +416,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (medley) {
       const current = player;
       if (!current.duration) markLoading(medley.id, true);
-      void current.toggle(medleyLoaders(medley, (plan) => current.setPlan(plan)));
+      const playing = medley;
+      void current.toggle(medleyLoaders(playing, () => current.setPlan(medleyPlan(playing))));
       return;
     }
     void player.toggle({ vocals: keyOf('vocals'), guitar: keyOf('guitar'), track: keyOf('track') });
@@ -498,6 +540,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     stopRootTone();
     storeShift(song.id, shift);
     player?.setShift((medley ? 0 : baseShift(song)) + shift);
+    applySongKeys();
     const notice = document.getElementById('shift-notice');
     if (notice) notice.hidden = true;
     syncShiftUi();
@@ -523,6 +566,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
             <button type="button" class="shift-btn" id="shift-down" aria-label="Lower the key one semitone">${icon(icons.minus)} <span>Lower</span></button>
             <button type="button" class="shift-btn" id="shift-up" aria-label="Raise the key one semitone">${icon(icons.plus)} <span>Higher</span></button>
           </div>
+          ${medley ? songKeysHtml(medley) : ''}
           <div id="shift-notice" class="warning-line" role="status" hidden></div>
         </section>
         <section class="card root-tone-card">
@@ -655,6 +699,22 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     });
     if (!medley) return;
     const current = medley;
+    const changeKeys = (): void => {
+      stopRootTone();
+      applySongKeys();
+      syncShiftUi();
+    };
+    document.querySelectorAll<HTMLButtonElement>('[data-offset]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const index = Number(button.dataset.offset);
+        current.offsets[index] += Number(button.dataset.step);
+        changeKeys();
+      });
+    });
+    document.getElementById('song-keys-reset')?.addEventListener('click', () => {
+      current.offsets.fill(0);
+      changeKeys();
+    });
     document.querySelectorAll<HTMLButtonElement>('[data-jump]').forEach((button) => {
       button.addEventListener('click', () => {
         setRepeat(null);
@@ -686,6 +746,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         wavePeaks = null;
         player = createPlayer();
         player.setShift(shift);
+        player.setPlan(medleyPlan(current));
         player.seek(at);
         startPosition = at;
         applyMix();
@@ -810,6 +871,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     section = { song: 0, inChange: false };
     player = createPlayer();
     player.setShift((medley ? 0 : baseShift(found)) + shift);
+    if (medley) player.setPlan(medleyPlan(medley));
     startPosition = getStoredPosition(shown.id, shown.duration);
     if (medley) section = sectionAt(medley.marks, startPosition);
     if (startPosition > 0) player.seek(startPosition);

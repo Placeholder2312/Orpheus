@@ -1684,3 +1684,34 @@ textarea {
   color: var(--accent);
   scroll-margin-top: 16px;
 }
+
+.song-keys {
+  margin-top: 10px;
+}
+
+.song-keys summary {
+  cursor: pointer;
+  padding: 8px 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.song-key-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.song-key-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+}
+
+.song-key-row .btn {
+  min-width: 48px;
+  justify-content: center;
+}

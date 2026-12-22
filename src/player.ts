@@ -88,6 +88,16 @@ export class TrackPlayer {
 
   setPlan(plan: { at: number; shift: number }[]): void {
     this.plan = plan;
+    if (this.state === 'playing') this.restartSoon();
+  }
+
+  /** Each restart copies every file into new stretch nodes, so rapid taps are merged into one. */
+  private restartSoon(): void {
+    window.clearTimeout(this.shiftTimer);
+    this.shiftTimer = window.setTimeout(() => {
+      if (this.destroyed || !this.loaded().length) return;
+      if (this.state === 'playing' || this.state === 'loading') void this.begin(this.currentTime());
+    }, 300);
   }
 
   private planAt(time: number): number {
@@ -352,15 +362,7 @@ export class TrackPlayer {
     const next = Math.max(MIN_SHIFT, Math.min(MAX_SHIFT, Math.round(semitones)));
     if (!Number.isFinite(next) || next === this.shift) return;
     this.shift = next;
-    // Each restart copies every file into new stretch nodes (hundreds of MB), so rapid taps on
-    // the shift buttons are merged into one restart.
-    window.clearTimeout(this.shiftTimer);
-    if (this.loaded().length && (this.state === 'playing' || this.state === 'loading')) {
-      this.shiftTimer = window.setTimeout(() => {
-        if (this.destroyed || !this.loaded().length) return;
-        if (this.state === 'playing' || this.state === 'loading') void this.begin(this.currentTime());
-      }, 300);
-    }
+    if (this.loaded().length && (this.state === 'playing' || this.state === 'loading')) this.restartSoon();
   }
 
   /** Must be called from a tap so the AudioContext can start. */

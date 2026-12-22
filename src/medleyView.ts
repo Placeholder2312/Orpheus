@@ -1,11 +1,11 @@
 /** Song-page pieces used only when linked songs are played as one. */
 import { fetchAudioBytes } from './data';
-import { chainFor, joinedAudio, medleyId, memoryLevel, sharedParts, type Mark, type MemoryLevel } from './medley';
-import { baseShift } from './music';
+import { chainFor, joinedAudio, keyPlan, medleyId, memoryLevel, sharedParts, type Mark, type MemoryLevel } from './medley';
+import { baseShift, clampShift } from './music';
 import { partKey, PART_LABEL, PART_ORDER, type PartKind } from './parts';
 import type { PlayerLoad } from './player';
 import type { Medley, OrpheusSet, Song } from './types';
-import { esc } from './ui';
+import { esc, icon, icons } from './ui';
 
 export interface MedleyState {
   id: string;
@@ -18,6 +18,8 @@ export interface MedleyState {
   /** The one recording to load when not all of them are loaded. */
   chosen: PartKind;
   marks: Mark[];
+  /** Extra semitones for each song alone, on top of the shared Lower / Higher. */
+  offsets: number[];
   duration: number;
   /** Stands in for a song where the page stores volume, key and position. */
   song: Song;
@@ -26,6 +28,7 @@ export interface MedleyState {
 const failKey = (id: string): string => `orpheus:medley-failures:${id}`;
 const loadingKey = (id: string): string => `orpheus:medley-loading:${id}`;
 const choiceKey = (id: string): string => `orpheus:medley-part:${id}`;
+const offsetsKey = (id: string): string => `orpheus:medley-offsets:${id}`;
 
 function read(key: string): string | null {
   try {
@@ -63,6 +66,21 @@ export function storeChoice(id: string, kind: PartKind): void {
   write(choiceKey(id), kind);
 }
 
+export function storeOffsets(id: string, offsets: readonly number[]): void {
+  write(offsetsKey(id), offsets.some(Boolean) ? offsets.join(',') : null);
+}
+
+function readOffsets(id: string, count: number): number[] {
+  const saved = (read(offsetsKey(id)) ?? '').split(',');
+  return Array.from({ length: count }, (_, i) => clampShift(Number(saved[i]) || 0));
+}
+
+/** The automatic key changes the player should make now. */
+export function medleyPlan(medley: MedleyState): { at: number; shift: number }[] {
+  const base = medley.chain.map((song) => (medley.joined ? 0 : baseShift(song))); // a joined recording is made in the performance keys
+  return keyPlan(medley.marks, base, medley.offsets);
+}
+
 export function buildMedley(set: OrpheusSet, songId: string): MedleyState | null {
   const chain = chainFor(set.songs, songId);
   if (!chain) return null;
@@ -98,6 +116,7 @@ export function buildMedley(set: OrpheusSet, songId: string): MedleyState | null
     parts,
     chosen: stored && parts.includes(stored) ? stored : parts[0],
     marks,
+    offsets: readOffsets(id, chain.length),
     duration,
     song: {
       ...chain[0],
@@ -118,8 +137,8 @@ export function medleyParts(medley: MedleyState): PartKind[] {
   return fullMix(medley) ? medley.parts : [medley.chosen];
 }
 
-/** Loaders for the player. `onPlan` receives the automatic key change for each song once known. */
-export function medleyLoaders(medley: MedleyState, onPlan: (plan: { at: number; shift: number }[]) => void): PlayerLoad {
+/** Loaders for the player. `onMarks` runs once the song starts are known. */
+export function medleyLoaders(medley: MedleyState, onMarks: () => void): PlayerLoad {
   const load: PlayerLoad = {};
   let queue: Promise<unknown> = Promise.resolve(); // one decode at a time keeps the memory peak low
   const inTurn = <T>(job: () => Promise<T>): Promise<T> => {
@@ -132,7 +151,7 @@ export function medleyLoaders(medley: MedleyState, onPlan: (plan: { at: number; 
     if (joinedKey) {
       load[kind] = () =>
         inTurn(async () => {
-          onPlan([]); // a joined recording is made in the performance keys
+          onMarks();
           const audio = await import('./medleyAudio');
           return audio.toBuffer(await audio.decodeMono(await fetchAudioBytes(joinedKey)));
         });
@@ -147,12 +166,30 @@ export function medleyLoaders(medley: MedleyState, onPlan: (plan: { at: number; 
         );
         medley.marks = joins.map((at) => ({ start: at, next: at }));
         medley.duration = buffer.duration;
-        onPlan(medley.chain.map((song, i) => ({ at: i === 0 ? 0 : joins[i - 1], shift: baseShift(song) })));
+        onMarks();
         return buffer;
       };
     }
   }
   return load;
+}
+
+/** Folded away by default: most singers only need the shared Lower / Higher. */
+export function songKeysHtml(medley: MedleyState): string {
+  return `<details class="song-keys" id="song-keys">
+    <summary>Change one song's key</summary>
+    <p class="muted small">Lower and Higher above move all songs together.</p>
+    ${medley.chain
+      .map(
+        (song, i) => `<div class="song-key-row">
+      <span class="song-key-name">${i + 1} · ${esc(song.title || 'Untitled')}<strong data-song-key="${i}"></strong></span>
+      <button type="button" class="btn small-btn" data-offset="${i}" data-step="-1" aria-label="Lower ${esc(song.title)} only">${icon(icons.minus, 16)}</button>
+      <button type="button" class="btn small-btn" data-offset="${i}" data-step="1" aria-label="Raise ${esc(song.title)} only">${icon(icons.plus, 16)}</button>
+    </div>`,
+      )
+      .join('')}
+    <button type="button" class="btn small-btn" id="song-keys-reset">Same change for all songs</button>
+  </details>`;
 }
 
 export function medleyControlsHtml(medley: MedleyState): string {
