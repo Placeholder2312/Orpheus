@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'orpheus-shell-v7';
+const SHELL_CACHE = 'orpheus-shell-v8';
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
