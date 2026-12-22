@@ -174,6 +174,28 @@ export class TrackPlayer {
     return this.context;
   }
 
+  /** Closes the audio output so the next play opens a new one. Decoded buffers stay usable. */
+  private dropContext(): void {
+    if (!this.context) return;
+    this.context.onstatechange = null;
+    void this.context.close().catch(() => {});
+    this.context = null;
+    this.gains = {};
+  }
+
+  /** True once the context is running and its clock moves; a stuck output plays silence. */
+  private async isLive(context: AudioContext): Promise<boolean> {
+    const wait = (ms: number): Promise<void> => new Promise((done) => window.setTimeout(done, ms));
+    // resume() can stay pending forever on a stuck output, so never wait on it alone.
+    await Promise.race([context.resume().catch(() => {}), wait(800)]);
+    const start = context.currentTime;
+    for (let tries = 0; tries < 10 && context.state === 'running'; tries++) {
+      if (context.currentTime > start) return true;
+      await wait(50);
+    }
+    return false;
+  }
+
   private applyLevel(gain: GainNode | null, level: number): void {
     if (!gain || !this.context) return;
     const param = gain.gain as AudioParam & { cancelAndHoldAtTime?: (time: number) => void };
@@ -393,14 +415,13 @@ export class TrackPlayer {
   /** Loads and decodes every part without playing, so a start is instant. */
   private async prepare(load: PlayerLoad): Promise<void> {
     const context = this.ensureContext();
-    const resumePromise = context.resume().catch(() => {});
+    void context.resume().catch(() => {});
     const run = (async () => {
       const kinds = PART_ORDER.filter((kind) => load[kind]);
       const [required, ...optional] = kinds;
       if (!required) throw new AppError('P-NOKEY', 'This song has no audio yet.');
       if (!this.buffers[required]) {
         const data = await load[required]!();
-        await resumePromise;
         if (this.destroyed) return;
         this.buffers[required] = data instanceof ArrayBuffer ? await context.decodeAudioData(data) : data;
         if (this.destroyed) return;
@@ -461,11 +482,22 @@ export class TrackPlayer {
       this.pause();
       return;
     }
-    const context = this.ensureContext();
-    const resumePromise = context.resume().catch(() => {});
+    // An old output can go silent (after a call, headphones or sleep), so resume from pause on a new one.
+    if (this.state === 'paused' && !this.preparing) this.dropContext();
+    void this.ensureContext().resume().catch(() => {});
     this.setState('loading');
     try {
       await (this.preparing ?? this.prepare(load));
+      if (this.destroyed) return;
+      if (!(await this.isLive(this.ensureContext()))) {
+        // Retry once on another new output, which is what a page refresh would do.
+        this.dropContext();
+        if (this.destroyed) return;
+        if (!(await this.isLive(this.ensureContext()))) {
+          this.dropContext();
+          throw new AppError('P-DEVICE', 'The phone did not start its audio. Tap play again.');
+        }
+      }
       if (this.destroyed) return;
       const duration = this.bufferDuration();
       const startAt = this.offset >= duration - 0.02 ? 0 : this.offset;
