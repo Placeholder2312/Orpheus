@@ -1,4 +1,5 @@
 import {
+  audioUrl,
   decodeDuration,
   fetchAudioBytes,
   getStoredPassword,
@@ -566,6 +567,14 @@ export function mountAdmin(root: HTMLElement): () => void {
     return `<section class="card"><div class="section-head"><div><h2>Singers' songs</h2><p class="muted small">Added from the Add page. Removing one frees its audio.</p></div></div><ul class="song-list">${items}</ul></section>`;
   }
 
+  /** One button per MP3 of the song, saved under a readable name. */
+  function downloadsHtml(song: Song): string {
+    const links = PART_ORDER.filter((kind) => songPartKey(song, kind))
+      .map((kind) => `<a class="btn small-btn" href="${esc(audioUrl(songPartKey(song, kind)))}" download="${esc(`${song.title || 'Untitled'} - ${PART_LABEL[kind]}.mp3`)}">${icon(icons.download, 16)} ${PART_LABEL[kind]}</a>`)
+      .join('');
+    return links ? `<div class="download-row" role="group" aria-label="Download MP3 files">${links}</div>` : '';
+  }
+
   function renderSongItem(song: Song, index: number, current: OrpheusSet): string {
     const warnings = warningsHtml(song);
     const disabled = busy ? 'disabled' : '';
@@ -588,7 +597,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         </button>
         <button type="button" class="icon-btn" data-action="edit" data-id="${esc(song.id)}" aria-label="Edit ${esc(title)}" title="Edit" ${disabled}>${icon(icons.edit)}</button>
       </div>
-      ${open ? songDetailHtml(song, current) : ''}
+      ${open ? songDetailHtml(song, current) + downloadsHtml(song) : ''}
     </li>`;
   }
 

@@ -1806,3 +1806,21 @@ textarea {
 .bin-item audio {
   width: 100%;
 }
+
+.download-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.download-row a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
+.download-row:empty {
+  display: none;
+}

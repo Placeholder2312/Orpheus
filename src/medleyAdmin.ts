@@ -67,6 +67,9 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
       <p class="muted small">${saved[id]?.audio ? 'Singers hear your joined recording.' : 'Singers hear the separate songs back to back. Optional: add one joined recording, sung in the performance keys. All files must be the same length.'}</p>
       ${files}
       ${first ? `<audio controls preload="metadata" data-key="${esc(first)}"></audio>` : ''}
+      <div class="download-row">${PART_ORDER.filter((kind) => draft.keys[kind])
+        .map((kind) => `<a class="btn small-btn" href="${esc(audioUrl(draft.keys[kind]!))}" download="${esc(`${chain.map((song) => song.title || 'Untitled').join(' + ')} - ${PART_LABEL[kind]}.mp3`)}">${icon(icons.download, 16)} ${PART_LABEL[kind]}</a>`)
+        .join('')}</div>
       ${marks}
       ${draft.message ? `<div class="notice" role="status">${esc(draft.message)}</div>` : ''}
       <button type="button" class="primary" data-save ${first ? off : 'disabled'}>Save joined recording</button>
