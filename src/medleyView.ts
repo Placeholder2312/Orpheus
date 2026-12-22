@@ -111,7 +111,7 @@ export function buildMedley(set: OrpheusSet, songId: string): MedleyState | null
     id,
     chain,
     joined,
-    text: saved?.text ?? { songs: [], changes: [] },
+    text: saved?.text ?? { songs: [] },
     level,
     parts,
     chosen: stored && parts.includes(stored) ? stored : parts[0],
@@ -221,18 +221,10 @@ interface Section {
   key: string;
   heading: string;
   text: string;
-  list: 'songs' | 'changes';
   index: number;
 }
 
-/** The lyrics in playing order: song, transition, song. */
+/** The lyrics in playing order, one part per song. */
 export function medleySections(medley: MedleyState): Section[] {
-  const out: Section[] = [];
-  medley.chain.forEach((song, i) => {
-    out.push({ key: `song-${i}`, heading: `${i + 1} · ${song.title || 'Untitled'}`, text: medley.text.songs[i] || song.lyrics, list: 'songs', index: i });
-    if (i < medley.chain.length - 1) {
-      out.push({ key: `change-${i}`, heading: 'Transition', text: medley.text.changes[i] ?? '', list: 'changes', index: i });
-    }
-  });
-  return out;
+  return medley.chain.map((song, i) => ({ key: `song-${i}`, heading: `${i + 1} · ${song.title || 'Untitled'}`, text: medley.text.songs[i] || song.lyrics, index: i }));
 }

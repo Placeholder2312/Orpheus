@@ -425,12 +425,11 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
   function medleyLyricsHtml(current: MedleyState): string {
     // No visible headings: the lyrics read in one go and the coloured edge changes only between songs.
-    // A transition continues under the edge of the song it leads out of.
     const body = medleySections(current)
       .map((part) => {
         const text = lyricsBodyHtml(part.text);
         if (!text) return '';
-        return `<div class="medley-part medley-song-${part.index % 2}${part.list === 'changes' ? ' medley-change' : ''}" data-section="${part.key}" role="group" aria-label="${esc(part.heading)}">${text}</div>`;
+        return `<div class="medley-part medley-song-${part.index % 2}" data-section="${part.key}" role="group" aria-label="${esc(part.heading)}">${text}</div>`;
       })
       .join('') || '<p class="muted small">No lyrics yet.</p>';
     return `<section class="card lyrics-card" id="lyrics-card">${body}
@@ -443,7 +442,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (!card) return;
     const parts = medleySections(current);
     card.innerHTML = `<p class="label">Edit lyrics · everyone will see your changes</p>
-      ${parts.map((part) => `<label class="label" for="ly-${part.key}">${esc(part.heading)}</label><textarea id="ly-${part.key}" class="lyrics-edit" rows="${part.list === 'songs' ? 10 : 5}" spellcheck="false">${esc(part.text)}</textarea>`).join('')}
+      ${parts.map((part) => `<label class="label" for="ly-${part.key}">${esc(part.heading)}</label><textarea id="ly-${part.key}" class="lyrics-edit" rows="10" spellcheck="false">${esc(part.text)}</textarea>`).join('')}
       <div id="lyrics-error" class="error" role="alert" hidden></div>
       <div class="lyrics-actions">
         <button type="button" class="primary" id="lyrics-save">${icon(icons.save, 18)} <span>Save</span></button>
@@ -452,12 +451,12 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const save = document.getElementById('lyrics-save') as HTMLButtonElement;
     document.getElementById('lyrics-cancel')?.addEventListener('click', closeLyricsEditor);
     save.addEventListener('click', () => {
-      const text = { songs: [] as string[], changes: [] as string[] };
+      const text = { songs: [] as string[] };
       for (const part of parts) {
         const area = document.getElementById(`ly-${part.key}`) as HTMLTextAreaElement;
         const value = area.value.replace(/[ \t]+$/gm, '').trim();
         // Unchanged song words stay linked to the song, so later edits there still show up.
-        text[part.list][part.index] = part.list === 'songs' && value === current.chain[part.index].lyrics.trim() ? '' : value;
+        text.songs[part.index] = value === current.chain[part.index].lyrics.trim() ? '' : value;
       }
       save.disabled = true;
       void saveMedley(current.id, { text }).then(
@@ -771,13 +770,14 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     }
     const next = sectionAt(medley.marks, time);
     if (next.song === section.song && next.inChange === section.inChange) return;
+    const songChanged = next.song !== section.song;
     section = next;
     stopRootTone();
     syncShiftUi();
-    const target = document.querySelector<HTMLElement>(`[data-section="${next.inChange ? 'change' : 'song'}-${next.song}"]`);
+    const target = document.querySelector<HTMLElement>(`[data-section="song-${next.song}"]`);
     const card = document.getElementById('lyrics-card');
     // Only move the page when the singer is already reading the lyrics.
-    if (target && card && player?.isPlaying && card.getBoundingClientRect().top < window.innerHeight * 0.5) {
+    if (songChanged && target && card && player?.isPlaying && card.getBoundingClientRect().top < window.innerHeight * 0.5) {
       target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }

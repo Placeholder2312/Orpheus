@@ -82,9 +82,9 @@ export function parseSet(raw: unknown): OrpheusSet {
 
 export function normalizeMedley(raw: unknown): Medley | null {
   if (!raw || typeof raw !== 'object') return null;
-  const value = raw as { text?: { songs?: unknown; changes?: unknown }; audio?: Record<string, unknown> };
+  const value = raw as { text?: { songs?: unknown }; audio?: Record<string, unknown> };
   const strings = (list: unknown): string[] => (Array.isArray(list) ? list.map((t) => (typeof t === 'string' ? t : '')) : []);
-  const medley: Medley = { text: { songs: strings(value.text?.songs), changes: strings(value.text?.changes) } };
+  const medley: Medley = { text: { songs: strings(value.text?.songs) } };
   const audio = value.audio;
   if (audio && typeof audio === 'object' && typeof audio.duration === 'number' && Array.isArray(audio.marks)) {
     medley.audio = {

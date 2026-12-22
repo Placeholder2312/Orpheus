@@ -1717,11 +1717,6 @@ textarea {
   margin-top: 16px;
 }
 
-.medley-part + .medley-change {
-  margin-top: 0;
-  padding-top: 14px;
-}
-
 .medley-song-1 {
   border-left-color: #5d7689;
 }

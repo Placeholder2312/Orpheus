@@ -32,18 +32,18 @@ const admin = { Authorization: 'Bearer secret' };
 describe('medley edits', () => {
   it('lets singers edit lyrics but only the admin change the recording', async () => {
     const { env } = fakeEnv();
-    expect((await put(env, { id: 'a+b', text: { songs: ['', ''], changes: ['x'] } })).status).toBe(200);
+    expect((await put(env, { id: 'a+b', text: { songs: ['x', ''] } })).status).toBe(200);
     expect((await put(env, { id: 'a+b', audio })).status).toBe(401);
     const saved = await put(env, { id: 'a+b', audio }, admin);
     expect(saved.status).toBe(200);
-    const body = (await saved.json()) as { medley: { text: { changes: string[] }; audio: unknown } };
-    expect(body.medley.text.changes).toEqual(['x']);
+    const body = (await saved.json()) as { medley: { text: { songs: string[] }; audio: unknown } };
+    expect(body.medley.text.songs).toEqual(['x', '']);
     expect(body.medley.audio).toEqual(audio);
   });
 
   it('rejects unknown songs and marks out of range', async () => {
     const { env } = fakeEnv();
-    expect((await put(env, { id: 'a+z', text: { songs: [], changes: [] } })).status).toBe(404);
+    expect((await put(env, { id: 'a+z', text: { songs: [] } })).status).toBe(404);
     expect((await put(env, { id: 'a+b', audio: { ...audio, marks: [{ start: 8, next: 30 }] } }, admin)).status).toBe(400);
   });
 });

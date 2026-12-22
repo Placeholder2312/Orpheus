@@ -150,7 +150,7 @@ export async function takeUploadSlot(env: Env): Promise<boolean> {
 }
 
 export interface StoredMedley {
-  text: { songs: string[]; changes: string[] };
+  text: { songs: string[] };
   audio?: { vocals?: string; guitar?: string; track?: string; duration: number; marks: { start: number; next: number }[] };
 }
 

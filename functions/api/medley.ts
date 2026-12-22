@@ -22,7 +22,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   const origin = request.headers.get('Origin');
   if (origin && new URL(origin).host !== new URL(request.url).host) return json({ error: 'Not allowed.' }, 403);
 
-  let body: { id?: unknown; text?: { songs?: unknown; changes?: unknown }; audio?: unknown };
+  let body: { id?: unknown; text?: { songs?: unknown }; audio?: unknown };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -40,7 +40,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   if (ids.length < 2 || !ids.every((id) => songIds.includes(id))) return json({ error: 'Those songs do not exist.' }, 404);
 
   const medleys = await readMedleys(env);
-  const medley = medleys[body.id] ?? { text: { songs: [], changes: [] } };
+  const medley = medleys[body.id] ?? { text: { songs: [] } };
   if (body.audio !== undefined) {
     const denied = requireAdmin(request, env);
     if (denied) return denied;
@@ -53,7 +53,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   } else if (body.text) {
     const clean = (list: unknown): string[] =>
       Array.isArray(list) ? list.slice(0, ids.length).map((t) => (typeof t === 'string' ? t.replace(/\r\n?/g, '\n') : '')) : [];
-    const text = { songs: clean(body.text.songs), changes: clean(body.text.changes) };
+    const text = { songs: clean(body.text.songs) };
     if (JSON.stringify(text).length > MAX_LYRICS * 2) return json({ error: 'The lyrics are too long.' }, 413);
     medley.text = text;
   } else {
