@@ -299,6 +299,8 @@ export class TrackPlayer {
     const duration = this.bufferDuration();
     this.offset = Math.max(0, Math.min(offset, duration));
     if (!this.loaded().length) return;
+    // Report the new position while the nodes are still starting, not the one just left.
+    if (this.context) this.startedAt = this.context.currentTime - this.offset;
 
     if (this.needsStretch()) {
       const stretched = await this.startStretch(run);
@@ -350,7 +352,10 @@ export class TrackPlayer {
     if (this.state !== 'playing' || !this.context) return;
     const time = this.currentTime();
     const duration = this.bufferDuration();
+    const run = this.runId;
     this.events.onTime(time, duration);
+    // A seek made from inside onTime starts its own loop; do not run a second one.
+    if (run !== this.runId) return;
     if (time >= duration) {
       this.finish();
       return;
