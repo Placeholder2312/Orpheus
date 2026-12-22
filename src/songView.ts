@@ -54,8 +54,8 @@ function lyricsCardHtml(raw: string): string {
   const body = lyricsBodyHtml(raw);
   const label = body ? 'Edit lyrics' : 'Add lyrics';
   return `<section class="card lyrics-card" id="lyrics-card">
-    <div class="lyrics-head"><button type="button" class="btn small-btn" id="lyrics-edit">${icon(icons.edit, 16)} <span>${label}</span></button></div>
     ${body || '<p class="muted small">No lyrics yet.</p>'}
+    <div class="lyrics-head"><button type="button" class="lyrics-edit-btn" id="lyrics-edit">${icon(icons.edit, 14)} <span>${label}</span></button></div>
   </section>`;
 }
 
