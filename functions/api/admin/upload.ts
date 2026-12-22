@@ -48,7 +48,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const id = crypto.randomUUID().replace(/-/g, '').slice(0, 10);
   const key = `audio/${id}-${hash8}.mp3`;
   try {
-    await env.STORE.put(key, buffer);
+    await env.STORE.put(key, buffer, { metadata: { name: file.name.slice(0, 150), size: file.size, uploaded: Date.now() } });
   } catch (error) {
     return json({ error: storageWriteError(error) }, 503);
   }

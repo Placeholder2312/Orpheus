@@ -10,6 +10,7 @@ import {
   type ApiSet,
   type Env,
 } from '../../_lib/shared';
+import { BIN_KEY, readBin, removedAudio, type BinSong } from '../../_lib/bin';
 
 interface StoredSong {
   id: string;
@@ -194,6 +195,9 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   }
   const nextSongs = checked.songs;
   const stillThere = new Set(nextSongs.map((song) => song.id));
+  // Removed files go to the recycle bin, with the words singers had saved for the song.
+  const withWords = (previous.songs as BinSong[]).map((song) => (overrides[song.id] ? { ...song, lyrics: overrides[song.id].text } : song));
+  const removed = removedAudio(withWords, checked.songs as unknown as BinSong[], Date.now());
   let overridesChanged = false;
   for (const id of Object.keys(overrides)) {
     const song = nextSongs.find((item) => item.id === id);
@@ -204,6 +208,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   }
   try {
     await env.STORE.put('set.prev.json', previousText);
+    if (Object.keys(removed).length) await env.STORE.put(BIN_KEY, JSON.stringify({ ...(await readBin(env)), ...removed }));
     await env.STORE.put('set.json', JSON.stringify(next));
     if (overridesChanged) await env.STORE.put(LYRICS_KEY, JSON.stringify(overrides));
   } catch (error) {
