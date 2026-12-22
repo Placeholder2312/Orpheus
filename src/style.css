@@ -1125,11 +1125,14 @@ h3 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  min-width: 44px;
+  gap: 5px;
+  width: 92px;
+  min-width: 92px;
   min-height: 44px;
-  padding: 0;
+  padding: 0 8px;
+  white-space: nowrap;
   border-radius: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
