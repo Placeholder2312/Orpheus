@@ -308,6 +308,7 @@ export class TrackPlayer {
       if (stretched) {
         this.setState('playing');
         this.tick();
+        this.armEnd(run);
         return;
       }
       this.stopNodes();
@@ -317,6 +318,21 @@ export class TrackPlayer {
     this.startPlain();
     this.setState('playing');
     this.tick();
+    this.armEnd(run);
+  }
+
+  private endTimer = 0;
+
+  /** Backup for the end of a song: animation frames stop when the screen is off, and a show must not stall there. */
+  private armEnd(run: number): void {
+    window.clearTimeout(this.endTimer);
+    if (this.destroyed || !this.context) return;
+    const left = this.bufferDuration() - this.currentTime();
+    this.endTimer = window.setTimeout(() => {
+      if (this.destroyed || run !== this.runId || this.state !== 'playing') return;
+      if (this.bufferDuration() - this.currentTime() <= 0.1) this.finish();
+      else this.armEnd(run);
+    }, Math.max(200, left * 1000 + 250));
   }
 
   private stopNodes(): void {
@@ -337,6 +353,7 @@ export class TrackPlayer {
     for (const node of this.stretchNodes) disposeStretch(node);
     this.stretchNodes = [];
     cancelAnimationFrame(this.frame);
+    window.clearTimeout(this.endTimer);
   }
 
   private finish(): void {

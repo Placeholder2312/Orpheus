@@ -368,6 +368,14 @@ export function mountPerform(root: HTMLElement): () => void {
         playerState = state;
         setPlayIcon();
         setMedia(state);
+        window.clearTimeout(skipTimer);
+        // A song stuck loading (bad signal) must not freeze the show: give up after 45 seconds and move on.
+        if (state === 'loading') {
+          skipTimer = window.setTimeout(() => {
+            showNotice(`${song.title || 'This song'} took too long to load. Moving on.`);
+            skipTimer = window.setTimeout(() => songEnded(), 1500);
+          }, 45000);
+        }
         if (state === 'ended') songEnded();
         if (state === 'error') {
           showNotice(`Couldn't play ${song.title || 'this song'}. Moving on.`);
