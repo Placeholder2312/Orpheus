@@ -1133,7 +1133,7 @@ h3 {
   white-space: nowrap;
   border-radius: 12px;
   font-size: 13px;
-  color: var(--muted);
+  color: var(--text);
 }
 
 .mix-mute[aria-pressed='true'] {
@@ -1638,4 +1638,8 @@ textarea {
 
 .wave:not(.on) {
   display: none;
+}
+
+.song-head h1 + p {
+  margin-top: 6px;
 }
