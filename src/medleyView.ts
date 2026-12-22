@@ -182,7 +182,7 @@ export function songKeysHtml(medley: MedleyState): string {
 
 export function medleyControlsHtml(medley: MedleyState): string {
   const songs = medley.chain
-    .map((song, i) => `<button type="button" class="btn small-btn" data-jump="${i}">${i + 1} · ${esc(song.title || 'Untitled')}</button>`)
+    .map((song, i) => `<button type="button" class="btn small-btn" data-jump="${i}">${esc(song.title || 'Untitled')}</button>`)
     .join('');
   const changes = medley.marks
     .map((_, i) => `<button type="button" class="btn small-btn" data-change="${i}" aria-pressed="false">Repeat change ${medley.marks.length > 1 ? i + 1 : ''}</button>`)
@@ -193,13 +193,12 @@ export function medleyControlsHtml(medley: MedleyState): string {
           .map((kind) => `<button type="button" class="btn small-btn" data-part="${kind}" aria-pressed="${kind === medley.chosen}">${PART_LABEL[kind]}</button>`)
           .join('')}</div>`
       : '';
-  const note = !medley.joined
-    ? 'The songs play back to back. The real transition will be added later.'
-    : medley.level > 0
+  const note = medley.joined && medley.level > 0
       ? 'One recording plays at a time, to save this phone’s memory.'
-      : '';
+    : '';
   return `<div class="medley-controls">
-    <div class="medley-row">${songs}${changes}</div>
+    <div class="medley-row" role="group" aria-label="Jump to a song"><span class="muted small">Jump to:</span>${songs}</div>
+    ${changes ? `<div class="medley-row">${changes}</div>` : ''}
     ${choice}
     ${note ? `<p class="muted small">${note}</p>` : ''}
   </div>`;

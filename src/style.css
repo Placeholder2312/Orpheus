@@ -1708,17 +1708,14 @@ textarea {
 }
 
 .medley-part {
-  border-left: 4px solid #7d8a5c;
-  padding-left: 12px;
   scroll-margin-top: 16px;
 }
 
+/* Lyrics read like a normal song; only a thin line shows where the next song begins. */
 .medley-part + .medley-part {
-  margin-top: 16px;
-}
-
-.medley-song-1 {
-  border-left-color: #5d7689;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
 }
 
 .medley-part .ly-stanza:last-child {
@@ -2240,3 +2237,5 @@ textarea {
 .stage-gaprow .gap-line{padding:2px 0}
 .stage-gaprow .gap-name{font-size:.9rem;color:var(--muted,#9aa0ab)}
 .stage-gaprow .gap-step{width:40px;height:40px}
+
+.song-head .muted.small a{color:var(--muted);text-decoration:underline}
