@@ -260,7 +260,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (button) {
       button.setAttribute('aria-pressed', String(isMuted));
       button.setAttribute('aria-label', isMuted ? `Unmute ${name}` : `Mute ${name}`);
-      button.textContent = isMuted ? 'Unmute' : 'Mute';
+      button.innerHTML = icon(isMuted ? icons.volumeOff : icons.volume, 20);
     }
     applyMix();
   }
@@ -278,7 +278,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       <div class="mix-row">
         <span class="mix-label" id="mix-${kind}-label">${label}</span>
         <input class="mix-slider" id="mix-${kind}" type="range" min="0" max="100" step="1" value="${mix[kind]}" aria-labelledby="mix-${kind}-label" />
-        <button type="button" class="mix-mute" id="mute-${kind}" aria-pressed="false" aria-label="Mute ${label.toLowerCase()}">Mute</button>
+        <button type="button" class="mix-mute" id="mute-${kind}" aria-pressed="false" aria-label="Mute ${label.toLowerCase()}">${icon(icons.volume, 20)}</button>
       </div>`;
     };
     // Order is Vocals, Guitar, Track.

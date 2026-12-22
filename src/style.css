@@ -1122,10 +1122,24 @@ h3 {
 
 .mix-mute {
   flex: 0 0 auto;
-  min-width: 64px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
   min-height: 44px;
-  padding: 8px 10px;
-  font-size: 13px;
+  padding: 0;
+  border-radius: 12px;
+  color: var(--muted);
+}
+
+.mix-mute[aria-pressed='true'] {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.mix-row:has(.mix-mute[aria-pressed='true']) .mix-slider {
+  opacity: 0.35;
 }
 
 .badge {
