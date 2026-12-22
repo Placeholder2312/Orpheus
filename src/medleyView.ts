@@ -187,19 +187,12 @@ export function medleyControlsHtml(medley: MedleyState): string {
   const changes = medley.marks
     .map((_, i) => `<button type="button" class="btn small-btn" data-change="${i}" aria-pressed="false">Repeat change ${medley.marks.length > 1 ? i + 1 : ''}</button>`)
     .join('');
-  const choice =
-    !fullMix(medley) && medley.parts.length > 1
-      ? `<div class="medley-row" role="group" aria-label="Which recording to play"><span class="muted small">Play:</span>${medley.parts
-          .map((kind) => `<button type="button" class="btn small-btn" data-part="${kind}" aria-pressed="${kind === medley.chosen}">${PART_LABEL[kind]}</button>`)
-          .join('')}</div>`
-      : '';
   const note = medley.joined && medley.level > 0
       ? 'One recording plays at a time, to save this phone’s memory.'
     : '';
   return `<div class="medley-controls">
     <div class="medley-row" role="group" aria-label="Jump to a song"><span class="muted small">Jump to:</span>${songs}</div>
     ${changes ? `<div class="medley-row">${changes}</div>` : ''}
-    ${choice}
     ${note ? `<p class="muted small">${note}</p>` : ''}
   </div>`;
 }

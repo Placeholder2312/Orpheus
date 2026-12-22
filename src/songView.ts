@@ -27,9 +27,9 @@ import {
   markLoading,
   medleyControlsHtml,
   medleyLoaders,
-  medleyParts,
   medleyPlan,
   medleySections,
+  fullMix,
   songKeysHtml,
   recordFailure,
   storeChoice,
@@ -337,9 +337,33 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     applyMix();
   }
 
+  /** Linked songs on a phone that loads one recording at a time: tapping another part's Unmute switches to it. */
+  function switchMedleyPart(kind: PartKind): void {
+    const current = medley;
+    if (!current || kind === current.chosen || player?.isBusy) return;
+    current.chosen = kind;
+    storeChoice(current.id, kind);
+    // A new player drops the old recording from memory before the next one is loaded.
+    const at = player?.currentTime() ?? 0;
+    setRepeat(null);
+    player?.destroy();
+    wavePeaks = null;
+    player = createPlayer();
+    player.setShift(shift);
+    player.setPlan(medleyPlan(current));
+    player.seek(at);
+    startPosition = at;
+    applyMix();
+    // Words being typed stay on screen.
+    const editing = document.getElementById('lyrics-save') ? document.getElementById('lyrics-card') : null;
+    renderSong();
+    if (editing) document.getElementById('lyrics-card')?.replaceWith(editing);
+    updateControls('idle');
+  }
+
   /** Parts that get a slider: only the ones the song has. */
   function mixerParts(current: Song): PartKind[] {
-    if (medley) return medleyParts(medley);
+    if (medley) return medley.parts;
     return PART_ORDER.filter((kind) => partKey(current, kind) !== '');
   }
 
@@ -357,7 +381,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     // Order is Vocals, Guitar, Track.
     return `<div class="mixer">
       ${mixerParts(song).map(row).join('')}
-      ${!medley && mixerParts(song).includes('vocals') ? '<p class="muted small mix-help">Vocals is the singer\'s voice. Turn it down to sing it yourself, or up to follow along.</p>' : ''}
+      ${mixerParts(song).includes('vocals') ? '<p class="muted small mix-help">Vocals is the singer\'s voice. Turn it down to sing it yourself, or up to follow along.</p>' : ''}
     </div>`;
   }
 
@@ -366,6 +390,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       const slider = document.getElementById(`mix-${kind}`) as HTMLInputElement | null;
       if (!slider) return;
       slider.addEventListener('input', () => {
+        if (medley && !fullMix(medley) && kind !== medley.chosen) {
+          switchMedleyPart(kind);
+          return;
+        }
         mix[kind] = Number(slider.value);
         if (muted[kind]) setMuted(kind, false);
         applyMix();
@@ -374,6 +402,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         if (song) writeMix(song.id, mix);
       });
       document.getElementById(`mute-${kind}`)?.addEventListener('click', () => {
+        if (medley && !fullMix(medley) && kind !== medley.chosen) {
+          switchMedleyPart(kind);
+          return;
+        }
         setMuted(kind, !muted[kind]);
       });
     };
@@ -562,6 +594,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   function renderSong(): void {
     if (!alive || !song) return;
     const total = song.duration > 0 ? song.duration : 0;
+    // One recording at a time: the others show as muted until chosen, like a normal song's mixer.
+    if (medley && !fullMix(medley)) for (const kind of medley.parts) muted[kind] = kind !== medley.chosen;
     const rootPc = rootPitchClass();
     const rootLabel = rootPc === null ? 'Hold to hear —' : `Hold to hear ${rootNoteName(rootPc, accidentals)}`;
     const rootHint = rootPc === null ? 'No key set for this song.' : '';
@@ -744,30 +778,6 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         }
         setRepeat(index);
         playFrom(Math.max(0, current.marks[index].start - 10));
-      });
-    });
-    document.querySelectorAll<HTMLButtonElement>('[data-part]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const kind = button.dataset.part as PartKind;
-        if (kind === current.chosen || player?.isBusy) return;
-        current.chosen = kind;
-        storeChoice(current.id, kind);
-        // A new player drops the old recording from memory before the next one is loaded.
-        const at = player?.currentTime() ?? 0;
-        setRepeat(null);
-        player?.destroy();
-        wavePeaks = null;
-        player = createPlayer();
-        player.setShift(shift);
-        player.setPlan(medleyPlan(current));
-        player.seek(at);
-        startPosition = at;
-        applyMix();
-        // Words being typed stay on screen.
-        const editing = document.getElementById('lyrics-save') ? document.getElementById('lyrics-card') : null;
-        renderSong();
-        if (editing) document.getElementById('lyrics-card')?.replaceWith(editing);
-        updateControls('idle');
       });
     });
   }
