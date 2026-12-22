@@ -6,6 +6,7 @@ import {
   setSingerName,
   uploadCommunityAudio,
 } from './data';
+import { lazyImport } from './lazy';
 import { AI_MAX_SECONDS, AI_WARN_SECONDS, isModelCached, modelSizeLabel } from './aiModel';
 import type { AiMessage } from './aiWorker';
 import { AppError, errorMessage } from './errors';
@@ -432,7 +433,7 @@ export function mountAdd(root: HTMLElement): () => void {
       }
       setProgress('Finding the scale', 0.9);
       try {
-        const { analyzeParts } = await import('./keyAudioClient');
+        const { analyzeParts } = await lazyImport(() => import('./keyAudioClient'));
         const parts = [{ bytes: result.track.slice().buffer, weight: 1 }];
         if (result.vocals) parts.push({ bytes: result.vocals.slice().buffer, weight: 0.5 });
         result.analysis = await analyzeParts(parts, { a4 });

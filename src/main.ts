@@ -1,4 +1,5 @@
 import './style.css';
+import { installChunkReload } from './lazy';
 import { mountAdd } from './addView';
 import { mountAdmin } from './adminView';
 import { mountPitch } from './pitchView';
@@ -74,3 +75,5 @@ if ('serviceWorker' in navigator) {
 }
 
 render();
+
+installChunkReload();

@@ -9,6 +9,7 @@ import {
   uploadMp3,
   MAX_MP3_BYTES,
 } from './data';
+import { lazyImport } from './lazy';
 import type { KeyAnalysisResult } from './keyAudio';
 import type { KeyGuess, KeyMode } from './key';
 import { formatTime } from './layout';
@@ -285,7 +286,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     refreshDetections(song.id);
     void (async () => {
       try {
-        const [bytes, client] = await Promise.all([fetchAudioBytes(storageKey), import('./keyAudioClient')]);
+        const [bytes, client] = await Promise.all([fetchAudioBytes(storageKey), lazyImport(() => import('./keyAudioClient'))]);
         const result = await client.analyzeAudioBytes(bytes, { a4: set?.a4 ?? 440, signal: controller.signal });
         detections.set(id, { active: false, result, error: '' });
       } catch (caught) {
@@ -424,7 +425,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     void (async () => {
       const isCurrent = () => alive && editing === draft && token === analysisToken;
       try {
-        const [parts, client] = await Promise.all([loadParts(), import('./keyAudioClient')]);
+        const [parts, client] = await Promise.all([loadParts(), lazyImport(() => import('./keyAudioClient'))]);
         if (!isCurrent()) return;
         const result = await client.analyzeParts(parts, {
           a4: set?.a4 ?? 440,
