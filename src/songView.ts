@@ -33,10 +33,8 @@ import {
   songKeysHtml,
   recordFailure,
   storeChoice,
-  storeOffsets,
   type MedleyState,
 } from './medleyView';
-import { saveMedley } from './data';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
 
 const ARTWORK = [
@@ -310,7 +308,6 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   /** Lower / Higher moved, or one song's key changed: save it and tell the player. */
   function applySongKeys(): void {
     if (!medley) return;
-    storeOffsets(medley.id, medley.offsets);
     // Each song remembers its key, so the Set screen and Pitch check agree.
     medley.chain.forEach((item, i) => storeShift(item.id, shiftFor(i)));
     player?.setPlan(medleyPlan(medley));
@@ -380,7 +377,11 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         setMuted(kind, !muted[kind]);
       });
     };
-    if (song) mixerParts(song).forEach(bind);
+    if (!song) return;
+    mixerParts(song).forEach((kind) => {
+      bind(kind);
+      if (muted[kind]) setMuted(kind, true); // a redrawn mixer must still say what is muted
+    });
   }
 
   function updateControls(state?: PlayerState): void {
@@ -451,29 +452,36 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const save = document.getElementById('lyrics-save') as HTMLButtonElement;
     document.getElementById('lyrics-cancel')?.addEventListener('click', closeLyricsEditor);
     save.addEventListener('click', () => {
-      const text = { songs: [] as string[] };
+      // Each box is that song's own lyrics, so both pages always show the same words.
+      const changed: { item: Song; value: string }[] = [];
+      let emptied = false;
       for (const part of parts) {
         const area = document.getElementById(`ly-${part.key}`) as HTMLTextAreaElement;
-        const value = area.value.replace(/[ \t]+$/gm, '').trim();
-        // Unchanged song words stay linked to the song, so later edits there still show up.
-        text.songs[part.index] = value === current.chain[part.index].lyrics.trim() ? '' : value;
+        const value = area.value.replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').trim();
+        const item = current.chain[part.index];
+        if (value === item.lyrics.trim()) continue;
+        if (!value) emptied = true;
+        else changed.push({ item, value });
+      }
+      const fail = (message: string): void => {
+        const errorEl = document.getElementById('lyrics-error');
+        if (errorEl) {
+          errorEl.hidden = false;
+          errorEl.textContent = message;
+        }
+        save.disabled = false;
+      };
+      if (emptied) {
+        fail('The lyrics cannot be empty. Cancel to keep the old ones.');
+        return;
       }
       save.disabled = true;
-      void saveMedley(current.id, { text }).then(
-        (saved) => {
-          if (!alive) return;
-          current.text = saved.text;
-          closeLyricsEditor();
-        },
-        (caught: unknown) => {
-          const errorEl = document.getElementById('lyrics-error');
-          if (errorEl) {
-            errorEl.hidden = false;
-            errorEl.textContent = errorMessage(caught, 'Could not save the lyrics.');
-          }
-          save.disabled = false;
-        },
-      );
+      void (async () => {
+        for (const { item, value } of changed) item.lyrics = await saveLyrics(item.id, value);
+        if (alive) closeLyricsEditor();
+      })().catch((caught: unknown) => {
+        if (alive) fail(errorMessage(caught, 'Could not save the lyrics.'));
+      });
     });
   }
 
@@ -755,7 +763,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         player.seek(at);
         startPosition = at;
         applyMix();
+        // Words being typed stay on screen.
+        const editing = document.getElementById('lyrics-save') ? document.getElementById('lyrics-card') : null;
         renderSong();
+        if (editing) document.getElementById('lyrics-card')?.replaceWith(editing);
         updateControls('idle');
       });
     });

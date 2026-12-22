@@ -178,7 +178,7 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
     const store = (value: Medley['audio'] | null, done: string): void => {
       draft.busy = true;
       render(chain);
-      void saveMedley(id, { audio: value }, password()).then(
+      void saveMedley(id, value, password()).then(
         (medley) => {
           saved[id] = medley;
           if (!value) drafts.delete(id);

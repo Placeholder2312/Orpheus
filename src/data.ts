@@ -1,3 +1,4 @@
+import { chainFor, medleyId } from './medley';
 import type { Accidentals, Medley, OrpheusSet, Song } from './types';
 import type { KeyMode } from './key';
 
@@ -82,9 +83,8 @@ export function parseSet(raw: unknown): OrpheusSet {
 
 export function normalizeMedley(raw: unknown): Medley | null {
   if (!raw || typeof raw !== 'object') return null;
-  const value = raw as { text?: { songs?: unknown }; audio?: Record<string, unknown> };
-  const strings = (list: unknown): string[] => (Array.isArray(list) ? list.map((t) => (typeof t === 'string' ? t : '')) : []);
-  const medley: Medley = { text: { songs: strings(value.text?.songs) } };
+  const value = raw as { audio?: Record<string, unknown> };
+  const medley: Medley = {};
   const audio = value.audio;
   if (audio && typeof audio === 'object' && typeof audio.duration === 'number' && Array.isArray(audio.marks)) {
     medley.audio = {
@@ -99,26 +99,27 @@ export function normalizeMedley(raw: unknown): Medley | null {
   return medley;
 }
 
-/** Audio files of every joined medley recording. */
-export function medleyKeys(set: Pick<OrpheusSet, 'medleys'>): string[] {
-  return Object.values(set.medleys ?? {}).flatMap((m) =>
-    [m.audio?.vocals, m.audio?.guitar, m.audio?.track].filter((key): key is string => !!key),
-  );
+/** Audio files of the joined recordings in use: songs that were unlinked or moved no longer need theirs. */
+export function medleyKeys(set: Pick<OrpheusSet, 'songs' | 'medleys'>): string[] {
+  const inUse = new Set(set.songs.map((song) => chainFor(set.songs, song.id)).map((chain) => (chain ? medleyId(chain) : '')));
+  return Object.entries(set.medleys ?? {})
+    .filter(([id]) => inUse.has(id))
+    .flatMap(([, m]) => [m.audio?.vocals, m.audio?.guitar, m.audio?.track].filter((key): key is string => !!key));
 }
 
-/** Saves medley lyrics (anyone) or the joined recording (admin, with the password). */
+/** Saves or removes the joined recording (needs the admin password). */
 export async function saveMedley(
   id: string,
-  change: { text: Medley['text'] } | { audio: Medley['audio'] | null },
-  password?: string,
+  audio: Medley['audio'] | null,
+  password: string,
 ): Promise<Medley> {
   if (!navigator.onLine) throw new AppError('L-OFFLINE', 'You need to be online to save.');
   let response: Response;
   try {
     response = await fetch('/api/medley', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', ...(password ? { Authorization: `Bearer ${password}` } : {}) },
-      body: JSON.stringify({ id, ...change }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${password}` },
+      body: JSON.stringify({ id, audio: audio ?? null }),
       signal: AbortSignal.timeout(15000),
     });
   } catch {

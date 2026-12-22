@@ -1,7 +1,7 @@
 /** Song-page pieces used only when linked songs are played as one. */
 import { fetchAudioBytes } from './data';
 import { chainFor, joinedAudio, keyPlan, medleyId, memoryLevel, sharedParts, type Mark, type MemoryLevel } from './medley';
-import { baseShift, clampShift } from './music';
+import { baseShift, clampShift, getStoredShift } from './music';
 import { partKey, PART_LABEL, PART_ORDER, type PartKind } from './parts';
 import type { PlayerLoad } from './player';
 import type { Medley, OrpheusSet, Song } from './types';
@@ -11,7 +11,6 @@ export interface MedleyState {
   id: string;
   chain: Song[];
   joined: NonNullable<Medley['audio']> | null;
-  text: Medley['text'];
   level: MemoryLevel;
   /** The recordings this phone can offer. */
   parts: PartKind[];
@@ -28,7 +27,6 @@ export interface MedleyState {
 const failKey = (id: string): string => `orpheus:medley-failures:${id}`;
 const loadingKey = (id: string): string => `orpheus:medley-loading:${id}`;
 const choiceKey = (id: string): string => `orpheus:medley-part:${id}`;
-const offsetsKey = (id: string): string => `orpheus:medley-offsets:${id}`;
 
 function read(key: string): string | null {
   try {
@@ -64,15 +62,6 @@ export function forgetFailures(id: string): void {
 
 export function storeChoice(id: string, kind: PartKind): void {
   write(choiceKey(id), kind);
-}
-
-export function storeOffsets(id: string, offsets: readonly number[]): void {
-  write(offsetsKey(id), offsets.some(Boolean) ? offsets.join(',') : null);
-}
-
-function readOffsets(id: string, count: number): number[] {
-  const saved = (read(offsetsKey(id)) ?? '').split(',');
-  return Array.from({ length: count }, (_, i) => clampShift(Number(saved[i]) || 0));
 }
 
 /** The automatic key changes the player should make now. */
@@ -111,12 +100,12 @@ export function buildMedley(set: OrpheusSet, songId: string): MedleyState | null
     id,
     chain,
     joined,
-    text: saved?.text ?? { songs: [] },
     level,
     parts,
     chosen: stored && parts.includes(stored) ? stored : parts[0],
     marks,
-    offsets: readOffsets(id, chain.length),
+    // Each song's own stored key is the truth, so changes made on a single song's page show up here too.
+    offsets: chain.map((song) => clampShift(getStoredShift(song.id) - getStoredShift(id))),
     duration,
     song: {
       ...chain[0],
@@ -226,5 +215,5 @@ interface Section {
 
 /** The lyrics in playing order, one part per song. */
 export function medleySections(medley: MedleyState): Section[] {
-  return medley.chain.map((song, i) => ({ key: `song-${i}`, heading: `${i + 1} · ${song.title || 'Untitled'}`, text: medley.text.songs[i] || song.lyrics, index: i }));
+  return medley.chain.map((song, i) => ({ key: `song-${i}`, heading: `${i + 1} · ${song.title || 'Untitled'}`, text: song.lyrics, index: i }));
 }

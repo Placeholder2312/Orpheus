@@ -26,7 +26,7 @@ describe('medley', () => {
   it('rejects joined audio whose marks do not fit', () => {
     const chain = [song('a', true), song('b')];
     const base = { vocals: 'audio/j.mp3', duration: 200 };
-    const medley = (marks: { start: number; next: number }[]) => ({ text: { songs: [] }, audio: { ...base, marks } });
+    const medley = (marks: { start: number; next: number }[]) => ({ audio: { ...base, marks } });
     expect(joinedAudio(medley([{ start: 90, next: 100 }]), chain)).not.toBeNull();
     expect(joinedAudio(medley([]), chain)).toBeNull();
     expect(joinedAudio(medley([{ start: 100, next: 90 }]), chain)).toBeNull();

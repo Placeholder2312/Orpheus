@@ -30,7 +30,6 @@ export interface Song {
 /** Extra data for songs that are played as one, stored apart from the set. */
 export interface Medley {
   /** One entry per song and one per change between them, edited by singers. */
-  text: { songs: string[] };
   /** Optional single joined recording of the whole medley. */
   audio?: {
     vocals?: string;
