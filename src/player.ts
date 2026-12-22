@@ -1,4 +1,5 @@
 import SignalsmithStretch, { type StretchNode } from 'signalsmith-stretch';
+import { computePeaks } from './waveform';
 import { AppError, errorCode, errorMessage } from './errors';
 import { MAX_SHIFT, MIN_SHIFT } from './music';
 import { PART_LABEL, PART_ORDER, type PartKind } from './parts';
@@ -11,6 +12,7 @@ export interface PlayerEvents {
   onTime: (time: number, duration: number) => void;
   onError: (message: string) => void;
   onNotice?: (message: string) => void;
+  onWaveform?: (peaks: Float32Array) => void;
 }
 
 /** The files a song can play. The first one present (vocals, then guitar, then track) must load; the rest are optional. */
@@ -348,6 +350,11 @@ export class TrackPlayer {
         if (this.destroyed) return;
         this.buffers[required] = await context.decodeAudioData(bytes);
         if (this.destroyed) return;
+      }
+      try {
+        this.events.onWaveform?.(computePeaks(this.buffers[required]!));
+      } catch {
+        // the picture is optional
       }
       // Optional parts load together; one that fails is skipped with a notice and never blocks playback.
       const failed: PartKind[] = [];

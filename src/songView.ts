@@ -1,4 +1,5 @@
 import { allSongs, fetchAudioBytes, loadSet, saveLyrics } from './data';
+import { drawWaveform } from './waveform';
 import { shiftKey } from './key';
 import { formatTime } from './layout';
 import {
@@ -68,6 +69,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let mix: MixLevels = defaultMix();
   const muted: Record<PartKind, boolean> = { vocals: false, guitar: false, track: false };
   let dragging = false;
+  let wavePeaks: Float32Array | null = null;
   let wakeLock: WakeLockSentinel | null = null;
   let lastTimeUpdate = 0;
   let lastSavedAt = 0;
@@ -436,6 +438,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
             <span id="play-icon">${icon(icons.play, 24)}</span>
             <span id="play-text">Play</span>
           </button>
+          <canvas id="wave" class="wave" aria-hidden="true"></canvas>
           <input id="seek" class="seek" type="range" min="0" max="${total}" step="0.01" value="${Math.min(startPosition, total)}" aria-label="Seek" />
           <div class="time-row muted small"><span id="current-time">${formatTime(startPosition)}</span><span id="total-time">${formatTime(total)}</span></div>
           <div id="player-status" class="muted small" role="status">Ready</div>
@@ -545,7 +548,16 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     song = found;
     shift = getStoredShift(found.id);
     mix = readMix(found.id);
+    const paintWave = (time: number, duration: number): void => {
+      const canvas = document.getElementById('wave') as HTMLCanvasElement | null;
+      if (canvas) drawWaveform(canvas, wavePeaks, duration > 0 ? time / duration : 0);
+    };
     player = new TrackPlayer({
+      onWaveform: (peaks) => {
+        wavePeaks = peaks;
+        const seekEl = document.getElementById('seek') as HTMLInputElement | null;
+        paintWave(Number(seekEl?.value ?? 0), Number(seekEl?.max ?? 0));
+      },
       onState: (state) => {
         if (!alive) return;
         updateControls(state);
@@ -557,7 +569,9 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         }
       },
       onTime: (time, duration) => {
-        if (!alive || dragging) return;
+        if (!alive) return;
+        paintWave(time, duration || song?.duration || 0);
+        if (dragging) return;
         const seek = document.getElementById('seek') as HTMLInputElement | null;
         const current = document.getElementById('current-time');
         const total = document.getElementById('total-time');
