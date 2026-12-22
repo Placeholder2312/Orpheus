@@ -236,8 +236,8 @@ export function mountAdmin(root: HTMLElement): () => void {
       `<div><dt>Lyrics</dt><dd>${song.lyrics.trim() ? 'Added' : 'None yet'}</dd></div>`,
     ].join('');
     const detect = parts.length
-      ? `<div class="detect-block"><h4>Detected key</h4>${parts.map((kind) => detectionHtml(song, kind, current)).join('')}<p class="muted small">Listens to the saved MP3 on this device. Nothing is changed.</p></div>`
-      : '<p class="muted small">Add an MP3 to detect its key.</p>';
+      ? `<div class="detect-block"><h4>Detected key</h4>${parts.map((kind) => detectionHtml(song, kind, current)).join('')}</div>`
+      : '';
     const sid = esc(song.id);
     const title = esc(song.title || 'Untitled');
     const toolbar = `<div class="song-toolbar">
@@ -460,7 +460,6 @@ export function mountAdmin(root: HTMLElement): () => void {
       <div class="section-head">
         <div>
           <h2>Trainer admin</h2>
-          <p class="muted small">Password is kept in this browser's localStorage.</p>
         </div>
       </div>
       <form id="password-form" class="inline-form">
@@ -528,7 +527,6 @@ export function mountAdmin(root: HTMLElement): () => void {
         <span class="settings-title">Set settings</span>
         <span class="muted small">Version ${current.version}</span>
       </summary>
-      <p class="muted small">Saved changes go live immediately.</p>
       <div class="field">
         <span class="label">Accidentals</span>
         <div class="row">
@@ -542,14 +540,12 @@ export function mountAdmin(root: HTMLElement): () => void {
           <input id="a4-input" type="number" min="400" max="470" step="0.1" inputmode="decimal" value="${esc(String(current.a4))}" ${busy ? 'disabled' : ''} />
           <button type="button" data-action="save-a4" ${busy ? 'disabled' : ''}>Save</button>
         </div>
-        <p class="muted small">400-470 Hz (default 440).</p>
       </div>
     </details>
     <section class="card">
       <div class="section-head">
         <div>
           <h2>Songs</h2>
-          <p class="muted small">${current.songs.length} song${current.songs.length === 1 ? '' : 's'} in the set.</p>
         </div>
         <button type="button" class="primary" data-action="add" ${busy ? 'disabled' : ''}>${icon(icons.plus)} Add song</button>
       </div>
@@ -573,7 +569,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         (song) => `<li class="song-item"><div class="song-info"><div class="song-title">${esc(song.title || 'Untitled')}</div><div class="muted small">${esc([song.addedBy ? `added by ${song.addedBy}` : '', song.duration > 0 ? formatTime(song.duration) : ''].filter(Boolean).join(' · '))}</div></div><button type="button" data-action="remove-community" data-id="${esc(song.id)}" ${busy ? 'disabled' : ''}>Remove</button></li>`,
       )
       .join('');
-    return `<section class="card"><div class="section-head"><div><h2>Singers' songs</h2><p class="muted small">Added from the Add page. Removing one frees its audio.</p></div></div><ul class="song-list">${items}</ul></section>`;
+    return `<section class="card"><div class="section-head"><div><h2>Singers' songs</h2></div></div><ul class="song-list">${items}</ul></section>`;
   }
 
   /** One button per MP3 of the song, saved under a readable name. */

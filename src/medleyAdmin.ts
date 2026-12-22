@@ -86,13 +86,13 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
       .join('');
     return `<section class="card medley-card" data-medley="${esc(id)}">
       <h2>Mashup: ${chain.map((song) => esc(song.title || 'Untitled')).join(' → ')}</h2>
-      <p class="status-line ${saved[id]?.audio ? 'ok' : ''}">${saved[id]?.audio ? 'Singers hear your joined recording.' : 'Singers hear these songs one right after the other. This works already, nothing more to do.'}</p>
+      <p class="status-line ${saved[id]?.audio ? 'ok' : ''}">${saved[id]?.audio ? 'Using your joined recording.' : 'Plays one song after the other.'}</p>
       <details class="mashup-more"${saved[id]?.audio || first ? ' open' : ''}>
-        <summary>${saved[id]?.audio ? 'Change the joined recording' : 'Want a smoother mashup? Add your own joined recording'}</summary>
+        <summary>${saved[id]?.audio ? 'Change the joined recording' : 'Add a joined recording (optional)'}</summary>
         <ol class="mashup-steps muted small">
-          <li>Upload the joined MP3 for each recording below. All files must be the same length and sung in the performance keys.</li>
-          <li>Play it, stop where the change begins and tap <strong>Mark here</strong>. Do the same where the next song is fully in.</li>
-          <li>Tap <strong>Save joined recording</strong>.</li>
+          <li>Upload the joined MP3s (same length, in the performance keys).</li>
+          <li>Play, pause where each change happens, tap <strong>Mark here</strong>.</li>
+          <li>Save.</li>
         </ol>
       ${files}
       ${first ? `<audio controls preload="metadata" data-key="${esc(first)}"></audio>` : ''}
