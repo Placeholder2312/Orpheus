@@ -166,7 +166,7 @@ export function mountPitch(root: HTMLElement): () => void {
     if (!el) return;
     const song = currentSong();
     if (!song) {
-      el.textContent = 'No song selected — note and cents still work.';
+      el.textContent = 'No song selected. Note and cents still work.';
       updateKeyIndicator();
       return;
     }
@@ -215,7 +215,7 @@ export function mountPitch(root: HTMLElement): () => void {
 
   function updateOctave(): void {
     const value = document.getElementById('octave-value');
-    if (value) value.textContent = String(octave);
+    if (value) value.textContent = `Octave ${octave}`;
     const down = document.getElementById('octave-down') as HTMLButtonElement | null;
     const up = document.getElementById('octave-up') as HTMLButtonElement | null;
     if (down) down.disabled = octave <= 2;
@@ -497,7 +497,7 @@ export function mountPitch(root: HTMLElement): () => void {
             <span class="note-picker-label">Hold to hear a note</span>
             <div class="octave-stepper" role="group" aria-label="Octave">
               <button type="button" class="octave-btn" id="octave-down" aria-label="Lower octave">−</button>
-              <span class="octave-value" id="octave-value" aria-live="polite">4</span>
+              <span class="octave-value" id="octave-value" aria-live="polite">Octave 4</span>
               <button type="button" class="octave-btn" id="octave-up" aria-label="Raise octave">+</button>
             </div>
           </div>
