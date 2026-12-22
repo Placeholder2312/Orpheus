@@ -59,6 +59,10 @@ function lyricsCardHtml(raw: string): string {
   </section>`;
 }
 
+function rootButtonHtml(label: string): string {
+  return `${icon(icons.volume, 20)}<span>${esc(label)}</span>`;
+}
+
 export function mountSong(root: HTMLElement, songId: string): () => void {
   let alive = true;
   let player: TrackPlayer | null = null;
@@ -217,12 +221,12 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const pc = rootPitchClass();
     const hint = document.getElementById('root-tone-hint');
     if (pc === null) {
-      button.textContent = 'Hold to hear —';
+      button.innerHTML = rootButtonHtml('Hold to hear —');
       button.disabled = true;
       if (hint) hint.textContent = 'No key set for this song.';
       return;
     }
-    button.textContent = `Hold to hear ${rootNoteName(pc, accidentals)}`;
+    button.innerHTML = rootButtonHtml(`Hold to hear ${rootNoteName(pc, accidentals)}`);
     button.disabled = !player || player.isBusy || player.isPlaying;
     if (hint) hint.textContent = '';
   }
@@ -430,7 +434,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           <div id="shift-notice" class="warning-line" role="status" hidden></div>
         </section>
         <section class="card root-tone-card">
-          <button type="button" class="root-tone-btn" id="root-tone-button" aria-describedby="root-tone-hint" ${rootPc === null ? 'disabled' : ''}>${esc(rootLabel)}</button>
+          <button type="button" class="root-tone-btn" id="root-tone-button" aria-describedby="root-tone-hint" ${rootPc === null ? 'disabled' : ''}>${rootButtonHtml(rootLabel)}</button>
           <div id="root-tone-hint" class="muted small">${esc(rootHint)}</div>
         </section>
         <section class="card player">
