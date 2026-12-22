@@ -92,7 +92,7 @@ export function buildMedley(set: OrpheusSet, songId: string): MedleyState | null
   }
   const level = memoryLevel({
     seconds: duration,
-    recordings: joined ? parts.length : 1,
+    recordings: parts.length,
     deviceMemory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
     failures: Number(read(failKey(id)) ?? 0),
   });
@@ -120,7 +120,7 @@ export function buildMedley(set: OrpheusSet, songId: string): MedleyState | null
 
 /** True when every recording is loaded and each gets a volume slider. */
 export function fullMix(medley: MedleyState): boolean {
-  return medley.joined !== null && medley.level === 0;
+  return medley.level === 0;
 }
 
 export function medleyParts(medley: MedleyState): PartKind[] {
@@ -145,7 +145,7 @@ export function medleyLoaders(medley: MedleyState, onMarks: () => void): PlayerL
           return toBuffer(await decodeMono(await fetchAudioBytes(joinedKey)));
         });
     } else {
-      load[kind] = async () => {
+      load[kind] = () => inTurn(async () => {
         const { buffer, joins } = await joinSongs(
           medley.chain.map((song) => {
             const key = partKey(song, kind) || PART_ORDER.map((k) => partKey(song, k)).find(Boolean) || '';
@@ -156,7 +156,7 @@ export function medleyLoaders(medley: MedleyState, onMarks: () => void): PlayerL
         medley.duration = buffer.duration;
         onMarks();
         return buffer;
-      };
+      });
     }
   }
   return load;
