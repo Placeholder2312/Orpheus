@@ -43,7 +43,7 @@ const ARTWORK = [
 ];
 
 /** Pasted lyrics are often messy; tidy spacing, then show stanzas with hanging-indent lines. */
-function lyricsBodyHtml(raw: string): string {
+export function lyricsBodyHtml(raw: string): string {
   const text = raw
     .replace(/\r\n?/g, '\n')
     .split('\n')

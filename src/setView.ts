@@ -370,6 +370,7 @@ export function mountSet(root: HTMLElement): () => void {
         <div class="set-actions"><button type="button" class="btn" id="download-offline">${icon(icons.download)} <span>Download &amp; sync</span></button>
           ${set.songs.length ? '<button type="button" class="btn" id="view-toggle"></button>' : ''}
         </div>
+        ${set.songs.length ? `<a class="btn primary perform-cta" href="/perform" data-nav>${icon(icons.play, 20)} <span>Perform the set</span></a>` : ''}
         <div class="offline-status" id="offline-status" role="status" hidden></div>
         ${offline ? `<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>${result.error ? "Can't reach the server" : 'Offline'} · using your saved set</span>${result.error ? `<span class="offline-code">${esc(result.error)}</span>` : ''}</div>` : ''}
         <div class="card" id="offline-progress" hidden>
@@ -381,7 +382,7 @@ export function mountSet(root: HTMLElement): () => void {
         <div class="strip-wrap">
           ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}${tapes}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
         </div>
-        <section class="community${community.length ? '' : ' empty'}">
+        <section class="community${community.length ? '' : ' none'}">
           ${community.length ? `<h2 class="community-title-head">Singers' songs</h2><ul class="community-list">${communityList}</ul>` : ''}
           <a class="community-add" href="/add" data-nav>${icon(icons.plus, 12)} <span>Add a song</span></a>
         </section>

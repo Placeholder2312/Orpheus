@@ -47,6 +47,12 @@ export class RootTone {
   private startToken = 0;
   private parkTimer = 0;
 
+  /** Wakes the audio engine during a tap, so a later note is not blocked by the browser. */
+  async prime(): Promise<void> {
+    const context = this.context ?? (this.context = new AudioContext());
+    if (context.state === 'suspended') await context.resume();
+  }
+
   async start(frequency: number): Promise<void> {
     const token = ++this.startToken;
     window.clearTimeout(this.parkTimer);

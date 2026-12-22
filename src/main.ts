@@ -1,5 +1,5 @@
 import './style.css';
-import { installChunkReload } from './lazy';
+import { installChunkReload, lazyImport } from './lazy';
 import { mountAdd } from './addView';
 import { mountAdmin } from './adminView';
 import { mountPitch } from './pitchView';
@@ -43,6 +43,16 @@ function render(): void {
     cleanup = mountSong(root, id);
   } else if (path === '/add' || path === '/add/') {
     cleanup = mountAdd(root);
+  } else if (path === '/perform' || path === '/perform/') {
+    let stop = (): void => {};
+    let gone = false;
+    void lazyImport(() => import('./performView')).then((module) => {
+      if (!gone) stop = module.mountPerform(root);
+    });
+    cleanup = () => {
+      gone = true;
+      stop();
+    };
   } else if (path === '/pitch' || path === '/pitch/') {
     cleanup = mountPitch(root);
   } else {
