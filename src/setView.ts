@@ -1,5 +1,7 @@
 import {
+  downloadAudioToCache,
   downloadSongAudio,
+  medleyKeys,
   isSongAudioCached,
   loadSet,
   pruneAudioCache,
@@ -123,7 +125,8 @@ export function mountSet(root: HTMLElement): () => void {
   }
 
   function allAudioKeys(): string[] {
-    return Array.from(new Set(songsWithAudio().flatMap((song) => songAudioKeys(song))));
+    const joined = currentSet ? medleyKeys(currentSet) : [];
+    return Array.from(new Set([...songsWithAudio().flatMap((song) => songAudioKeys(song)), ...joined]));
   }
 
   async function missingSongs(): Promise<OrpheusSet['songs']> {
@@ -160,6 +163,19 @@ export function mountSet(root: HTMLElement): () => void {
     }
   }
 
+  /** Saves joined medley recordings too; a failure never blocks the songs themselves. */
+  async function saveMedleyAudio(): Promise<string> {
+    let failure = '';
+    for (const key of currentSet ? medleyKeys(currentSet) : []) {
+      try {
+        await downloadAudioToCache(key);
+      } catch (caught) {
+        failure = errorMessage(caught, 'Download failed.');
+      }
+    }
+    return failure;
+  }
+
   /** Quietly saves any song that is not stored yet, once online and not on mobile data. */
   async function autoSync(): Promise<void> {
     if (downloading || !alive || !currentSet || !navigator.onLine) {
@@ -171,6 +187,7 @@ export function mountSet(root: HTMLElement): () => void {
       await updateStatus();
       return;
     }
+    void saveMedleyAudio();
     const missing = await missingSongs();
     if (!missing.length) {
       await updateStatus();
@@ -259,6 +276,8 @@ export function mountSet(root: HTMLElement): () => void {
       if (!alive) return;
       setProgress(completed, total, `Saved ${completed} of ${total}…`);
     }
+    const medleyFailure = await saveMedleyAudio();
+    if (medleyFailure) showOnlineError(`The joined recording was not saved. ${medleyFailure}`);
     downloading = false;
     if (button) button.disabled = false;
     if (buttonLabel) buttonLabel.textContent = 'Save offline';
