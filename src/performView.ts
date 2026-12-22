@@ -365,14 +365,9 @@ export function mountPerform(root: HTMLElement): () => void {
     return { vocals: keyOf('vocals'), guitar: keyOf('guitar'), track: keyOf('track') };
   }
 
-  function startSong(i: number): void {
-    clearTimers();
-    player?.destroy();
-    player = null;
-    index = Math.max(0, Math.min(songs.length - 1, i));
-    const song = songs[index];
-    renderLive();
-    const created = new TrackPlayer({
+  /** A song's player, set up with its mix and key, ready to start. */
+  function makePlayer(song: Song): TrackPlayer {
+    const created: TrackPlayer = new TrackPlayer({
       onState: (state) => {
         if (!alive || player !== created) return;
         playerState = state;
@@ -395,7 +390,6 @@ export function mountPerform(root: HTMLElement): () => void {
       onError: (message) => showNotice(message),
       onNotice: (message) => showNotice(message),
     });
-    player = created;
     const mix = readMix(song.id);
     const parts = partsOf(song);
     const onlyVocals = parts.length === 1 && parts[0] === 'vocals';
@@ -403,7 +397,24 @@ export function mountPerform(root: HTMLElement): () => void {
     created.setVolume('guitar', volumeToGain(mix.guitar));
     created.setVolume('track', volumeToGain(mix.track));
     created.setShift(baseShift(song) + getStoredShift(song.id));
-    void created.toggle(loaders(song));
+    return created;
+  }
+
+  let staged: { index: number; player: TrackPlayer } | null = null;
+
+  function startSong(i: number): void {
+    clearTimers();
+    player?.destroy();
+    player = null;
+    index = Math.max(0, Math.min(songs.length - 1, i));
+    const song = songs[index];
+    renderLive();
+    // During a pause the song was already loaded in the background, so it starts on the dot.
+    const ready = staged && staged.index === index ? staged.player : null;
+    if (staged && staged !== (ready ? staged : null)) staged.player.destroy();
+    staged = null;
+    player = ready ?? makePlayer(song);
+    void player.toggle(loaders(song));
     setMediaMetadata(song);
     // Warm the next song so the change is quick, without decoding it yet.
     const next = songs[index + 1];
@@ -442,6 +453,9 @@ export function mountPerform(root: HTMLElement): () => void {
       return;
     }
     index = target;
+    staged?.player.destroy();
+    staged = { index: target, player: makePlayer(songs[target]) };
+    void staged.player.preload(loaders(songs[target]));
     countdown = wait;
     gapTotal = wait;
     held = false;
@@ -493,6 +507,8 @@ export function mountPerform(root: HTMLElement): () => void {
   function finish(): void {
     clearTimers();
     player?.destroy();
+    staged?.player.destroy();
+    staged = null;
     player = null;
     clearMedia();
     renderDone();
@@ -554,6 +570,8 @@ export function mountPerform(root: HTMLElement): () => void {
     alive = false;
     clearTimers();
     player?.destroy();
+    staged?.player.destroy();
+    staged = null;
     player = null;
     clearMedia();
     wake.dispose();

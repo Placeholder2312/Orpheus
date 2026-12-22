@@ -371,16 +371,13 @@ export class TrackPlayer {
   }
 
   /** Must be called from a tap so the AudioContext can start. */
-  async toggle(load: PlayerLoad): Promise<void> {
-    if (this.destroyed || this.state === 'loading') return;
-    if (this.state === 'playing') {
-      this.pause();
-      return;
-    }
+  private preparing: Promise<void> | null = null;
+
+  /** Loads and decodes every part without playing, so a start is instant. */
+  private async prepare(load: PlayerLoad): Promise<void> {
     const context = this.ensureContext();
     const resumePromise = context.resume().catch(() => {});
-    this.setState('loading');
-    try {
+    const run = (async () => {
       const kinds = PART_ORDER.filter((kind) => load[kind]);
       const [required, ...optional] = kinds;
       if (!required) throw new AppError('P-NOKEY', 'This song has no audio yet.');
@@ -422,6 +419,37 @@ export class TrackPlayer {
         const names = fresh.map((kind) => PART_LABEL[kind]).join(' and ');
         this.events.onNotice?.(`${names} could not be loaded — playing without ${fresh.length > 1 ? 'them' : 'it'}. [${failCodes[0] ?? 'E-GEN'}]`);
       }
+    })();
+    this.preparing = run;
+    try {
+      await run;
+    } finally {
+      this.preparing = null;
+    }
+  }
+
+  /** Gets a song ready in the background. Never plays and never throws. */
+  async preload(load: PlayerLoad): Promise<void> {
+    if (this.destroyed || this.state === 'loading' || this.state === 'playing') return;
+    try {
+      await (this.preparing ?? this.prepare(load));
+    } catch {
+      // playing it later will try again and report the problem
+    }
+  }
+
+  async toggle(load: PlayerLoad): Promise<void> {
+    if (this.destroyed || this.state === 'loading') return;
+    if (this.state === 'playing') {
+      this.pause();
+      return;
+    }
+    const context = this.ensureContext();
+    const resumePromise = context.resume().catch(() => {});
+    this.setState('loading');
+    try {
+      await (this.preparing ?? this.prepare(load));
+      if (this.destroyed) return;
       const duration = this.bufferDuration();
       const startAt = this.offset >= duration - 0.02 ? 0 : this.offset;
       await this.begin(startAt);
