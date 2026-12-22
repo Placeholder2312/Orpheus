@@ -121,27 +121,24 @@ export function mountPerform(root: HTMLElement): () => void {
   async function renderReady(): Promise<void> {
     phase = 'ready';
     const first = songs[0];
-    const rows = songs
-      .map(
-        (song, i) =>
-          `<li class="stage-row"><span class="stage-n">${i + 1}</span><span class="stage-name">${esc(song.title || 'Untitled')}</span><span class="stage-k">${esc(keyText(song))}</span></li>`,
-      )
-      .join('');
     const stepper = (label: string, attrs: string): string =>
       `<div class="gap-line" ${attrs}><span class="gap-name">${label}</span><button type="button" class="gap-step" data-step="-1" aria-label="Shorter pause">${icon(icons.minus, 16)}</button><output class="gap-val"></output><button type="button" class="gap-step" data-step="1" aria-label="Longer pause">${icon(icons.plus, 16)}</button></div>`;
-    const perSong = songs
-      .slice(0, -1)
-      .map((song) =>
-        song.transition
-          ? `<div class="gap-line"><span class="gap-name">After ${esc(song.title || 'Untitled')}</span><span class="muted small">no pause, joined</span></div>`
-          : stepper(`After ${esc(song.title || 'Untitled')}`, `data-gap-after="${esc(song.id)}"`),
-      )
+    const rows = songs
+      .map((song, i) => {
+        const row = `<li class="stage-row"><span class="stage-n">${i + 1}</span><span class="stage-name">${esc(song.title || 'Untitled')}</span><span class="stage-k">${esc(keyText(song))}</span></li>`;
+        if (i === songs.length - 1) return row;
+        const gap = song.transition
+          ? `<div class="gap-line joined"><span class="gap-name">Pause</span><span class="muted small">none, plays straight on</span></div>`
+          : stepper('Pause', `data-gap-after="${esc(song.id)}"`);
+        return row + `<li class="stage-gaprow">${gap}</li>`;
+      })
       .join('');
     root.innerHTML = `<main class="page stage stage-ready">
       <a class="stage-back" href="/" data-nav>${icon(icons.back, 18)}<span>Set</span></a>
       <h1 class="stage-h1">Performance</h1>
       <p class="muted">${songs.length} song${songs.length === 1 ? '' : 's'} · ${formatTime(total())}. The songs play one after another, in this order.</p>
       ${ribbonHtml(-1)}
+      ${songs.length > 1 ? stepper('Pause between all songs', 'data-usual="1"') : ''}
       <ol class="stage-list">${rows}</ol>
       <p class="muted small" id="stage-saved"></p>
       <button type="button" class="primary play-btn" id="begin">${icon(icons.play, 22)} <span>Begin the show</span></button>
@@ -151,8 +148,6 @@ export function mountPerform(root: HTMLElement): () => void {
         <label class="check-field"><input type="checkbox" id="opt-hints" ${settings.hints ? 'checked' : ''}><span>Show hints (next song, button names)</span></label>
         <label class="check-field"><input type="checkbox" id="opt-lyrics" ${settings.lyrics ? 'checked' : ''}><span>Show lyrics on screen</span></label>
         <label class="check-field"><input type="checkbox" id="opt-note" ${settings.note ? 'checked' : ''}><span>Play the starting note before each song</span></label>
-        ${stepper('Pause between songs', 'data-usual="1"')}
-        ${perSong ? `<p class="muted small gap-title">Or choose a different pause for one song</p>${perSong}` : ''}
       </details>
     </main>`;
     document.getElementById('opt-guide')?.addEventListener('change', (e) => {
@@ -174,7 +169,7 @@ export function mountPerform(root: HTMLElement): () => void {
         button.addEventListener('click', () => {
           const step = Number(button.dataset.step);
           if (line.dataset.usual) {
-            settings = { ...settings, gap: cleanGap(settings.gap + step, settings.gap) };
+            settings = { ...settings, gap: cleanGap(settings.gap + step, settings.gap), gaps: {} };
           } else {
             const id = line.dataset.gapAfter ?? '';
             const i = songs.findIndex((song) => song.id === id);

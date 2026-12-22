@@ -2228,3 +2228,7 @@ textarea {
 
 .no-hints .stage-cap,.no-hints .stage-next,.no-hints #note-line{display:none}
 .stage-lyrics-off{flex:1}
+.stage-gaprow{list-style:none;padding:0 0 0 30px;border-bottom:1px solid var(--line,#23262e)}
+.stage-gaprow .gap-line{padding:2px 0}
+.stage-gaprow .gap-name{font-size:.9rem;color:var(--muted,#9aa0ab)}
+.stage-gaprow .gap-step{width:40px;height:40px}
