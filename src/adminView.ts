@@ -466,7 +466,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         <button type="submit" class="primary">${icon(icons.lock)} Load set</button>
       </form>
       ${offlineCopy ? '<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>Offline · showing your saved set. Connect to save changes.</span></div>' : ''}
-        ${loadError ? `<div class="error">${icon(icons.alert, 16)} ${esc(loadError)}</div>` : ''}
+      ${loadError ? `<div class="error">${icon(icons.alert, 16)} ${esc(loadError)}</div>` : ''}
     </section>`;
 
     let body = '';

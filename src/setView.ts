@@ -158,8 +158,9 @@ export function mountSet(root: HTMLElement): () => void {
       el.innerHTML = `<span>Saving for offline · ${done} of ${total} saved…</span>`;
     } else {
       const online = navigator.onLine;
-      el.className = 'offline-status missing';
-      el.innerHTML = `${icon(icons.alert, 18)} <span>${missing} of ${total} song${total === 1 ? '' : 's'} not saved offline${online ? ' · tap Save offline' : ' · connect to save them'}</span>`;
+      // Without a connection there is nothing to do yet, so stay calm.
+      el.className = online ? 'offline-status missing' : 'offline-status busy';
+      el.innerHTML = `${online ? icon(icons.alert, 18) : ''} <span>${missing} of ${total} song${total === 1 ? '' : 's'} not saved offline${online ? ' · tap Save offline' : ' · connect to save them'}</span>`;
     }
   }
 
@@ -211,6 +212,9 @@ export function mountSet(root: HTMLElement): () => void {
   }
 
   const onOnline = (): void => {
+    // The set on screen is still the saved copy, so say how to get the latest one.
+    const label = root.querySelector('.offline-banner span:not(.offline-dot)');
+    if (label) label.textContent = 'Back online · reload for the latest set';
     void autoSync();
   };
   const onOffline = (): void => {
