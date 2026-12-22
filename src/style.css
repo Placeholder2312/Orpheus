@@ -1707,11 +1707,30 @@ textarea {
   margin: 0;
 }
 
-.medley-part h3 {
-  margin: 8px 0;
-  font-size: 14px;
-  color: var(--accent);
+.medley-part {
+  border-left: 4px solid var(--accent);
+  padding-left: 12px;
   scroll-margin-top: 16px;
+}
+
+.medley-part + .medley-part {
+  margin-top: 8px;
+}
+
+.medley-change {
+  border-left-color: var(--warning);
+}
+
+.medley-change .lyrics {
+  color: var(--warning);
+}
+
+.medley-song-1 {
+  border-left-color: #7cc4ff;
+}
+
+.medley-part .ly-stanza:last-child {
+  margin-bottom: 0;
 }
 
 .song-keys {
@@ -1743,4 +1762,27 @@ textarea {
 .song-key-row .btn {
   min-width: 48px;
   justify-content: center;
+}
+
+.medley-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.medley-card audio {
+  width: 100%;
+}
+
+.mark-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mark-row span {
+  flex: 1 1 100%;
+  font-size: 14px;
 }
