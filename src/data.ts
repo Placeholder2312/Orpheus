@@ -450,19 +450,21 @@ export async function downloadAudioToCache(key: string): Promise<void> {
 }
 
 /** Removes saved audio that is no longer in the set (old uploads), so storage does not grow forever. */
-export async function pruneAudioCache(keep: readonly string[]): Promise<void> {
-  if (!('caches' in window)) return;
+export async function pruneAudioCache(keep: readonly string[]): Promise<number> {
+  let removed = 0;
+  if (!('caches' in window)) return removed;
   // An empty list usually means a failed or empty set response, not "delete everything".
-  if (!keep.some(Boolean)) return;
+  if (!keep.some(Boolean)) return removed;
   try {
     const cache = await caches.open(AUDIO_CACHE_NAME);
     const wanted = new Set(keep.filter(Boolean).map((key) => audioRequest(key).url));
     for (const request of await cache.keys()) {
-      if (!wanted.has(request.url)) await cache.delete(request);
+      if (!wanted.has(request.url) && (await cache.delete(request))) removed++;
     }
   } catch {
     // pruning is best effort
   }
+  return removed;
 }
 
 /** Every audio key a song needs: the track, plus vocals and guitar when present. */

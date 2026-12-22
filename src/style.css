@@ -1778,3 +1778,9 @@ textarea {
   flex: 1 1 100%;
   font-size: 14px;
 }
+
+/* "Download & sync" gets the wider share so it stays on one line on small phones. */
+.set-actions #download-offline {
+  flex: 1.6;
+  white-space: nowrap;
+}

@@ -160,7 +160,7 @@ export function mountSet(root: HTMLElement): () => void {
       const online = navigator.onLine;
       // Without a connection there is nothing to do yet, so stay calm.
       el.className = online ? 'offline-status missing' : 'offline-status busy';
-      el.innerHTML = `${online ? icon(icons.alert, 18) : ''} <span>${missing} of ${total} song${total === 1 ? '' : 's'} not saved offline${online ? ' · tap Save offline' : ' · connect to save them'}</span>`;
+      el.innerHTML = `${online ? icon(icons.alert, 18) : ''} <span>${missing} of ${total} song${total === 1 ? '' : 's'} not saved offline${online ? ' · tap Download & sync' : ' · connect to save them'}</span>`;
     }
   }
 
@@ -175,6 +175,14 @@ export function mountSet(root: HTMLElement): () => void {
       }
     }
     return failure;
+  }
+
+  function setButton(busy: boolean, label = 'Download & sync'): void {
+    const button = document.getElementById('download-offline') as HTMLButtonElement | null;
+    if (!button) return;
+    button.disabled = busy;
+    const text = button.querySelector('span');
+    if (text) text.textContent = label;
   }
 
   /** Quietly saves any song that is not stored yet, once online and not on mobile data. */
@@ -195,6 +203,7 @@ export function mountSet(root: HTMLElement): () => void {
       return;
     }
     downloading = true;
+    setButton(true, 'Saving…');
     await updateStatus(true);
     for (const song of missing) {
       if (!alive) return;
@@ -207,6 +216,7 @@ export function mountSet(root: HTMLElement): () => void {
       await updateStatus(true);
     }
     downloading = false;
+    setButton(false);
     await refreshChecks();
     await updateStatus();
   }
@@ -239,58 +249,56 @@ export function mountSet(root: HTMLElement): () => void {
     el.textContent = message;
   }
 
-  async function handleDownload(): Promise<void> {
-    if (downloading || !currentSet) return;
-    const songs = allSongs(currentSet).filter((song) => songAudioKeys(song).length > 0);
-    const doneEl = document.getElementById('offline-done');
-    const errorEl = document.getElementById('offline-error');
-    const progressWrap = document.getElementById('offline-progress');
-    const button = document.getElementById('download-offline') as HTMLButtonElement | null;
-    const buttonLabel = button?.querySelector('span');
-    if (errorEl) {
-      errorEl.hidden = true;
-      errorEl.textContent = '';
-    }
-    if (doneEl) doneEl.hidden = true;
-    if (!songs.length) {
-      if (errorEl) {
-        errorEl.hidden = false;
-        errorEl.textContent = 'No songs with audio to download yet.';
-      }
+  /** Fetches the latest set, deletes audio it no longer uses, then saves whatever is missing. */
+  async function handleSync(): Promise<void> {
+    if (downloading) return;
+    downloading = true;
+    setButton(true, 'Checking…');
+    for (const id of ['offline-error', 'offline-done']) document.getElementById(id)?.setAttribute('hidden', '');
+    const result = await loadSet();
+    if (!alive) return;
+    if (result.offline) {
+      // Without the latest set nothing can be called outdated, so nothing is deleted.
+      downloading = false;
+      setButton(false);
+      showOnlineError(`Could not reach the server, so nothing was changed. Connect and tap again.${result.error ? ` [${result.error}]` : ''}`);
       return;
     }
-    downloading = true;
-    if (button) button.disabled = true;
-    if (buttonLabel) buttonLabel.textContent = 'Downloading…';
-    let completed = 0;
+    show(result);
+    setButton(true, 'Syncing…');
+    // Old files go first, which also makes room for the new ones.
+    const removed = await pruneAudioCache(allAudioKeys());
+    const songs = await missingSongs();
     let failed = 0;
     let firstError = '';
-    const total = songs.length;
-    for (const song of songs) {
+    for (const [index, song] of songs.entries()) {
       if (!alive) return;
-      setProgress(completed, total, `Downloading ${completed + 1} of ${total}: ${song.title || 'Untitled'}`);
+      setProgress(index, songs.length, `Downloading ${index + 1} of ${songs.length}: ${song.title || 'Untitled'}`);
       try {
         await downloadSongAudio(song);
       } catch (caught) {
         failed++;
         if (!firstError) firstError = errorMessage(caught, 'Download failed.');
       }
-      completed++;
       await refreshChecks();
-      if (!alive) return;
-      setProgress(completed, total, `Saved ${completed} of ${total}…`);
     }
     const medleyFailure = await saveMedleyAudio();
-    if (medleyFailure) showOnlineError(`The joined recording was not saved. ${medleyFailure}`);
+    if (!alive) return;
     downloading = false;
-    if (button) button.disabled = false;
-    if (buttonLabel) buttonLabel.textContent = 'Save offline';
-    if (progressWrap) progressWrap.hidden = true;
-    if (failed > 0) {
-      showOnlineError(`Saved ${total - failed} of ${total}; ${failed} failed. ${firstError}`);
-    } else if (doneEl) {
-      doneEl.hidden = false;
-      doneEl.textContent = `Saved ${total} song${total === 1 ? '' : 's'} for offline.`;
+    setButton(false);
+    const progress = document.getElementById('offline-progress');
+    if (progress) progress.hidden = true;
+    const cleaned = removed ? ` Removed ${removed} old file${removed === 1 ? '' : 's'}.` : '';
+    if (failed) {
+      showOnlineError(`Saved ${songs.length - failed} of ${songs.length}; ${failed} failed. ${firstError}${cleaned}`);
+    } else if (medleyFailure) {
+      showOnlineError(`The joined recording was not saved. ${medleyFailure}${cleaned}`);
+    } else {
+      const done = document.getElementById('offline-done');
+      if (done) {
+        done.hidden = false;
+        done.textContent = `${songs.length ? `Up to date. Saved ${songs.length} song${songs.length === 1 ? '' : 's'}.` : 'Already up to date.'}${cleaned}`;
+      }
     }
     await refreshChecks();
     await updateStatus();
@@ -299,6 +307,14 @@ export function mountSet(root: HTMLElement): () => void {
   async function load(): Promise<void> {
     const result = await loadSet();
     if (!alive) return;
+    show(result);
+    if (!result.offline) {
+      void pruneAudioCache(allAudioKeys());
+      void autoSync();
+    }
+  }
+
+  function show(result: Awaited<ReturnType<typeof loadSet>>): void {
     currentSet = result.set;
     const { set, offline } = result;
     const tapes = set.songs
@@ -328,7 +344,6 @@ export function mountSet(root: HTMLElement): () => void {
         </a>`;
       })
       .join('');
-    const hasAudio = allSongs(set).some((song) => songAudioKeys(song).length > 0);
     const community = set.community ?? [];
     const communityList = community
       .map((song) => {
@@ -346,7 +361,7 @@ export function mountSet(root: HTMLElement): () => void {
           </div>
           <a class="btn icon-btn admin-link" href="/admin" data-nav aria-label="Admin" title="Admin">${icon(icons.admin, 18)}</a>
         </div>
-        <div class="set-actions"><button type="button" class="btn" id="download-offline" ${hasAudio ? '' : 'disabled'}>${icon(icons.download)} <span>Save offline</span></button>
+        <div class="set-actions"><button type="button" class="btn" id="download-offline">${icon(icons.download)} <span>Download &amp; sync</span></button>
           ${set.songs.length ? '<button type="button" class="btn" id="view-toggle"></button>' : ''}
         </div>
         <div class="offline-status" id="offline-status" role="status" hidden></div>
@@ -366,7 +381,7 @@ export function mountSet(root: HTMLElement): () => void {
         </section>
       </main>`;
     document.getElementById('download-offline')?.addEventListener('click', () => {
-      void handleDownload();
+      void handleSync();
     });
     document.getElementById('view-toggle')?.addEventListener('click', toggleView);
     fitStrip();
@@ -377,11 +392,7 @@ export function mountSet(root: HTMLElement): () => void {
       resizeObserver.observe(stripEl);
     }
     void refreshChecks();
-    void updateStatus();
-    if (!offline) {
-      void pruneAudioCache(allAudioKeys());
-      void autoSync();
-    }
+    void updateStatus(downloading);
   }
 
   void load();
