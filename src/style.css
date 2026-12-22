@@ -1654,3 +1654,33 @@ textarea {
 .song-head h1 + p {
   margin-top: 6px;
 }
+
+.medley-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.medley-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.medley-row [aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.medley-controls p {
+  margin: 0;
+}
+
+.medley-part h3 {
+  margin: 8px 0;
+  font-size: 14px;
+  color: var(--accent);
+  scroll-margin-top: 16px;
+}

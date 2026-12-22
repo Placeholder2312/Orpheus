@@ -19,6 +19,21 @@ import { defaultMix, readMix, volumeToGain, writeMix, type MixLevels } from './m
 import { PART_LABEL, PART_ORDER, partKey, type PartKind } from './parts';
 import { RootTone, rootFrequency, rootNoteName } from './tone';
 import type { OrpheusSet, Song } from './types';
+import { sectionAt } from './medley';
+import { MEDLEY_RATE } from './medley';
+import {
+  buildMedley,
+  forgetFailures,
+  markLoading,
+  medleyControlsHtml,
+  medleyLoaders,
+  medleyParts,
+  medleySections,
+  recordFailure,
+  storeChoice,
+  type MedleyState,
+} from './medleyView';
+import { saveMedley } from './data';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
 
 const ARTWORK = [
@@ -67,6 +82,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let alive = true;
   let player: TrackPlayer | null = null;
   let song: Song | null = null;
+  let medley: MedleyState | null = null; // set when linked songs are played as one
+  let section = { song: 0, inChange: false };
+  let repeat: number | null = null; // the change being repeated
+  let lowMemory = ''; // medley id, when this phone had to fall back to one song at a time
   let accidentals: OrpheusSet['accidentals'] = 'sharp';
   let a4 = 440;
   let shift = 0;
@@ -177,26 +196,37 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     return 'Ready';
   }
 
+  /** The song whose key applies now: in a medley, the part being played. */
+  function keySong(): Song | null {
+    return medley ? medley.chain[section.song] : song;
+  }
+
   function effectiveKeyText(): string {
-    if (!song) return 'No key';
-    const key = songKey(song);
+    const current = keySong();
+    if (!current) return 'No key';
+    const key = songKey(current);
     if (!key) return 'No key';
     return keyLabel(shiftKey(key, shift), accidentals);
   }
 
   function shiftText(): string {
-    if (!song) return '';
-    const key = songKey(song);
-    if (!key) return 'No key set for this song';
+    const current = keySong();
+    if (!current) return '';
+    const key = songKey(current);
+    const now = medley
+      ? `${section.inChange ? 'Transition from' : 'Now:'} ${current.title || 'Untitled'}`
+      : '';
+    if (!key) return now || 'No key set for this song';
     const original = keyLabel(key, accidentals);
-    if (shift === 0) return '';
+    if (shift === 0) return now;
     const steps = Math.abs(shift);
-    return `Original ${original} · ${shift > 0 ? 'up' : 'down'} ${steps} semitone${steps === 1 ? '' : 's'}`;
+    return `${now ? `${now} · ` : ''}Original ${original} · ${shift > 0 ? 'up' : 'down'} ${steps} semitone${steps === 1 ? '' : 's'}`;
   }
 
   function rootPitchClass(): number | null {
-    if (!song) return null;
-    const key = songKey(song);
+    const current = keySong();
+    if (!current) return null;
+    const key = songKey(current);
     return key ? shiftKey(key, shift).tonic : null;
   }
 
@@ -237,7 +267,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (keyEl) keyEl.textContent = effectiveKeyText();
     const textEl = document.getElementById('shift-text');
     if (textEl) textEl.textContent = shiftText();
-    const key = songKey(song);
+    const key = songKey(keySong() ?? song);
     const down = document.getElementById('shift-down') as HTMLButtonElement | null;
     const up = document.getElementById('shift-up') as HTMLButtonElement | null;
     if (down) down.disabled = !key || shift <= MIN_SHIFT;
@@ -271,6 +301,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
   /** Parts that get a slider: only the ones the song has. */
   function mixerParts(current: Song): PartKind[] {
+    if (medley) return medleyParts(medley);
     return PART_ORDER.filter((kind) => partKey(current, kind) !== '');
   }
 
@@ -288,7 +319,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     // Order is Vocals, Guitar, Track.
     return `<div class="mixer">
       ${mixerParts(song).map(row).join('')}
-      ${mixerParts(song).includes('vocals') ? '<p class="muted small mix-help">Vocals is the singer\'s voice. Turn it down to sing it yourself, or up to follow along.</p>' : ''}
+      ${!medley && mixerParts(song).includes('vocals') ? '<p class="muted small mix-help">Vocals is the singer\'s voice. Turn it down to sing it yourself, or up to follow along.</p>' : ''}
     </div>`;
   }
 
@@ -341,7 +372,62 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       const key = song ? partKey(song, kind) : '';
       return key ? () => fetchAudioBytes(key) : null;
     };
+    if (medley) {
+      const current = player;
+      if (!current.duration) markLoading(medley.id, true);
+      void current.toggle(medleyLoaders(medley, (plan) => current.setPlan(plan)));
+      return;
+    }
     void player.toggle({ vocals: keyOf('vocals'), guitar: keyOf('guitar'), track: keyOf('track') });
+  }
+
+  function medleyLyricsHtml(current: MedleyState): string {
+    const body = medleySections(current)
+      .map((part) => `<div class="medley-part" data-section="${part.key}"><h3>${esc(part.heading)}</h3>${lyricsBodyHtml(part.text) || '<p class="muted small">No lyrics yet.</p>'}</div>`)
+      .join('');
+    return `<section class="card lyrics-card" id="lyrics-card">${body}
+      <div class="lyrics-head"><button type="button" class="lyrics-edit-btn" id="lyrics-edit">${icon(icons.edit, 14)} <span>Edit lyrics</span></button></div>
+    </section>`;
+  }
+
+  function openMedleyEditor(current: MedleyState): void {
+    const card = document.getElementById('lyrics-card');
+    if (!card) return;
+    const parts = medleySections(current);
+    card.innerHTML = `<p class="label">Edit lyrics · everyone will see your changes</p>
+      ${parts.map((part) => `<label class="label" for="ly-${part.key}">${esc(part.heading)}</label><textarea id="ly-${part.key}" class="lyrics-edit" rows="${part.list === 'songs' ? 10 : 5}" spellcheck="false">${esc(part.text)}</textarea>`).join('')}
+      <div id="lyrics-error" class="error" role="alert" hidden></div>
+      <div class="lyrics-actions">
+        <button type="button" class="primary" id="lyrics-save">${icon(icons.save, 18)} <span>Save</span></button>
+        <button type="button" class="btn" id="lyrics-cancel">Cancel</button>
+      </div>`;
+    const save = document.getElementById('lyrics-save') as HTMLButtonElement;
+    document.getElementById('lyrics-cancel')?.addEventListener('click', closeLyricsEditor);
+    save.addEventListener('click', () => {
+      const text = { songs: [] as string[], changes: [] as string[] };
+      for (const part of parts) {
+        const area = document.getElementById(`ly-${part.key}`) as HTMLTextAreaElement;
+        const value = area.value.replace(/[ \t]+$/gm, '').trim();
+        // Unchanged song words stay linked to the song, so later edits there still show up.
+        text[part.list][part.index] = part.list === 'songs' && value === current.chain[part.index].lyrics.trim() ? '' : value;
+      }
+      save.disabled = true;
+      void saveMedley(current.id, { text }).then(
+        (saved) => {
+          if (!alive) return;
+          current.text = saved.text;
+          closeLyricsEditor();
+        },
+        (caught: unknown) => {
+          const errorEl = document.getElementById('lyrics-error');
+          if (errorEl) {
+            errorEl.hidden = false;
+            errorEl.textContent = errorMessage(caught, 'Could not save the lyrics.');
+          }
+          save.disabled = false;
+        },
+      );
+    });
   }
 
   function bindLyricsEdit(): void {
@@ -351,12 +437,16 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   function closeLyricsEditor(): void {
     const card = document.getElementById('lyrics-card');
     if (!card || !song) return;
-    card.outerHTML = lyricsCardHtml(song.lyrics);
+    card.outerHTML = medley ? medleyLyricsHtml(medley) : lyricsCardHtml(song.lyrics);
     bindLyricsEdit();
   }
 
   /** Lets a singer change the shared lyrics, for example to drop a verse. */
   function openLyricsEditor(): void {
+    if (medley) {
+      openMedleyEditor(medley);
+      return;
+    }
     const card = document.getElementById('lyrics-card');
     if (!card || !song) return;
     card.innerHTML = `<label class="label" for="lyrics-text">${song.lyrics.trim() ? 'Edit' : 'Add'} lyrics · everyone will see your changes</label>
@@ -407,7 +497,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     shift = clamped;
     stopRootTone();
     storeShift(song.id, shift);
-    player?.setShift(baseShift(song) + shift);
+    player?.setShift((medley ? 0 : baseShift(song)) + shift);
     const notice = document.getElementById('shift-notice');
     if (notice) notice.hidden = true;
     syncShiftUi();
@@ -424,6 +514,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         <section class="song-head">
           <h1>${esc(song.title || 'Untitled')}</h1>
           <p class="muted">${song.singers.length ? esc(song.singers.join(', ')) : 'No singers'}</p>
+          ${medley ? `<p class="muted small">${medley.chain.length} songs played as one · <a href="/song/${encodeURIComponent(songId)}?single=1" data-nav>Practise one song at a time</a></p>` : ''}
+          ${lowMemory ? '<div class="warning-line">This phone is low on memory, so these songs open one at a time. <button type="button" class="btn small-btn" id="medley-retry">Try together again</button></div>' : ''}
           <div class="muted small key-caption">Your key</div>
           <div class="key-display" id="key-display">${esc(effectiveKeyText())}</div>
           <div class="shift-text" id="shift-text">${esc(shiftText())}</div>
@@ -447,10 +539,11 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           <div class="time-row muted small"><span id="current-time">${formatTime(startPosition)}</span><span id="total-time">${formatTime(total)}</span></div>
           <div id="player-status" class="muted small" role="status">Ready</div>
           <div id="player-error" class="error" role="alert" hidden></div>
+          ${medley ? medleyControlsHtml(medley) : ''}
           ${renderMixer()}
           <div id="player-notice" class="warning-line" role="status" hidden></div>
         </section>
-        ${lyricsCardHtml(song.lyrics)}
+        ${medley ? medleyLyricsHtml(medley) : lyricsCardHtml(song.lyrics)}
       </main>`;
 
     bindLyricsEdit();
@@ -537,26 +630,98 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     });
     syncShiftUi();
     attachMixer();
+    attachMedley();
   }
 
-  void (async () => {
-    const { set } = await loadSet();
-    if (!alive) return;
-    accidentals = set.accidentals;
-    a4 = set.a4;
-    const found = allSongs(set).find((item) => item.id === songId);
-    if (!found) {
-      renderMissing();
+  function playFrom(seconds: number): void {
+    if (!player || player.isBusy) return;
+    player.seek(seconds);
+    if (!player.isPlaying) togglePlayback();
+  }
+
+  function setRepeat(index: number | null): void {
+    repeat = index;
+    document.querySelectorAll<HTMLButtonElement>('[data-change]').forEach((button) => {
+      const on = Number(button.dataset.change) === index;
+      button.setAttribute('aria-pressed', String(on));
+      button.textContent = on ? 'Stop repeating' : `Repeat change ${medley && medley.marks.length > 1 ? Number(button.dataset.change) + 1 : ''}`;
+    });
+  }
+
+  function attachMedley(): void {
+    document.getElementById('medley-retry')?.addEventListener('click', () => {
+      forgetFailures(lowMemory);
+      start();
+    });
+    if (!medley) return;
+    const current = medley;
+    document.querySelectorAll<HTMLButtonElement>('[data-jump]').forEach((button) => {
+      button.addEventListener('click', () => {
+        setRepeat(null);
+        const index = Number(button.dataset.jump);
+        playFrom(index === 0 ? 0 : current.marks[index - 1].next);
+      });
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-change]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const index = Number(button.dataset.change);
+        if (repeat === index) {
+          setRepeat(null);
+          return;
+        }
+        setRepeat(index);
+        playFrom(Math.max(0, current.marks[index].start - 10));
+      });
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-part]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const kind = button.dataset.part as PartKind;
+        if (kind === current.chosen || player?.isBusy) return;
+        current.chosen = kind;
+        storeChoice(current.id, kind);
+        // A new player drops the old recording from memory before the next one is loaded.
+        const at = player?.currentTime() ?? 0;
+        setRepeat(null);
+        player?.destroy();
+        wavePeaks = null;
+        player = createPlayer();
+        player.setShift(shift);
+        player.seek(at);
+        startPosition = at;
+        applyMix();
+        renderSong();
+        updateControls('idle');
+      });
+    });
+  }
+
+  /** Follows the music through the medley: key, hold-to-hear note and lyrics. */
+  function followSection(time: number): void {
+    if (!medley) return;
+    if (repeat !== null && player?.isPlaying && time >= medley.marks[repeat].next + 10) {
+      player.seek(Math.max(0, medley.marks[repeat].start - 10));
       return;
     }
-    song = found;
-    shift = getStoredShift(found.id);
-    mix = readMix(found.id);
-    const paintWave = (time: number, duration: number): void => {
-      const canvas = document.getElementById('wave') as HTMLCanvasElement | null;
-      if (canvas) drawWaveform(canvas, wavePeaks, duration > 0 ? time / duration : 0);
-    };
-    player = new TrackPlayer({
+    const next = sectionAt(medley.marks, time);
+    if (next.song === section.song && next.inChange === section.inChange) return;
+    section = next;
+    stopRootTone();
+    syncShiftUi();
+    const target = document.querySelector<HTMLElement>(`[data-section="${next.inChange ? 'change' : 'song'}-${next.song}"]`);
+    const card = document.getElementById('lyrics-card');
+    // Only move the page when the singer is already reading the lyrics.
+    if (target && card && player?.isPlaying && card.getBoundingClientRect().top < window.innerHeight * 0.5) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function paintWave(time: number, duration: number): void {
+    const canvas = document.getElementById('wave') as HTMLCanvasElement | null;
+    if (canvas) drawWaveform(canvas, wavePeaks, duration > 0 ? time / duration : 0);
+  }
+
+  function createPlayer(): TrackPlayer {
+    return new TrackPlayer({
       onWaveform: (peaks) => {
         wavePeaks = peaks;
         const seekEl = document.getElementById('seek') as HTMLInputElement | null;
@@ -566,6 +731,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         if (!alive) return;
         updateControls(state);
         setMediaPlayback(state);
+        // Loading finished without the tab dying, so the next visit can trust this memory level.
+        if (medley && (state === 'playing' || state === 'paused' || state === 'error')) markLoading(medley.id, false);
         if (state === 'playing') void acquireWakeLock();
         else if (state === 'paused' || state === 'ended' || state === 'error') void releaseWakeLock();
         if (state === 'error') {
@@ -575,6 +742,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       onTime: (time, duration) => {
         if (!alive) return;
         paintWave(time, duration || song?.duration || 0);
+        followSection(time);
         if (dragging) return;
         const seek = document.getElementById('seek') as HTMLInputElement | null;
         const current = document.getElementById('current-time');
@@ -603,6 +771,11 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       onError: (message) => {
         if (!alive) return;
         showError(errorMessage(message, 'Playback failed.'));
+        // Not a download problem: assume memory, and load less next time.
+        if (medley && !/\[[PD]-/.test(message)) {
+          recordFailure(medley.id);
+          showError(`${message} Tap the Set tab and open the song again to load less.`);
+        }
       },
       onNotice: (message) => {
         if (!alive) return;
@@ -612,9 +785,33 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           notice.textContent = message;
         }
       },
-    });
-    player.setShift(baseShift(found) + shift);
-    startPosition = getStoredPosition(found.id, found.duration);
+    }, medley ? MEDLEY_RATE : undefined);
+  }
+
+  async function load(): Promise<void> {
+    const { set } = await loadSet();
+    if (!alive) return;
+    accidentals = set.accidentals;
+    a4 = set.a4;
+    const found = allSongs(set).find((item) => item.id === songId);
+    if (!found) {
+      renderMissing();
+      return;
+    }
+    if (!new URLSearchParams(location.search).has('single')) medley = buildMedley(set, found.id);
+    if (medley && medley.level === 2) {
+      lowMemory = medley.id;
+      medley = null;
+    }
+    const shown = medley ? medley.song : found;
+    song = shown;
+    shift = getStoredShift(shown.id);
+    mix = readMix(shown.id);
+    section = { song: 0, inChange: false };
+    player = createPlayer();
+    player.setShift((medley ? 0 : baseShift(found)) + shift);
+    startPosition = getStoredPosition(shown.id, shown.duration);
+    if (medley) section = sectionAt(medley.marks, startPosition);
     if (startPosition > 0) player.seek(startPosition);
     applyMix();
     renderSong();
@@ -633,9 +830,25 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         // action handlers unsupported
       }
     }
-  })();
+  }
+
+  function start(): void {
+    player?.destroy();
+    player = null;
+    lowMemory = '';
+    medley = null;
+    void load();
+  }
+
+  const onPageHide = (): void => {
+    if (medley) markLoading(medley.id, false); // leaving normally is not a crash
+  };
+  window.addEventListener('pagehide', onPageHide);
+  void load();
 
   return () => {
+    onPageHide();
+    window.removeEventListener('pagehide', onPageHide);
     alive = false;
     document.removeEventListener('visibilitychange', onVisibility);
     if (song && player) storePosition(song.id, player.currentTime(), player.duration || song.duration);
