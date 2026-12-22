@@ -19,6 +19,7 @@ import { PART_LABEL, PART_ORDER, REQUIRED_PART, partsOf, type PartKind } from '.
 import type { Accidentals, OrpheusSet, Song } from './types';
 import { errorCode } from './errors';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
+import { createMedleyPanel } from './medleyAdmin';
 
 const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -142,6 +143,7 @@ function noteNames(accidentals: Accidentals): string[] {
 
 export function mountAdmin(root: HTMLElement): () => void {
   let alive = true;
+  const medleyPanel = createMedleyPanel(() => password);
   let password = getStoredPassword();
   let set: OrpheusSet | null = null;
   let loading = false;
@@ -483,6 +485,11 @@ export function mountAdmin(root: HTMLElement): () => void {
 
     if (!set) return;
     attachSetActions();
+    const slot = root.querySelector('#medley-slot');
+    if (slot && set) {
+      slot.replaceWith(medleyPanel.element); // the same node each time, so uploads in progress survive
+      medleyPanel.update(set.songs);
+    }
     bindDetectActions(root);
   }
 
@@ -536,6 +543,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       </ul>
       ${current.songs.length === 0 && !newEditor ? '<div class="empty muted">No songs yet. Add the first one.</div>' : ''}
     </section>
+    <div id="medley-slot"></div>
     ${communityCard(current)}`;
   }
 
