@@ -2225,3 +2225,6 @@ textarea {
 .gap-title {
   margin: 14px 0 2px;
 }
+
+.no-hints .stage-cap,.no-hints .stage-next,.no-hints #note-line{display:none}
+.stage-lyrics-off{flex:1}

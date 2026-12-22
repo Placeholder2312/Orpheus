@@ -19,6 +19,9 @@ const NOTE_LENGTH_MS = 2600;
 interface Settings {
   guide: boolean;
   note: boolean;
+  /** Helper text: next-up line, button labels, "starts by itself". */
+  hints: boolean;
+  lyrics: boolean;
   gap: number;
   /** Pause after a given song (by id), when it differs from the usual one. */
   gaps: Record<string, number>;
@@ -30,12 +33,12 @@ function cleanGap(value: unknown, fallback: number): number {
 }
 
 function readSettings(): Settings {
-  const fallback: Settings = { guide: false, note: true, gap: 5, gaps: {} };
+  const fallback: Settings = { guide: false, note: true, hints: true, lyrics: true, gap: 5, gaps: {} };
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null') as Partial<Settings> | null;
     const gaps: Record<string, number> = {};
     for (const [id, value] of Object.entries(raw?.gaps ?? {})) gaps[id] = cleanGap(value, fallback.gap);
-    return { guide: raw?.guide === true, note: raw?.note !== false, gap: cleanGap(raw?.gap, fallback.gap), gaps };
+    return { guide: raw?.guide === true, note: raw?.note !== false, hints: raw?.hints !== false, lyrics: raw?.lyrics !== false, gap: cleanGap(raw?.gap, fallback.gap), gaps };
   } catch {
     return fallback;
   }
@@ -145,6 +148,8 @@ export function mountPerform(root: HTMLElement): () => void {
       <details class="stage-settings">
         <summary>Settings</summary>
         <label class="check-field"><input type="checkbox" id="opt-guide" ${settings.guide ? 'checked' : ''}><span>Also play the singer's voice</span></label>
+        <label class="check-field"><input type="checkbox" id="opt-hints" ${settings.hints ? 'checked' : ''}><span>Show hints (next song, button names)</span></label>
+        <label class="check-field"><input type="checkbox" id="opt-lyrics" ${settings.lyrics ? 'checked' : ''}><span>Show lyrics on screen</span></label>
         <label class="check-field"><input type="checkbox" id="opt-note" ${settings.note ? 'checked' : ''}><span>Play the starting note before each song</span></label>
         ${stepper('Pause between songs', 'data-usual="1"')}
         ${perSong ? `<p class="muted small gap-title">Or choose a different pause for one song</p>${perSong}` : ''}
@@ -154,6 +159,12 @@ export function mountPerform(root: HTMLElement): () => void {
       settings = { ...settings, guide: (e.target as HTMLInputElement).checked };
       writeSettings(settings);
     });
+    for (const [id, key] of [['opt-hints', 'hints'], ['opt-lyrics', 'lyrics']] as const) {
+      document.getElementById(id)?.addEventListener('change', (e) => {
+        settings = { ...settings, [key]: (e.target as HTMLInputElement).checked };
+        writeSettings(settings);
+      });
+    }
     document.getElementById('opt-note')?.addEventListener('change', (e) => {
       settings = { ...settings, note: (e.target as HTMLInputElement).checked };
       writeSettings(settings);
@@ -215,7 +226,7 @@ export function mountPerform(root: HTMLElement): () => void {
     const song = songs[index];
     const next = songs[index + 1];
     const lyrics = (song.lyrics ?? '').trim();
-    root.innerHTML = `<main class="stage stage-live">
+    root.innerHTML = `<main class="stage stage-live${settings.hints ? '' : ' no-hints'}">
       <div class="stage-top">
         <button type="button" class="stage-end" id="end-show">End show</button>
         <span class="muted small" id="stage-left"></span>
@@ -227,7 +238,7 @@ export function mountPerform(root: HTMLElement): () => void {
         <div class="stage-keyline"><span class="stage-key">${esc(keyText(song) || 'No key')}</span><span class="stage-time"><span id="st-cur">0:00</span> / ${formatTime(song.duration || 0)}</span></div>
         <p class="stage-notice" id="stage-notice" hidden></p>
       </section>
-      <section class="stage-lyrics" id="stage-lyrics" tabindex="0">${lyrics ? lyricsBodyHtml(lyrics) : '<p class="muted">No lyrics for this song.</p>'}</section>
+      ${settings.lyrics ? `<section class="stage-lyrics" id="stage-lyrics" tabindex="0">${lyrics ? lyricsBodyHtml(lyrics) : '<p class="muted">No lyrics for this song.</p>'}</section>` : '<div class="stage-lyrics-off"></div>'}
       <footer class="stage-bar">
         <p class="stage-next muted">${next ? `Next: ${esc(next.title || 'Untitled')}${keyText(next) ? ` · ${esc(keyText(next))}` : ''}` : 'Last song of the show'}</p>
         <div class="stage-controls">
@@ -253,7 +264,7 @@ export function mountPerform(root: HTMLElement): () => void {
     phase = 'interlude';
     const song = songs[index];
     const key = keyText(song);
-    root.innerHTML = `<main class="stage stage-live stage-between">
+    root.innerHTML = `<main class="stage stage-live stage-between${settings.hints ? '' : ' no-hints'}">
       <div class="stage-top">
         <button type="button" class="stage-end" id="end-show">End show</button>
         <span class="muted small" id="stage-left"></span>
