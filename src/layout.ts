@@ -97,17 +97,22 @@ export interface SetLayout {
  * Horizontal: boxes side by side, width follows song length.
  * Vertical: boxes stacked, height follows song length, full width.
  */
+/** A gap can shrink to nothing but never grow: positive values are ignored. */
+function clampExtra(value: number | undefined): number {
+  return Math.max(-BOX_GAP, Math.min(0, value ?? 0));
+}
+
 export function layoutSet(
   view: SetView,
   durations: readonly number[],
   available: number,
-  /** Extra horizontal room after box i (for a transition tape); ignored in the vertical view. */
+  /** Change to the gap after box i; negative pulls songs linked by a transition closer together. */
   extraGaps: readonly number[] = [],
 ): SetLayout {
   const inset = 0;
   const room = Math.max(0, available - inset * 2);
   if (view === 'horizontal') {
-    const extra = durations.map((_, i) => (i < durations.length - 1 ? Math.max(0, extraGaps[i] ?? 0) : 0));
+    const extra = durations.map((_, i) => (i < durations.length - 1 ? clampExtra(extraGaps[i]) : 0));
     const extraTotal = extra.reduce((sum, value) => sum + value, 0);
     const widths = fitBoxWidths(durations, Math.max(0, room - extraTotal), BOX_GAP);
     let x = inset;
@@ -120,11 +125,11 @@ export function layoutSet(
     return { boxes, width: Math.max(available, end), height: HORIZONTAL_BOX_HEIGHT + inset * 2 };
   }
   let y = inset;
-  const boxes = durations.map((duration) => {
+  const boxes = durations.map((duration, index) => {
     const seconds = Number.isFinite(duration) && duration > 0 ? duration : 0;
     const height = Math.max(VERTICAL_MIN_HEIGHT, Math.ceil(seconds * VERTICAL_PX_PER_SECOND));
     const rect = { left: inset, top: y, width: room, height };
-    y += height + BOX_GAP;
+    y += height + BOX_GAP + (index < durations.length - 1 ? clampExtra(extraGaps[index]) : 0);
     return rect;
   });
   const end = boxes.length ? y - BOX_GAP + inset : inset * 2;

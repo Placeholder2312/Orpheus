@@ -41,14 +41,12 @@ export function mountSet(root: HTMLElement): () => void {
     strip.classList.toggle('vertical', view === 'vertical');
     if (view === 'vertical') strip.scrollLeft = 0;
     const boxes = Array.from(track.querySelectorAll<HTMLElement>('.song-box'));
-    // In the horizontal view the chip sits in its own widened gap, clear of both boxes.
+    // Songs joined by a transition sit closer together than the rest, with the chip on the join.
     const extraGaps: number[] = boxes.map(() => 0);
-    if (view === 'horizontal') {
-      track.querySelectorAll<HTMLElement>('.transition-tape').forEach((tape) => {
-        const i = Number(tape.dataset.after);
-        if (i >= 0 && i < extraGaps.length) extraGaps[i] = Math.max(0, tape.offsetWidth - BOX_GAP + 8);
-      });
-    }
+    track.querySelectorAll<HTMLElement>('.transition-tape').forEach((tape) => {
+      const i = Number(tape.dataset.after);
+      if (i >= 0 && i < extraGaps.length) extraGaps[i] = -(BOX_GAP - 2);
+    });
     const layout = layoutSet(
       view,
       boxes.map((box) => Number(box.dataset.duration) || 0),
@@ -283,7 +281,7 @@ export function mountSet(root: HTMLElement): () => void {
     const tapes = set.songs
       .map((song, index) =>
         song.transition && index < set.songs.length - 1
-          ? `<span class="transition-tape" data-after="${index}" aria-label="Transition into ${esc(set.songs[index + 1].title || 'the next song')}">${icon(icons.next, 14)}</span>`
+          ? `<span class="transition-tape" data-after="${index}" aria-label="Transition into ${esc(set.songs[index + 1].title || 'the next song')}">${icon(icons.next, 12)}</span>`
           : '',
       )
       .join('');
