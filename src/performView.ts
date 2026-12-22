@@ -471,9 +471,14 @@ export function mountPerform(root: HTMLElement): () => void {
         }, NOTE_START_MS + NOTE_LENGTH_MS),
       );
     }
+    let last = Date.now();
     tick = window.setInterval(() => {
+      const now = Date.now();
+      // Count real elapsed time, so a throttled timer (phone dimmed) cannot stretch the pause.
+      const elapsed = Math.max(1, Math.round((now - last) / 1000));
+      last = now;
       if (held) return;
-      countdown -= 1;
+      countdown -= elapsed;
       const num = document.getElementById('ring-num');
       const bar = document.getElementById('ring-bar');
       if (num) num.textContent = String(Math.max(0, countdown));
