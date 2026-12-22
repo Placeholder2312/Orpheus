@@ -1613,3 +1613,12 @@ textarea {
   --wave-done: rgba(214, 255, 74, 0.55);
   pointer-events: none;
 }
+
+#root-tone-hint:empty,
+.shift-text:empty {
+  display: none;
+}
+
+.wave:not(.on) {
+  display: none;
+}

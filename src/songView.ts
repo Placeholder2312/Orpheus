@@ -185,7 +185,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const key = songKey(song);
     if (!key) return 'No key set for this song';
     const original = keyLabel(key, accidentals);
-    if (shift === 0) return `Original key · tap Lower or Higher to change`;
+    if (shift === 0) return '';
     const steps = Math.abs(shift);
     return `Original ${original} · ${shift > 0 ? 'up' : 'down'} ${steps} semitone${steps === 1 ? '' : 's'}`;
   }
@@ -224,7 +224,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     }
     button.textContent = `Hold to hear ${rootNoteName(pc, accidentals)}`;
     button.disabled = !player || player.isBusy || player.isPlaying;
-    if (hint) hint.textContent = 'Hold the button to hear your starting note.';
+    if (hint) hint.textContent = '';
   }
 
   function syncShiftUi(): void {
@@ -414,7 +414,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const total = song.duration > 0 ? song.duration : 0;
     const rootPc = rootPitchClass();
     const rootLabel = rootPc === null ? 'Hold to hear —' : `Hold to hear ${rootNoteName(rootPc, accidentals)}`;
-    const rootHint = rootPc === null ? 'No key set for this song.' : 'Hold the button to hear your starting note.';
+    const rootHint = rootPc === null ? 'No key set for this song.' : '';
     root.innerHTML = `${topBar('set', pitchHref)}
       <main class="page">
         <section class="song-head">

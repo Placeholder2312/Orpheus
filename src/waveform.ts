@@ -22,6 +22,7 @@ export function computePeaks(buffer: AudioBuffer, bins = 72): Float32Array {
 }
 
 export function drawWaveform(canvas: HTMLCanvasElement, peaks: Float32Array | null, progress: number): void {
+  canvas.classList.toggle('on', !!peaks);
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
   const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
