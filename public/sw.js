@@ -1,4 +1,6 @@
 const SHELL_CACHE = 'orpheus-shell-v9';
+// Filled in by the build (vite.config.ts).
+const PRECACHE = [];
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -6,16 +8,8 @@ self.addEventListener('install', (event) => {
     (async () => {
       const cache = await caches.open(SHELL_CACHE);
       await cache.addAll(CORE);
-      try {
-        const indexResponse = await fetch('/index.html', { cache: 'no-store' });
-        if (indexResponse.ok) {
-          const text = await indexResponse.clone().text();
-          const assets = Array.from(text.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)).map((m) => m[1]);
-          if (assets.length) await cache.addAll(assets);
-        }
-      } catch {
-        // runtime caching below will pick assets up
-      }
+      // All or nothing: a half-saved app would fail offline, so a failed install is tried again later.
+      await cache.addAll(PRECACHE);
       await self.skipWaiting();
     })(),
   );
@@ -30,6 +24,14 @@ self.addEventListener('activate', (event) => {
           .filter((key) => key.startsWith('orpheus-shell-') && key !== SHELL_CACHE)
           .map((key) => caches.delete(key)),
       );
+      // Drop files of earlier versions.
+      if (PRECACHE.length) {
+        const cache = await caches.open(SHELL_CACHE);
+        for (const request of await cache.keys()) {
+          const path = new URL(request.url).pathname;
+          if (path.startsWith('/assets/') && !PRECACHE.includes(path)) await cache.delete(request);
+        }
+      }
       await self.clients.claim();
     })(),
   );
@@ -67,7 +69,8 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     (async () => {
       const cache = await caches.open(SHELL_CACHE);
-      const cached = await cache.match(request);
+      // Fonts and module scripts are asked for with an Origin header; the saved copy still fits.
+      const cached = await cache.match(request, { ignoreVary: true });
       if (cached) return cached;
       try {
         const response = await fetch(request);

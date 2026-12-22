@@ -1,5 +1,6 @@
 /** Song-page pieces used only when linked songs are played as one. */
 import { fetchAudioBytes } from './data';
+import { decodeMono, joinSongs, toBuffer } from './medleyAudio';
 import { chainFor, joinedAudio, keyPlan, medleyId, memoryLevel, sharedParts, type Mark, type MemoryLevel } from './medley';
 import { baseShift, clampShift, getStoredShift } from './music';
 import { partKey, PART_LABEL, PART_ORDER, type PartKind } from './parts';
@@ -141,13 +142,11 @@ export function medleyLoaders(medley: MedleyState, onMarks: () => void): PlayerL
       load[kind] = () =>
         inTurn(async () => {
           onMarks();
-          const audio = await import('./medleyAudio');
-          return audio.toBuffer(await audio.decodeMono(await fetchAudioBytes(joinedKey)));
+          return toBuffer(await decodeMono(await fetchAudioBytes(joinedKey)));
         });
     } else {
       load[kind] = async () => {
-        const audio = await import('./medleyAudio');
-        const { buffer, joins } = await audio.joinSongs(
+        const { buffer, joins } = await joinSongs(
           medley.chain.map((song) => {
             const key = partKey(song, kind) || PART_ORDER.map((k) => partKey(song, k)).find(Boolean) || '';
             return () => fetchAudioBytes(key);
