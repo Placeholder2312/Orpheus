@@ -1928,9 +1928,6 @@ textarea {
   font-size: 15px;
 }
 
-.stage-options {
-  margin: 14px 0 6px;
-}
 
 .stage-ready .play-btn {
   margin-top: 12px;
@@ -2222,9 +2219,6 @@ textarea {
   white-space: nowrap;
 }
 
-.gap-title {
-  margin: 14px 0 2px;
-}
 
 .no-hints .stage-cap,.no-hints .stage-next,.no-hints #note-line{display:none}
 .stage-lyrics-off{flex:1}
