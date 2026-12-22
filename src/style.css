@@ -1714,15 +1714,12 @@ textarea {
 }
 
 .medley-part + .medley-part {
-  margin-top: 8px;
+  margin-top: 16px;
 }
 
-.medley-change {
-  border-left-color: #8f7a56;
-}
-
-.medley-change .lyrics {
-  color: #cdbd9c;
+.medley-part + .medley-change {
+  margin-top: 0;
+  padding-top: 14px;
 }
 
 .medley-song-1 {

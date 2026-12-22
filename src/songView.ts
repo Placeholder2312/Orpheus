@@ -424,12 +424,13 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   }
 
   function medleyLyricsHtml(current: MedleyState): string {
-    // No visible headings: the lyrics read in one go and a coloured edge shows which part is which.
+    // No visible headings: the lyrics read in one go and the coloured edge changes only between songs.
+    // A transition continues under the edge of the song it leads out of.
     const body = medleySections(current)
       .map((part) => {
         const text = lyricsBodyHtml(part.text);
         if (!text) return '';
-        return `<div class="medley-part medley-${part.list === 'changes' ? 'change' : `song-${part.index % 2}`}" data-section="${part.key}" role="group" aria-label="${esc(part.heading)}">${text}</div>`;
+        return `<div class="medley-part medley-song-${part.index % 2}${part.list === 'changes' ? ' medley-change' : ''}" data-section="${part.key}" role="group" aria-label="${esc(part.heading)}">${text}</div>`;
       })
       .join('') || '<p class="muted small">No lyrics yet.</p>';
     return `<section class="card lyrics-card" id="lyrics-card">${body}
