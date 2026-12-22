@@ -2148,3 +2148,43 @@ textarea {
     transition: none;
   }
 }
+
+.stage-gap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 4px 36px;
+}
+
+.gap-step {
+  width: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.gap-val {
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.stage-done {
+  min-height: 100dvh;
+  justify-content: center;
+  padding-bottom: 12vh;
+}
+
+.stage-wrap {
+  font-size: clamp(40px, 13vw, 56px);
+  line-height: 1.05;
+}
+
+.stage-ring.held {
+  opacity: 0.45;
+}
