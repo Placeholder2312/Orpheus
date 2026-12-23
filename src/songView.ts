@@ -290,11 +290,13 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
   function syncSongKeys(): void {
     if (!medley) return;
+    const texts = new Set<string>();
     medley.chain.forEach((item, i) => {
       const key = songKey(item);
       const label = document.querySelector(`[data-song-key="${i}"]`);
       const text = key ? keyLabel(shiftKey(key, shiftFor(i)), accidentals) : 'No key';
       if (label) label.textContent = text;
+      texts.add(text);
       const strip = document.querySelector(`[data-strip-key="${i}"]`);
       if (strip) strip.textContent = text;
       document.querySelector(`[data-seg="${i}"]`)?.classList.toggle('now', i === section.song);
@@ -303,6 +305,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         button.disabled = next < MIN_SHIFT || next > MAX_SHIFT;
       });
     });
+    const wrap = document.getElementById('key-strip-wrap');
+    if (wrap) wrap.hidden = texts.size <= 1; // same key all the way: nothing to show
     const reset = document.getElementById('song-keys-reset');
     if (reset) reset.hidden = !medley.offsets.some(Boolean);
     // Pitch check follows the song that is playing.

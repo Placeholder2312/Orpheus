@@ -191,7 +191,7 @@ export function keyStripHtml(medley: MedleyState): string {
   const zones = medley.marks
     .map((mark) => `<div class="key-zone" style="left:${pct(mark.start)};width:${pct(Math.max(0.5, mark.next - mark.start))}"></div><div class="key-switch" style="left:${pct(mark.next)}"></div>`)
     .join('');
-  return `<div class="key-strip" id="key-strip" role="img" aria-label="Where each song and its key starts">${blocks}${zones}</div><div class="key-legend muted small"><span class="key-legend-swatch"></span>Key changes at the line</div>`;
+  return `<div id="key-strip-wrap" hidden><div class="key-strip" id="key-strip" role="img" aria-label="Where each song and its key starts">${blocks}${zones}</div><div class="key-legend muted small"><span class="key-legend-swatch"></span>Key changes at the line</div></div>`;
 }
 
 export function medleyControlsHtml(medley: MedleyState): string {
