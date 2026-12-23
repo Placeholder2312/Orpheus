@@ -1468,7 +1468,7 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 4px;
   border: none;
   background: transparent;
@@ -1599,7 +1599,7 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 8px;
   color: var(--muted);
   text-decoration: none;
@@ -1712,7 +1712,8 @@ textarea {
 
 .song-keys summary {
   cursor: pointer;
-  padding: 8px 0;
+  padding: 12px 0;
+  line-height: 20px;
   color: var(--muted);
   font-size: 14px;
 }
@@ -2146,9 +2147,9 @@ textarea {
 
 
 .gap-step {
-  width: 40px;
-  min-width: 40px;
-  min-height: 40px;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -2202,9 +2203,7 @@ textarea {
 .gap-line .gap-name {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.3;
 }
 
 
@@ -2213,9 +2212,10 @@ textarea {
 .stage-gaprow{list-style:none;padding:0 0 0 30px;border-bottom:1px solid var(--line,#23262e)}
 .stage-gaprow .gap-line{padding:2px 0}
 .stage-gaprow .gap-name{font-size:.9rem;color:var(--muted,#9aa0ab)}
-.stage-gaprow .gap-step{width:40px;height:40px}
+.stage-gaprow .gap-step{width:44px;height:44px}
 
-.song-head .muted.small a{color:var(--muted);text-decoration:underline}
+/* padding on an inline link widens the touch area without moving anything */
+.song-head .muted.small a{color:var(--muted);text-decoration:underline;padding-block:15px}
 
 .status-line{margin:0;font-size:14px;color:var(--muted)}
 .status-line.ok{color:var(--accent)}
