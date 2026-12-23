@@ -2555,3 +2555,43 @@ textarea {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* Mashups: one titled, collapsed section below the songs; cards inside are flat rows. */
+.mashup-section > summary {
+  color: var(--text);
+  min-height: 48px;
+}
+.mashup-section > summary h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.mashup-section[open] > summary {
+  margin-bottom: 4px;
+}
+.mashup-body {
+  display: flex;
+  flex-direction: column;
+}
+.mashup-body > .warning-line {
+  margin: 0 0 12px;
+}
+.admin-page .mashup-section .medley-card {
+  padding: 16px 0 0;
+  margin: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.admin-page .mashup-section .medley-card + .medley-card {
+  margin-top: 16px;
+}
+.medley-card h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.mashup-more > summary {
+  padding: 0;
+}

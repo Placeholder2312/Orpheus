@@ -37,7 +37,13 @@ function linkProblems(songs: readonly Song[]): string[] {
 }
 
 export function createMedleyPanel(password: () => string): { element: HTMLElement; update: (songs: readonly Song[]) => void } {
-  const element = document.createElement('div');
+  const element = document.createElement('details');
+  element.className = 'card fold mashup-section';
+  element.hidden = true;
+  const body = document.createElement('div');
+  body.className = 'mashup-body';
+  const heading = document.createElement('summary');
+  element.append(heading, body);
   const drafts = new Map<string, Draft>();
   let saved: Record<string, Medley> = {};
   let chains: Song[][] = [];
@@ -94,10 +100,9 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
       .join('');
     const step = (title: string, content: string) => `<fieldset class="editor-step"><legend>${title}</legend>${content}</fieldset>`;
     const message = draft.message ? `<div class="notice" role="status">${esc(draft.message)}</div>` : '';
-    return `<section class="card medley-card" data-medley="${esc(id)}">
+    return `<section class="medley-card" data-medley="${esc(id)}">
       <div>
-        <h2>Mashup</h2>
-        <p class="muted small">${names.map(esc).join(' → ')}</p>
+        <h3>${names.map(esc).join(' → ')}</h3>
       </div>
       <p class="status-line ${saved[id]?.audio ? 'ok' : ''}">${saved[id]?.audio ? 'Using your joined recording.' : 'Plays one song after the other.'}</p>
       <details class="mashup-more fold"${saved[id]?.audio || first ? ' open' : ''}>
@@ -115,7 +120,9 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
 
   function render(chain?: Song[]): void {
     if (!chain) {
-      element.innerHTML = problems.map((text) => `<div class="warning-line">${esc(text)}</div>`).join('') + chains.map(cardHtml).join('');
+      element.hidden = !chains.length && !problems.length;
+      heading.innerHTML = `<h2>Mashups${chains.length ? ` (${chains.length})` : ''}</h2>`;
+      body.innerHTML = problems.map((text) => `<div class="warning-line">${esc(text)}</div>`).join('') + chains.map(cardHtml).join('');
       element.querySelectorAll<HTMLElement>('[data-medley]').forEach((card, i) => bind(card, chains[i]));
       return;
     }
