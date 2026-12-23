@@ -30,7 +30,7 @@ import {
   medleyPlan,
   medleySections,
   fullMix,
-  songKeysHtml,
+  medleyMoreHtml,
   keyStripHtml,
   recordFailure,
   storeChoice,
@@ -611,7 +611,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         <section class="song-head">
           <h1>${esc(song.title || 'Untitled')}</h1>
           <p class="muted">${song.singers.length ? esc(song.singers.join(', ')) : 'No singers'}</p>
-          ${medley ? `<p class="muted small">${medley.chain.length} songs played as one · <a href="/song/${encodeURIComponent(songId)}?single=1" data-nav>Practise one song at a time</a></p>` : ''}
+          ${medley ? `<p class="muted small">${medley.chain.length} songs played as one</p>` : ''}
           ${lowMemory ? '<div class="warning-line">This phone is low on memory, so these songs open one at a time. <button type="button" class="btn small-btn" id="medley-retry">Try together again</button></div>' : ''}
           <div class="muted small key-caption">Your key</div>
           <div class="key-display" id="key-display">${esc(effectiveKeyText())}</div>
@@ -620,7 +620,6 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
             <button type="button" class="shift-btn" id="shift-down" aria-label="Lower the key one semitone">${icon(icons.minus)} <span>Lower</span></button>
             <button type="button" class="shift-btn" id="shift-up" aria-label="Raise the key one semitone">${icon(icons.plus)} <span>Higher</span></button>
           </div>
-          ${medley ? songKeysHtml(medley) : ''}
           <div id="shift-notice" class="warning-line" role="status" hidden></div>
         </section>
         <section class="card root-tone-card">
@@ -642,6 +641,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           ${renderMixer()}
           <div id="player-notice" class="warning-line" role="status" hidden></div>
         </section>
+        ${medley ? medleyMoreHtml(medley, `/song/${encodeURIComponent(songId)}?single=1`) : ''}
         ${medley ? medleyLyricsHtml(medley) : lyricsCardHtml(song.lyrics)}
       </main>`;
 
@@ -740,6 +740,9 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
   function setRepeat(index: number | null): void {
     repeat = index;
+    // the section may be closed, so its title says when something is on
+    const summary = document.getElementById('more-summary');
+    if (summary) summary.textContent = index === null ? 'More' : 'More · Repeating the change';
     document.querySelectorAll<HTMLButtonElement>('[data-change]').forEach((button) => {
       const on = Number(button.dataset.change) === index;
       button.setAttribute('aria-pressed', String(on));

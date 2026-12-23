@@ -162,10 +162,9 @@ export function medleyLoaders(medley: MedleyState, onMarks: () => void): PlayerL
   return load;
 }
 
-/** Folded away by default: most singers only need the shared Lower / Higher. */
-export function songKeysHtml(medley: MedleyState): string {
-  return `<details class="song-keys" id="song-keys">
-    <summary>Change one song's key</summary>
+function songKeysHtml(medley: MedleyState): string {
+  return `<div class="song-keys">
+    <h2>Change one song's key</h2>
     <p class="muted small">Lower and Higher above move all songs together.</p>
     ${medley.chain
       .map(
@@ -177,7 +176,7 @@ export function songKeysHtml(medley: MedleyState): string {
       )
       .join('')}
     <button type="button" class="btn small-btn" id="song-keys-reset">Same change for all songs</button>
-  </details>`;
+  </div>`;
 }
 
 /** A bar under the seek line: one button per song to jump there, with its key, and a zone where the song changes. */
@@ -198,16 +197,23 @@ export function keyStripHtml(medley: MedleyState): string {
 }
 
 export function medleyControlsHtml(medley: MedleyState): string {
-  const changes = medley.marks
-    .map((_, i) => `<button type="button" class="btn small-btn" data-change="${i}" aria-pressed="false">Repeat change ${medley.marks.length > 1 ? i + 1 : ''}</button>`)
-    .join('');
   const note = medley.joined && medley.level > 0
       ? 'One recording plays at a time, to save this phone’s memory.'
     : '';
-  return `<div class="medley-controls">
+  return note ? `<div class="medley-controls"><p class="muted small">${note}</p></div>` : '';
+}
+
+/** Folded away by default: what a singer only sometimes needs. */
+export function medleyMoreHtml(medley: MedleyState, singleHref: string): string {
+  const changes = medley.marks
+    .map((_, i) => `<button type="button" class="btn small-btn" data-change="${i}" aria-pressed="false">Repeat change ${medley.marks.length > 1 ? i + 1 : ''}</button>`)
+    .join('');
+  return `<details class="medley-more">
+    <summary id="more-summary">More</summary>
     ${changes ? `<div class="medley-row">${changes}</div>` : ''}
-    ${note ? `<p class="muted small">${note}</p>` : ''}
-  </div>`;
+    ${songKeysHtml(medley)}
+    <a class="medley-single" href="${singleHref}" data-nav>Practise one song at a time</a>
+  </details>`;
 }
 
 interface Section {
