@@ -41,4 +41,4 @@ Mashup page:
 4. Show the "Vocals is the singer's voice" sentence only the first time, or remove it.
 5. Fold the two volume sliders into one "Mix" section.
 
-Elsewhere: remove "Unused MP3s." in the bin and the sentence under the Pitch heading.
+Elsewhere: remove "Unused MP3s." in the bin.
