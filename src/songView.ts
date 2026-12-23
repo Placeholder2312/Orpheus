@@ -31,6 +31,7 @@ import {
   medleySections,
   fullMix,
   songKeysHtml,
+  keyStripHtml,
   recordFailure,
   storeChoice,
   type MedleyState,
@@ -292,7 +293,11 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     medley.chain.forEach((item, i) => {
       const key = songKey(item);
       const label = document.querySelector(`[data-song-key="${i}"]`);
-      if (label) label.textContent = key ? keyLabel(shiftKey(key, shiftFor(i)), accidentals) : 'No key';
+      const text = key ? keyLabel(shiftKey(key, shiftFor(i)), accidentals) : 'No key';
+      if (label) label.textContent = text;
+      const strip = document.querySelector(`[data-strip-key="${i}"]`);
+      if (strip) strip.textContent = text;
+      document.querySelector(`[data-seg="${i}"]`)?.classList.toggle('now', i === section.song);
       document.querySelectorAll<HTMLButtonElement>(`[data-offset="${i}"]`).forEach((button) => {
         const next = shift + medley!.offsets[i] + Number(button.dataset.step);
         button.disabled = next < MIN_SHIFT || next > MAX_SHIFT;
@@ -627,6 +632,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           </button>
           <canvas id="wave" class="wave" aria-hidden="true"></canvas>
           <input id="seek" class="seek" type="range" min="0" max="${total}" step="0.01" value="${Math.min(startPosition, total)}" aria-label="Seek" />
+          ${medley ? keyStripHtml(medley) : ''}
           <div class="time-row muted small"><span id="current-time">${formatTime(startPosition)}</span><span id="total-time">${formatTime(total)}</span></div>
           <div id="player-status" class="muted small" role="status">Ready</div>
           <div id="player-error" class="error" role="alert" hidden></div>

@@ -180,6 +180,20 @@ export function songKeysHtml(medley: MedleyState): string {
   </details>`;
 }
 
+/** A bar under the seek line: one block per song with its key, and a zone where the key changes. */
+export function keyStripHtml(medley: MedleyState): string {
+  const total = medley.duration || 1;
+  const edges = [0, ...medley.marks.map((mark) => mark.next), total];
+  const pct = (n: number): string => `${Math.max(0, Math.min(100, (n / total) * 100)).toFixed(2)}%`;
+  const blocks = medley.chain
+    .map((_, i) => `<div class="key-seg" data-seg="${i}" style="left:${pct(edges[i])};width:${pct(edges[i + 1] - edges[i])}"><span data-strip-key="${i}"></span></div>`)
+    .join('');
+  const zones = medley.marks
+    .map((mark) => `<div class="key-zone" style="left:${pct(mark.start)};width:${pct(Math.max(0.5, mark.next - mark.start))}"></div><div class="key-switch" style="left:${pct(mark.next)}"></div>`)
+    .join('');
+  return `<div class="key-strip" id="key-strip" role="img" aria-label="Where each song and its key starts">${blocks}${zones}</div><div class="key-legend muted small"><span class="key-legend-swatch"></span>Key changes at the line</div>`;
+}
+
 export function medleyControlsHtml(medley: MedleyState): string {
   const songs = medley.chain
     .map((song, i) => `<button type="button" class="btn small-btn" data-jump="${i}">${esc(song.title || 'Untitled')}</button>`)
