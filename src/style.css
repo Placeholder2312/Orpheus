@@ -2229,9 +2229,9 @@ textarea {
 
 .song-head .muted.small a{color:var(--muted);text-decoration:underline}
 
-.link-row{list-style:none;display:flex;justify-content:center;margin:-2px 0}
-.link-btn{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:6px 14px;border-radius:999px;border:1px dashed var(--border);background:transparent;color:var(--muted);font-size:13px}
-.link-row.on .link-btn{border-style:solid;border-color:var(--accent);color:var(--accent)}
+.link-row{list-style:none;display:flex;justify-content:center;margin:0;padding:4px 0;border-bottom:1px solid var(--border)}
+.mashup-link{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:200px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:14px}
+.link-row.on .mashup-link{border-style:solid;border-color:var(--accent);color:var(--accent)}
 .status-line{margin:0;font-size:14px;color:var(--muted)}
 .status-line.ok{color:var(--accent)}
 .mashup-more summary{cursor:pointer;padding:10px 0;font-size:14px}
@@ -2592,6 +2592,36 @@ textarea {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+/* Mashup card reads like a song row: title, one muted line, chevron. */
 .mashup-more > summary {
+  min-height: 56px;
+  padding: 4px 6px;
+  color: var(--text);
+}
+.mashup-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.mashup-info .song-title {
+  overflow-wrap: anywhere;
+}
+.admin-page .mashup-section .medley-card {
   padding: 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--border);
+}
+.admin-page .mashup-section .medley-card:last-child {
+  border-bottom: 0;
+}
+.admin-page .mashup-section .medley-card + .medley-card {
+  margin-top: 0;
+}
+.mashup-more[open] > summary {
+  margin-bottom: 12px;
+}
+.mashup-more[open] {
+  padding: 0 6px 16px;
 }

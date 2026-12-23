@@ -45,6 +45,7 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
   const heading = document.createElement('summary');
   element.append(heading, body);
   const drafts = new Map<string, Draft>();
+  const openFolds = new Set<string>();
   let saved: Record<string, Medley> = {};
   let chains: Song[][] = [];
   let problems: string[] = [];
@@ -101,12 +102,9 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
     const step = (title: string, content: string) => `<fieldset class="editor-step"><legend>${title}</legend>${content}</fieldset>`;
     const message = draft.message ? `<div class="notice" role="status">${esc(draft.message)}</div>` : '';
     return `<section class="medley-card" data-medley="${esc(id)}">
-      <div>
-        <h3>${names.map(esc).join(' → ')}</h3>
-      </div>
-      <p class="status-line ${saved[id]?.audio ? 'ok' : ''}">${saved[id]?.audio ? 'Using your joined recording.' : 'Plays one song after the other.'}</p>
-      <details class="mashup-more fold"${saved[id]?.audio || first ? ' open' : ''}>
-        <summary>Joined recording</summary>
+      <details class="mashup-more fold" data-fold="${esc(id)}"${openFolds.has(id) ? ' open' : ''}>
+        <summary><span class="mashup-info"><span class="song-title">${names.map(esc).join(' → ')}</span>
+          <span class="status-line ${saved[id]?.audio ? 'ok' : ''}">${saved[id]?.audio ? 'Using your joined recording' : 'Plays one song after the other'}</span></span></summary>
         ${step('1. Files', `${files}${draft.busy ? message : ''}`)}
         ${first ? step('2. Mark the change', `<audio preload="metadata" data-key="${esc(first)}"></audio>
           <p class="muted small">Pause at the change, then tap Mark here.</p>
@@ -143,6 +141,8 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
     const id = medleyId(chain);
     const draft = draftFor(chain);
     const audio = (): HTMLAudioElement | null => card.querySelector('audio');
+    const fold = card.querySelector('details');
+    fold?.addEventListener('toggle', () => (fold.open ? openFolds.add(id) : openFolds.delete(id)));
     const player = audio();
     if (player) attachMiniPlayer(player);
     const key = player?.dataset.key;
