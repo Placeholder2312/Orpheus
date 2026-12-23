@@ -1574,10 +1574,6 @@ textarea {
   margin: -2px 0 8px 32px;
 }
 
-.mix-help {
-  margin: 8px 0 0;
-}
-
 .cut-row {
   display: flex;
   align-items: center;
@@ -1706,16 +1702,40 @@ textarea {
   margin-bottom: 0;
 }
 
-.song-keys {
-  margin-top: 10px;
+.medley-more {
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
 }
 
-.song-keys summary {
+.medley-more summary {
   cursor: pointer;
-  padding: 12px 0;
+  padding: 14px 0;
   line-height: 20px;
   color: var(--muted);
   font-size: 14px;
+}
+
+.medley-more[open] {
+  padding-bottom: 14px;
+}
+
+.medley-more > * + * {
+  margin-top: 12px;
+}
+
+.song-keys h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.medley-single {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted);
+  text-decoration: underline;
 }
 
 .song-key-row {
@@ -2286,11 +2306,17 @@ textarea {
   padding-bottom: 0;
 }
 
-.community-item {
+.community-item,
+.singer-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.singer-item,
+.singer-item:last-child {
+  padding: 10px 0;
 }
 
 .editor-step {
@@ -2696,7 +2722,7 @@ textarea {
 /* Key strip: which song and key is playing, and where the key changes. */
 .key-strip {
   position: relative;
-  height: 32px;
+  height: 48px;
   margin-top: 6px;
   border-radius: 8px;
   background: var(--panel-2);
@@ -2712,13 +2738,21 @@ textarea {
   min-width: 0;
   border-right: 1px solid var(--border);
   color: var(--muted);
+  flex-direction: column;
+  padding: 0;
+  border-width: 0 1px 0 0;
+  border-radius: 0;
+  background: none;
+  font: inherit;
   font-size: 12px;
   font-weight: 600;
+  cursor: pointer;
 }
 .key-seg:last-of-type {
   border-right: 0;
 }
 .key-seg span {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2744,14 +2778,8 @@ textarea {
   background: var(--accent);
   pointer-events: none;
 }
-.key-legend {
+
+.admin-page .song-item.singer-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-}
-.key-legend-swatch {
-  width: 3px;
-  height: 12px;
-  background: var(--accent);
 }

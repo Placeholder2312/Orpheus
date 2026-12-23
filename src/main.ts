@@ -1,8 +1,5 @@
 import './style.css';
 import { installChunkReload, lazyImport } from './lazy';
-import { mountAdd } from './addView';
-import { mountAdmin } from './adminView';
-import { mountPitch } from './pitchView';
 import { mountSet } from './setView';
 import { mountSong } from './songView';
 import { mountVersionFooter } from './version';
@@ -23,6 +20,19 @@ function navigate(path: string): void {
   render();
 }
 
+/** Pages a singer rarely opens are fetched when first shown, so the set and song pages start faster. */
+function lazyMount(load: () => Promise<() => () => void>): () => void {
+  let stop = (): void => {};
+  let gone = false;
+  void lazyImport(load).then((mount) => {
+    if (!gone) stop = mount();
+  });
+  return () => {
+    gone = true;
+    stop();
+  };
+}
+
 function render(): void {
   cleanup?.();
   cleanup = null;
@@ -31,7 +41,7 @@ function render(): void {
   window.scrollTo(0, 0);
   const path = location.pathname;
   if (path === '/admin' || path === '/admin/') {
-    cleanup = mountAdmin(root);
+    cleanup = lazyMount(() => import('./adminView').then((m) => () => m.mountAdmin(root)));
   } else if (path.startsWith('/song/')) {
     const raw = path.slice('/song/'.length).split('/')[0] ?? '';
     let id = raw;
@@ -42,19 +52,11 @@ function render(): void {
     }
     cleanup = mountSong(root, id);
   } else if (path === '/add' || path === '/add/') {
-    cleanup = mountAdd(root);
+    cleanup = lazyMount(() => import('./addView').then((m) => () => m.mountAdd(root)));
   } else if (path === '/perform' || path === '/perform/') {
-    let stop = (): void => {};
-    let gone = false;
-    void lazyImport(() => import('./performView')).then((module) => {
-      if (!gone) stop = module.mountPerform(root);
-    });
-    cleanup = () => {
-      gone = true;
-      stop();
-    };
+    cleanup = lazyMount(() => import('./performView').then((m) => () => m.mountPerform(root)));
   } else if (path === '/pitch' || path === '/pitch/') {
-    cleanup = mountPitch(root);
+    cleanup = lazyMount(() => import('./pitchView').then((m) => () => m.mountPitch(root)));
   } else {
     cleanup = mountSet(root);
     removeFooter = mountVersionFooter(); // only on the home page
