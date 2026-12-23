@@ -67,7 +67,7 @@ export function createBinPanel(options: Options): { element: HTMLDetailsElement;
         </li>`;
       })
       .join('');
-    body.innerHTML = `<h2>Recycle bin</h2><p class="muted small">MP3s no song uses any more. They take up storage until deleted.</p>
+    body.innerHTML = `<h2>Recycle bin</h2><p class="muted small">Unused MP3s.</p>
       ${message ? `<div class="notice" role="status">${esc(message)}</div>` : ''}
       ${files.length ? `<ul class="bin-list">${rows}</ul><button type="button" class="btn" data-empty ${off}>Delete all ${files.length} forever</button>` : message ? '' : '<p class="muted small">The bin is empty.</p>'}`;
 

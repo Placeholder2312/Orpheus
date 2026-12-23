@@ -155,6 +155,7 @@ export function mountAdmin(root: HTMLElement): () => void {
   let error = '';
   let notice = '';
   let busy = false;
+  const openFolds = new Set<string>();
   type Tab = 'songs' | 'singers' | 'bin' | 'settings';
   let tab: Tab = 'songs';
   let editing: Draft | null = null;
@@ -225,23 +226,21 @@ export function mountAdmin(root: HTMLElement): () => void {
   function songDetailHtml(song: Song, current: OrpheusSet, index = current.songs.indexOf(song)): string {
     const parts = PART_ORDER.filter((kind) => songPartKey(song, kind));
     const heard = song.audioTonic !== null && song.audioTonic !== undefined ? noteNames(current.accidentals)[song.audioTonic] : '';
-    const facts = [
-      `<div><dt>Performance key</dt><dd>${esc(songKeyLabel(song, current.accidentals))}</dd></div>`,
-      heard ? `<div><dt>MP3 recorded in</dt><dd>${esc(heard)}</dd></div>` : '',
-      `<div><dt>Singers</dt><dd>${song.singers.length ? esc(song.singers.join(', ')) : 'None yet'}</dd></div>`,
-      `<div><dt>Lyrics</dt><dd>${song.lyrics.trim() ? 'Added' : 'None yet'}</dd></div>`,
-    ].join('');
     const detect = parts.length
       ? `<div class="detect-block"><h4>Detected key</h4>${parts.map((kind) => detectionHtml(song, kind, current)).join('')}</div>`
       : '';
     const sid = esc(song.id);
     const title = esc(song.title || 'Untitled');
     const toolbar = `<div class="song-toolbar">
-      <button type="button" class="btn small-btn" data-action="up" data-id="${sid}" aria-label="Move ${title} up" ${index <= 0 || busy ? 'disabled' : ''}>${icon(icons.up, 16)} <span>Move up</span></button>
-      <button type="button" class="btn small-btn" data-action="down" data-id="${sid}" aria-label="Move ${title} down" ${index >= current.songs.length - 1 || busy ? 'disabled' : ''}>${icon(icons.down, 16)} <span>Move down</span></button>
+      <button type="button" class="btn small-btn primary" data-action="edit" data-id="${sid}" aria-label="Edit ${title}" ${busy ? 'disabled' : ''}>${icon(icons.edit, 16)} <span>Edit</span></button>
+      <button type="button" class="btn small-btn" data-action="up" data-id="${sid}" aria-label="Move ${title} up" ${index <= 0 || busy ? 'disabled' : ''}>${icon(icons.up, 16)} <span>Up</span></button>
+      <button type="button" class="btn small-btn" data-action="down" data-id="${sid}" aria-label="Move ${title} down" ${index >= current.songs.length - 1 || busy ? 'disabled' : ''}>${icon(icons.down, 16)} <span>Down</span></button>
       <button type="button" class="btn small-btn danger" data-action="delete" data-id="${sid}" aria-label="Delete ${title}" ${busy ? 'disabled' : ''}>${icon(icons.trash, 16)} <span>Delete</span></button>
     </div>`;
-    return `<div class="song-detail" id="detail-${sid}">${toolbar}<dl class="song-facts">${facts}</dl>${downloadsHtml(song)}${detect}</div>`;
+    const more = parts.length
+      ? `<details class="fold" data-fold="files-${sid}"${openFolds.has(`files-${song.id}`) ? ' open' : ''}><summary>MP3 files</summary>${downloadsHtml(song)}${detect}</details>`
+      : '';
+    return `<div class="song-detail" id="detail-${sid}">${toolbar}${more}</div>`;
   }
 
   function refreshDetections(songId: string): void {
@@ -487,7 +486,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         if (index >= current.songs.length - 1) return html;
         const linked = song.transition;
         const next = current.songs[index + 1].title || 'Untitled';
-        return `${html}<li class="link-row${linked ? ' on' : ''}"><button type="button" class="link-btn" data-action="link" data-id="${esc(song.id)}" aria-pressed="${linked}" aria-label="${linked ? 'Unlink from' : 'Link with'} ${esc(next)}" ${busy ? 'disabled' : ''}>${icon(icons.link, 16)}<span>${linked ? 'Linked as a mashup · tap to unlink' : 'Link as a mashup with the next song'}</span></button></li>`;
+        return `${html}<li class="link-row${linked ? ' on' : ''}"><button type="button" class="link-btn" data-action="link" data-id="${esc(song.id)}" aria-pressed="${linked}" aria-label="${linked ? 'Unlink from' : 'Link with'} ${esc(next)}" ${busy ? 'disabled' : ''}>${icon(icons.link, 16)}<span>${linked ? 'Mashup · Unlink' : 'Link'}</span></button></li>`;
       })
       .join('');
 
@@ -524,7 +523,6 @@ export function mountAdmin(root: HTMLElement): () => void {
     else {
       content = `<section class="card">
         <h2>Set</h2>
-        <p class="muted small">Version ${current.version}</p>
         <div class="field">
           <span class="label">Note names</span>
           <div class="pair">
@@ -533,7 +531,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           </div>
         </div>
         <div class="field">
-          <label class="label" for="a4-input">Reference pitch A4 (Hz)</label>
+          <label class="label" for="a4-input">Tuning (A4, Hz)</label>
           <div class="a4-row">
             <input id="a4-input" type="number" min="400" max="470" step="0.1" inputmode="decimal" value="${esc(String(current.a4))}" ${busy ? 'disabled' : ''} />
             <button type="button" data-action="save-a4" ${busy ? 'disabled' : ''}>Save</button>
@@ -578,27 +576,20 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   function renderSongItem(song: Song, index: number, current: OrpheusSet): string {
     const warnings = warningsHtml(song);
-    const disabled = busy ? 'disabled' : '';
     const title = song.title || 'Untitled';
     const open = expanded.has(song.id);
     const length = song.duration > 0 ? formatTime(song.duration) : partsOf(song).length ? 'length missing' : 'no audio';
-    const meta = [songKeyLabel(song, current.accidentals), length, song.transition ? 'linked to next' : ''].filter(Boolean).join(' · ');
-    const badges = PART_ORDER.filter((kind) => kind !== REQUIRED_PART && songPartKey(song, kind))
-      .map((kind) => `<span class="badge">${PART_LABEL[kind]}</span>`)
-      .join('');
+    const meta = [songKeyLabel(song, current.accidentals), length].join(' · ');
     return `<li class="song-item${open ? ' open' : ''}">
-      <div class="song-row">
-        <button type="button" class="song-toggle" data-action="toggle-song" data-id="${esc(song.id)}" aria-expanded="${open}" aria-controls="detail-${esc(song.id)}">
-          <span class="song-number" aria-hidden="true">${index + 1}</span>
-          <span class="song-info">
-            <span class="song-title">${esc(title)}</span>
-            <span class="muted small song-meta">${esc(meta)}${badges ? ` ${badges}` : ''}</span>
-            ${warnings ? `<span class="warnings">${warnings}</span>` : ''}
-          </span>
-          <span class="song-chevron" aria-hidden="true">${icon(icons.down, 20)}</span>
-        </button>
-        <button type="button" class="icon-btn" data-action="edit" data-id="${esc(song.id)}" aria-label="Edit ${esc(title)}" title="Edit" ${disabled}>${icon(icons.edit)}</button>
-      </div>
+      <button type="button" class="song-toggle" data-action="toggle-song" data-id="${esc(song.id)}" aria-expanded="${open}" aria-controls="detail-${esc(song.id)}">
+        <span class="song-number" aria-hidden="true">${index + 1}</span>
+        <span class="song-info">
+          <span class="song-title">${esc(title)}</span>
+          <span class="muted small song-meta">${esc(meta)}</span>
+          ${warnings ? `<span class="warnings">${warnings}</span>` : ''}
+        </span>
+        <span class="song-chevron" aria-hidden="true">${icon(icons.down, 20)}</span>
+      </button>
       ${open ? songDetailHtml(song, current) : ''}
     </li>`;
   }
@@ -654,18 +645,14 @@ export function mountAdmin(root: HTMLElement): () => void {
         <input id="f-title" type="text" autocomplete="off" value="${esc(draft.title)}" placeholder="Song title" ${disabled} />
       </label>
       <label class="field">
-        <span class="label">Singers (comma separated)</span>
+        <span class="label">Singers</span>
         <input id="f-singers" type="text" autocomplete="off" value="${esc(draft.singersText)}" placeholder="Alex, Sam" ${disabled} />
       </label>
       <label class="check-field">
         <input id="f-transition" type="checkbox"${draft.transition ? ' checked' : ''} ${disabled} />
         <span>Mashup: play straight into the next song</span>
       </label>`)}
-      ${step('2. MP3 files', `${PART_ORDER.map(uploadField).join('\n      ')}
-      <label class="field">
-        <span class="label">Cut to (optional)</span>
-        <input id="f-cut" type="text" inputmode="decimal" autocomplete="off" value="${esc(draft.cutText ?? '')}" placeholder="e.g. 2:30" ${disabled} />
-      </label>`)}
+      ${step('2. MP3 files', `${PART_ORDER.map(uploadField).join('\n      ')}`)}
       ${step('3. Key', `<div class="pair">
         <label class="field">
           <span class="label">Performance key</span>
@@ -679,12 +666,20 @@ export function mountAdmin(root: HTMLElement): () => void {
           </select>
         </label>
       </div>
+
+      ${analysisHtml(draft, current)}`)}
+      ${step('4. Lyrics', `<textarea id="f-lyrics" rows="10" aria-label="Lyrics" placeholder="Lyrics, notes or cues. Line breaks are kept." ${disabled}>${esc(draft.lyrics)}</textarea>`)}
+      <details class="fold" data-fold="editor"${openFolds.has('editor') ? ' open' : ''}>
+      <summary>More options</summary>
+      <label class="field">
+        <span class="label">Cut to (optional)</span>
+        <input id="f-cut" type="text" inputmode="decimal" autocomplete="off" value="${esc(draft.cutText ?? '')}" placeholder="e.g. 2:30" ${disabled} />
+      </label>
       <label class="field">
         <span class="label">MP3 key (only if different)</span>
         <select id="f-audio-tonic" ${disabled}>${audioOptions}</select>
       </label>
-      ${analysisHtml(draft, current)}`)}
-      ${step('4. Lyrics', `<textarea id="f-lyrics" rows="10" aria-label="Lyrics" placeholder="Lyrics, notes or cues. Line breaks are kept." ${disabled}>${esc(draft.lyrics)}</textarea>`)}
+      </details>
       <div class="warnings" id="editor-warnings">${warningsHtml(draftToSong(draft))}</div>
       <div class="editor-bar">
         <button type="button" data-action="cancel-edit" ${disabled}>Cancel</button>
@@ -733,6 +728,12 @@ export function mountAdmin(root: HTMLElement): () => void {
   }
 
   function attachSetActions(scope: ParentNode = root): void {
+    scope.querySelectorAll<HTMLDetailsElement>('details[data-fold]').forEach((fold) => {
+      fold.addEventListener('toggle', () => {
+        if (fold.open) openFolds.add(fold.dataset.fold!);
+        else openFolds.delete(fold.dataset.fold!);
+      });
+    });
     scope.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((button) => {
       button.addEventListener('click', () => {
         const action = button.dataset.action;

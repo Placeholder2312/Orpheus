@@ -2363,3 +2363,98 @@ textarea {
   font-size: 13px;
   white-space: nowrap;
 }
+
+/* Dashboard: room to breathe */
+.admin-page > .card,
+.admin-page .medley-card,
+.admin-page .bin-card {
+  padding: 20px 16px;
+  margin-bottom: 16px;
+}
+
+.admin-page .section-head {
+  margin-bottom: 8px;
+}
+
+.admin-page .song-toggle {
+  width: 100%;
+  min-height: 68px;
+  gap: 8px;
+  padding: 10px 4px;
+}
+
+.admin-page .song-item {
+  display: block;
+  padding: 4px 0;
+}
+
+.admin-page .song-title {
+  font-size: 17px;
+}
+
+.admin-page .song-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-page .song-toolbar {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.admin-page .link-row {
+  margin: 0;
+}
+
+.fold > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.fold[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.editor-step {
+  margin-bottom: 24px;
+  gap: 16px;
+}
+
+/* A fold needs to look like one: flex rows lose the native triangle. */
+.fold > summary {
+  justify-content: space-between;
+  list-style: none;
+}
+
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold > summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.fold[open] > summary::after {
+  transform: rotate(-135deg);
+}
+
+.admin-page .song-detail {
+  border-top: 0;
+}
+
+.admin-page .medley-card h2 {
+  font-size: 17px;
+}
