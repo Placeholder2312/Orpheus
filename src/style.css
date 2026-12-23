@@ -2535,9 +2535,18 @@ textarea {
   padding: 0;
 }
 
-.mini-player .seek {
+.mini-track {
   flex: 1;
   min-width: 0;
+}
+
+.mini-track .wave {
+  margin: 0 0 2px;
+}
+
+.mini-track .seek {
+  display: block;
+  width: 100%;
 }
 
 .mini-time {
