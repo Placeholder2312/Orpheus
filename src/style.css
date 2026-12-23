@@ -2355,3 +2355,11 @@ textarea {
 .bin-card > summary {
   display: none;
 }
+
+/* Icon above label, so "Move down" never breaks mid-button on a small phone. */
+.song-toolbar .btn {
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  white-space: nowrap;
+}
