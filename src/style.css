@@ -1810,12 +1810,16 @@ textarea {
 }
 
 /* ---------- Performance mode ---------- */
+.perform-cta svg {
+  color: var(--accent);
+}
+
 .perform-cta {
   width: 100%;
-  background: transparent;
-  border: 1px solid var(--accent);
-  color: var(--accent);
-  font-weight: 600;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-weight: 500;
   min-height: 48px;
   justify-content: center;
   margin-top: 10px;
