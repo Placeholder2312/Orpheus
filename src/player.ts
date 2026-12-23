@@ -70,7 +70,14 @@ export class TrackPlayer {
   private destroyed = false;
   private shiftTimer = 0;
 
+  private hiddenAtTime = 0;
   private readonly onVisible = (): void => {
+    if (document.visibilityState === 'hidden') this.hiddenAtTime = this.state === 'playing' ? this.currentTime() : -1;
+    // If the screen was off across a key change, play again from here so the key is surely right.
+    else if (this.state === 'playing' && this.hiddenAtTime >= 0) {
+      const now = this.currentTime();
+      if (this.plan.some((step) => step.at > this.hiddenAtTime && step.at <= now)) this.restartSoon();
+    }
     if (document.visibilityState === 'visible' && this.state === 'playing' && this.context && this.context.state !== 'running') {
       void this.context.resume().catch(() => {});
     }
