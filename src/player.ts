@@ -267,11 +267,17 @@ export class TrackPlayer {
           } as Parameters<StretchNode['schedule']>[0]),
         ),
       );
+      // The stretcher only honours a later key change if it is scheduled after playback has begun,
+      // so each change is sent shortly before it is due instead of all at once.
       for (const step of this.plan) {
         if (step.at <= this.offset) continue;
-        const at = when + (step.at - this.offset);
-        await Promise.all(
-          nodes.map(({ node }) => node.schedule({ output: at, outputTime: at, semitones: this.shift + step.shift } as Parameters<StretchNode['schedule']>[0])),
+        const delay = Math.max(400, (step.at - this.offset - 2) * 1000);
+        this.planTimers.push(
+          window.setTimeout(() => {
+            if (run !== this.runId || this.destroyed) return;
+            const at = Math.max(when + (step.at - this.offset), context.currentTime + 0.05);
+            for (const { node } of nodes) void node.schedule({ output: at, semitones: this.shift + step.shift } as Parameters<StretchNode['schedule']>[0]).catch(() => undefined);
+          }, delay),
         );
       }
       if (run !== this.runId || this.destroyed) {
@@ -344,6 +350,7 @@ export class TrackPlayer {
   }
 
   private endTimer = 0;
+  private planTimers: number[] = [];
 
   /** Backup for the end of a song: animation frames stop when the screen is off, and a show must not stall there. */
   private armEnd(run: number): void {
@@ -376,6 +383,8 @@ export class TrackPlayer {
     this.stretchNodes = [];
     cancelAnimationFrame(this.frame);
     window.clearTimeout(this.endTimer);
+    this.planTimers.forEach((id) => window.clearTimeout(id));
+    this.planTimers = [];
   }
 
   private finish(): void {
