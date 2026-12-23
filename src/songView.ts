@@ -224,15 +224,12 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const current = keySong();
     if (!current) return '';
     const key = songKey(current);
-    const now = medley
-      ? `${section.inChange ? 'Transition from' : 'Now:'} ${current.title || 'Untitled'}`
-      : '';
-    if (!key) return now || 'No key set for this song';
+    if (!key) return 'No key set for this song';
     const original = keyLabel(key, accidentals);
     const total = currentShift();
-    if (total === 0) return now;
+    if (total === 0) return '';
     const steps = Math.abs(total);
-    return `${now ? `${now} · ` : ''}Original ${original} · ${total > 0 ? 'up' : 'down'} ${steps} semitone${steps === 1 ? '' : 's'}`;
+    return `Original ${original} · ${total > 0 ? 'up' : 'down'} ${steps} semitone${steps === 1 ? '' : 's'}`;
   }
 
   function rootPitchClass(): number | null {
@@ -299,14 +296,16 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       texts.add(text);
       const strip = document.querySelector(`[data-strip-key="${i}"]`);
       if (strip) strip.textContent = text;
-      document.querySelector(`[data-seg="${i}"]`)?.classList.toggle('now', i === section.song);
+      const seg = document.querySelector(`[data-seg="${i}"]`);
+      seg?.classList.toggle('now', i === section.song);
+      seg?.setAttribute('aria-current', String(i === section.song));
       document.querySelectorAll<HTMLButtonElement>(`[data-offset="${i}"]`).forEach((button) => {
         const next = shift + medley!.offsets[i] + Number(button.dataset.step);
         button.disabled = next < MIN_SHIFT || next > MAX_SHIFT;
       });
     });
-    const wrap = document.getElementById('key-strip-wrap');
-    if (wrap) wrap.hidden = texts.size <= 1; // same key all the way: nothing to show
+    // the same key all the way: the strip only needs the song names
+    document.querySelectorAll<HTMLElement>('[data-strip-key]').forEach((label) => (label.hidden = texts.size <= 1));
     const reset = document.getElementById('song-keys-reset');
     if (reset) reset.hidden = !medley.offsets.some(Boolean);
     // Pitch check follows the song that is playing.
@@ -390,7 +389,6 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     // Order is Vocals, Guitar, Track.
     return `<div class="mixer">
       ${mixerParts(song).map(row).join('')}
-      ${mixerParts(song).includes('vocals') ? '<p class="muted small mix-help">Vocals is the singer\'s voice. Turn it down to sing it yourself, or up to follow along.</p>' : ''}
     </div>`;
   }
 

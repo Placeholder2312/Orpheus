@@ -180,24 +180,24 @@ export function songKeysHtml(medley: MedleyState): string {
   </details>`;
 }
 
-/** A bar under the seek line: one block per song with its key, and a zone where the key changes. */
+/** A bar under the seek line: one button per song to jump there, with its key, and a zone where the song changes. */
 export function keyStripHtml(medley: MedleyState): string {
   const total = medley.duration || 1;
   const edges = [0, ...medley.marks.map((mark) => mark.next), total];
   const pct = (n: number): string => `${Math.max(0, Math.min(100, (n / total) * 100)).toFixed(2)}%`;
   const blocks = medley.chain
-    .map((_, i) => `<div class="key-seg" data-seg="${i}" style="left:${pct(edges[i])};width:${pct(edges[i + 1] - edges[i])}"><span data-strip-key="${i}"></span></div>`)
+    .map((song, i) => {
+      const title = esc(song.title || 'Untitled');
+      return `<button type="button" class="key-seg" data-seg="${i}" data-jump="${i}" title="Jump to ${title}" style="left:${pct(edges[i])};width:${pct(edges[i + 1] - edges[i])}"><span class="key-name">${title}</span><span class="key-text" data-strip-key="${i}"></span></button>`;
+    })
     .join('');
   const zones = medley.marks
     .map((mark) => `<div class="key-zone" style="left:${pct(mark.start)};width:${pct(Math.max(0.5, mark.next - mark.start))}"></div><div class="key-switch" style="left:${pct(mark.next)}"></div>`)
     .join('');
-  return `<div id="key-strip-wrap" hidden><div class="key-strip" id="key-strip" role="img" aria-label="Where each song and its key starts">${blocks}${zones}</div><div class="key-legend muted small"><span class="key-legend-swatch"></span>Key changes at the line</div></div>`;
+  return `<div class="key-strip" id="key-strip" role="group" aria-label="Jump to a song">${blocks}${zones}</div>`;
 }
 
 export function medleyControlsHtml(medley: MedleyState): string {
-  const songs = medley.chain
-    .map((song, i) => `<button type="button" class="btn small-btn" data-jump="${i}">${esc(song.title || 'Untitled')}</button>`)
-    .join('');
   const changes = medley.marks
     .map((_, i) => `<button type="button" class="btn small-btn" data-change="${i}" aria-pressed="false">Repeat change ${medley.marks.length > 1 ? i + 1 : ''}</button>`)
     .join('');
@@ -205,7 +205,6 @@ export function medleyControlsHtml(medley: MedleyState): string {
       ? 'One recording plays at a time, to save this phone’s memory.'
     : '';
   return `<div class="medley-controls">
-    <div class="medley-row" role="group" aria-label="Jump to a song"><span class="muted small">Jump to:</span>${songs}</div>
     ${changes ? `<div class="medley-row">${changes}</div>` : ''}
     ${note ? `<p class="muted small">${note}</p>` : ''}
   </div>`;
