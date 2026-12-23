@@ -1,4 +1,5 @@
 /** Dashboard panel: upload one joined recording for linked songs and mark where each part starts. */
+import { attachMiniPlayer } from './miniPlayer';
 import { audioUrl, decodeDuration, loadSet, saveMedley, uploadMp3 } from './data';
 import { formatTime } from './layout';
 import { chainFor, MAX_CHAIN, medleyId } from './medley';
@@ -102,7 +103,7 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
       <details class="mashup-more fold"${saved[id]?.audio || first ? ' open' : ''}>
         <summary>Joined recording</summary>
         ${step('1. Files', `${files}${draft.busy ? message : ''}`)}
-        ${first ? step('2. Mark the change', `<audio controls preload="metadata" data-key="${esc(first)}"></audio>
+        ${first ? step('2. Mark the change', `<audio preload="metadata" data-key="${esc(first)}"></audio>
           <p class="muted small">Pause at the change, then tap Mark here.</p>
           ${marks}`) : ''}
         ${draft.busy ? '' : message}
@@ -136,6 +137,7 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
     const draft = draftFor(chain);
     const audio = (): HTMLAudioElement | null => card.querySelector('audio');
     const player = audio();
+    if (player) attachMiniPlayer(player);
     const key = player?.dataset.key;
     if (player && key && !player.getAttribute('src')) {
       const known = blobs.get(key);

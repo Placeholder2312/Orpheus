@@ -1,4 +1,5 @@
 /** Dashboard panel: MP3s no song uses any more. They stay until deleted here. */
+import { attachMiniPlayer } from './miniPlayer';
 import { audioUrl, deleteBinFiles, fetchBin, type BinFile } from './data';
 import type { OrpheusSet, Song } from './types';
 import { errorMessage, esc } from './ui';
@@ -59,7 +60,7 @@ export function createBinPanel(options: Options): { element: HTMLDetailsElement;
         return `<li class="bin-item">
           <div class="song-title">${esc(nameOf(file))}</div>
           ${facts.length ? `<div class="muted small">${esc(facts.join(' · '))}</div>` : ''}
-          <audio controls preload="none" src="${esc(audioUrl(file.key))}"></audio>
+          <audio preload="none" src="${esc(audioUrl(file.key))}"></audio>
           <div class="row">
             ${file.record ? `<button type="button" class="btn small-btn" data-back="${i}" ${off}>Put back</button>` : ''}
             <button type="button" class="btn small-btn" data-delete="${i}" ${off}>Delete forever</button>
@@ -71,6 +72,7 @@ export function createBinPanel(options: Options): { element: HTMLDetailsElement;
       ${message ? `<div class="notice" role="status">${esc(message)}</div>` : ''}
       ${files.length ? `<ul class="bin-list">${rows}</ul><button type="button" class="btn" data-empty ${off}>Delete all ${files.length} forever</button>` : message ? '' : '<p class="muted small">The bin is empty.</p>'}`;
 
+    body.querySelectorAll('audio').forEach(attachMiniPlayer);
     body.querySelectorAll<HTMLButtonElement>('[data-delete]').forEach((button) => {
       button.addEventListener('click', () => {
         const file = files[Number(button.dataset.delete)];

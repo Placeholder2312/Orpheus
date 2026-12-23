@@ -2521,3 +2521,28 @@ textarea {
 .fold[open] > * + * {
   margin-top: 16px;
 }
+
+.mini-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mini-player .mini-play {
+  flex: 0 0 48px;
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
+}
+
+.mini-player .seek {
+  flex: 1;
+  min-width: 0;
+}
+
+.mini-time {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
