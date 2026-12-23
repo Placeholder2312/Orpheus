@@ -2213,9 +2213,6 @@ textarea {
 
 .song-head .muted.small a{color:var(--muted);text-decoration:underline}
 
-.link-row{list-style:none;display:flex;justify-content:center;margin:0;padding:4px 0;border-bottom:1px solid var(--border)}
-.mashup-link{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:200px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:14px}
-.link-row.on .mashup-link{border-style:solid;border-color:var(--accent);color:var(--accent)}
 .status-line{margin:0;font-size:14px;color:var(--muted)}
 .status-line.ok{color:var(--accent)}
 .mashup-more summary{cursor:pointer;padding:10px 0;font-size:14px}
@@ -2368,9 +2365,6 @@ textarea {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.admin-page .link-row {
-  margin: 0;
-}
 
 .fold > summary {
   min-height: 44px;
@@ -2612,4 +2606,45 @@ textarea {
   align-items: flex-start;
   gap: 12px;
   margin-bottom: 16px;
+}
+
+/* Link control: a small chip sitting on the divider between two songs, so rows stay compact. */
+.link-row {
+  list-style: none;
+  position: relative;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  z-index: 1;
+}
+.mashup-link {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.mashup-link::after {
+  content: '';
+  position: absolute;
+  inset: -8px -10px;
+}
+.link-row.on .mashup-link {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.song-item:has(+ .link-row.on) {
+  border-bottom-color: var(--accent);
 }

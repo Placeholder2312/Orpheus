@@ -486,7 +486,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         if (index >= current.songs.length - 1) return html;
         const linked = song.transition;
         const next = current.songs[index + 1].title || 'Untitled';
-        return `${html}<li class="link-row${linked ? ' on' : ''}"><button type="button" class="mashup-link" data-action="link" data-id="${esc(song.id)}" aria-pressed="${linked}" aria-label="${linked ? 'Unlink from' : 'Link with'} ${esc(next)}" ${busy ? 'disabled' : ''}>${icon(icons.link, 16)}<span>${linked ? 'Mashup · Unlink' : 'Link'}</span></button></li>`;
+        return `${html}<li class="link-row${linked ? ' on' : ''}"><button type="button" class="mashup-link" data-action="link" data-id="${esc(song.id)}" aria-pressed="${linked}" aria-label="${linked ? 'Linked as a mashup with' : 'Link as a mashup with'} ${esc(next)}${linked ? '. Tap to unlink' : ''}" ${busy ? 'disabled' : ''}>${icon(icons.link, 16)}<span>${linked ? 'Linked' : 'Link'}</span></button></li>`;
       })
       .join('');
 
