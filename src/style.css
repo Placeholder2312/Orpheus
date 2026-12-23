@@ -2612,15 +2612,14 @@ textarea {
 .link-row {
   list-style: none;
   position: relative;
-  height: 0;
+  height: 40px;
   margin: 0;
   padding: 0;
-  z-index: 1;
 }
 .mashup-link {
   position: absolute;
   left: 50%;
-  top: 0;
+  top: 50%;
   transform: translate(-50%, -50%);
   display: inline-flex;
   align-items: center;
@@ -2647,4 +2646,45 @@ textarea {
 }
 .song-item:has(+ .link-row.on) {
   border-bottom-color: var(--accent);
+}
+
+/* Settings and cards: one rhythm (12px under a heading, 16px between fields), full-width actions. */
+.mashup-section[hidden] {
+  display: none;
+}
+.admin-page .mashup-section:not([open]) {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.admin-page .card > h2 {
+  margin: 0;
+}
+.admin-page .card > h2 + .field,
+.admin-page .card > h2 + .inline-form {
+  margin-top: 16px;
+}
+.admin-page .inline-form {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+.admin-page .inline-form .primary,
+.admin-page .a4-row button {
+  min-height: 48px;
+  justify-content: center;
+}
+.admin-page .inline-form .primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.a4-row button {
+  flex: 0 0 96px;
+  padding: 0;
+}
+.admin-page .pair {
+  gap: 8px;
+}
+.admin-page .inline-form .grow {
+  flex: none;
 }
