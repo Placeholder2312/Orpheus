@@ -2282,11 +2282,17 @@ textarea {
   padding-bottom: 0;
 }
 
-.community-item {
+.community-item,
+.singer-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.singer-item,
+.singer-item:last-child {
+  padding: 10px 0;
 }
 
 .editor-step {
@@ -2747,4 +2753,9 @@ textarea {
   margin-left: -1px;
   background: var(--accent);
   pointer-events: none;
+}
+
+.admin-page .song-item.singer-item {
+  display: flex;
+  align-items: center;
 }

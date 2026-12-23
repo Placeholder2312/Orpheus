@@ -540,7 +540,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       </section>
       <section class="card">
         <h2>Password</h2>
-        ${passwordForm('Reload set')}
+        ${passwordForm('Use this password')}
       </section>`;
     }
     return `${tabs}${messages}${content}`;
@@ -560,7 +560,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     const songs = current.community ?? [];
     const items = songs
       .map(
-        (song) => `<li class="song-item community-item"><div class="song-info"><div class="song-title">${esc(song.title || 'Untitled')}</div><div class="muted small">${esc([song.addedBy ? `added by ${song.addedBy}` : '', song.duration > 0 ? formatTime(song.duration) : ''].filter(Boolean).join(' · '))}</div></div><button type="button" class="btn small-btn danger" data-action="remove-community" data-id="${esc(song.id)}" ${busy ? 'disabled' : ''}>${icon(icons.trash, 16)} Remove</button></li>`,
+        (song) => `<li class="song-item singer-item"><div class="song-info"><div class="song-title">${esc(song.title || 'Untitled')}</div><div class="muted small">${esc([song.addedBy ? `added by ${song.addedBy}` : '', song.duration > 0 ? formatTime(song.duration) : ''].filter(Boolean).join(' · '))}</div></div><button type="button" class="btn small-btn danger" data-action="remove-community" data-id="${esc(song.id)}" ${busy ? 'disabled' : ''}>${icon(icons.trash, 16)} Remove</button></li>`,
       )
       .join('');
     return `<section class="card"><h2>Singers' songs</h2>${items ? `<ul class="song-list">${items}</ul>` : '<div class="empty muted">None yet.</div>'}</section>`;
