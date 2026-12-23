@@ -31,6 +31,7 @@ import {
   Trash2,
   Upload,
   X,
+  Users,
   type IconNode,
 } from 'lucide';
 
@@ -53,6 +54,7 @@ export const icons = {
   down: ChevronDown,
   download: Download,
   set: ListMusic,
+  singers: Users,
   loader: LoaderCircle,
   lock: Lock,
   login: LogIn,

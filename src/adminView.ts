@@ -155,12 +155,8 @@ export function mountAdmin(root: HTMLElement): () => void {
   let error = '';
   let notice = '';
   let busy = false;
-  let settingsOpen = false; // the settings card stays collapsed unless opened
-  const onToggle = (event: Event): void => {
-    const target = event.target as HTMLElement;
-    if (target.classList?.contains('settings-card')) settingsOpen = (target as HTMLDetailsElement).open;
-  };
-  root.addEventListener('toggle', onToggle, true);
+  type Tab = 'songs' | 'singers' | 'bin' | 'settings';
+  let tab: Tab = 'songs';
   let editing: Draft | null = null;
   const uploadTokens: Record<PartKind, number> = { vocals: 0, guitar: 0, track: 0 };
   const cancelUploads = (): void => {
@@ -245,7 +241,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       <button type="button" class="btn small-btn" data-action="down" data-id="${sid}" aria-label="Move ${title} down" ${index >= current.songs.length - 1 || busy ? 'disabled' : ''}>${icon(icons.down, 16)} <span>Move down</span></button>
       <button type="button" class="btn small-btn danger" data-action="delete" data-id="${sid}" aria-label="Delete ${title}" ${busy ? 'disabled' : ''}>${icon(icons.trash, 16)} <span>Delete</span></button>
     </div>`;
-    return `<div class="song-detail" id="detail-${sid}"><dl class="song-facts">${facts}</dl>${detect}${downloadsHtml(song)}${toolbar}</div>`;
+    return `<div class="song-detail" id="detail-${sid}">${toolbar}<dl class="song-facts">${facts}</dl>${downloadsHtml(song)}${detect}</div>`;
   }
 
   function refreshDetections(songId: string): void {
@@ -456,33 +452,14 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   function render(): void {
     if (!alive) return;
-    const passwordCard = `<section class="card">
-      <div class="section-head">
-        <div>
-          <h2>Trainer admin</h2>
-        </div>
-      </div>
-      <form id="password-form" class="inline-form">
-        <label class="field grow">
-          <span class="label">Admin password</span>
-          <input id="password-input" type="password" autocomplete="current-password" value="${esc(password)}" placeholder="Password" />
-        </label>
-        <button type="submit" class="primary">${icon(icons.lock)} Load set</button>
-      </form>
-      ${offlineCopy ? '<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>Offline · showing your saved set. Connect to save changes.</span></div>' : ''}
-      ${loadError ? `<div class="error">${icon(icons.alert, 16)} ${esc(loadError)}</div>` : ''}
-    </section>`;
-
+    const status = `${offlineCopy ? '<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>Offline · showing your saved set. Connect to save changes.</span></div>' : ''}
+      ${loadError ? `<div class="error">${icon(icons.alert, 16)} ${esc(loadError)}</div>` : ''}`;
     let body = '';
-    if (loading) {
-      body = `<section class="card row muted">${icon(icons.loader)} Loading set…</section>`;
-    } else if (!set) {
-      body = `<section class="card muted">Enter the admin password and load the set to manage songs.</section>`;
-    } else {
-      body = renderSet(set);
-    }
+    if (loading) body = `<section class="card row muted">${icon(icons.loader)} Loading set…</section>`;
+    else if (!set) body = `<section class="card"><h2>Trainer sign in</h2>${passwordForm('Sign in')}</section>`;
+    else body = renderSet(set);
 
-    root.innerHTML = topBar('admin') + `<main class="page">${passwordCard}${body}</main>`;
+    root.innerHTML = topBar('admin') + `<main class="page admin-page">${status}${body}</main>`;
     attachPasswordForm();
 
     if (!set) return;
@@ -494,6 +471,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     }
     const bin = root.querySelector('#bin-slot');
     if (bin) {
+      binPanel.element.open = true; // the tab is the fold
       bin.replaceWith(binPanel.element);
       binPanel.refresh();
     }
@@ -505,71 +483,89 @@ export function mountAdmin(root: HTMLElement): () => void {
       `<button type="button" class="${current.accidentals === value ? 'primary' : ''}" data-action="accidentals" data-value="${value}" ${busy ? 'disabled' : ''}>${label}</button>`;
     const items = current.songs
       .map((song, index) => {
-        if (editing && !editing.isNew && editing.id === song.id) {
-          return `<li class="song-item editing">${renderEditor(current)}</li>`;
-        }
-        return renderSongItem(song, index, current);
-      })
-      .map((html, index) => {
-        const song = current.songs[index];
-        const last = index >= current.songs.length - 1;
-        const editingThis = editing && !editing.isNew && editing.id === song.id;
-        if (last || editingThis) return html;
+        const html = renderSongItem(song, index, current);
+        if (index >= current.songs.length - 1) return html;
         const linked = song.transition;
         const next = current.songs[index + 1].title || 'Untitled';
         return `${html}<li class="link-row${linked ? ' on' : ''}"><button type="button" class="link-btn" data-action="link" data-id="${esc(song.id)}" aria-pressed="${linked}" aria-label="${linked ? 'Unlink from' : 'Link with'} ${esc(next)}" ${busy ? 'disabled' : ''}>${icon(icons.link, 16)}<span>${linked ? 'Linked as a mashup · tap to unlink' : 'Link as a mashup with the next song'}</span></button></li>`;
       })
       .join('');
-    const newEditor = editing && editing.isNew ? `<li class="song-item editing">${renderEditor(current)}</li>` : '';
 
-    return `<details class="card settings-card"${settingsOpen ? ' open' : ''}>
-      <summary>
-        <span class="settings-title">Set settings</span>
-        <span class="muted small">Version ${current.version}</span>
-      </summary>
-      <div class="field">
-        <span class="label">Accidentals</span>
-        <div class="row">
-          ${accidentalButton('sharp', 'Sharp ♯')}
-          ${accidentalButton('flat', 'Flat ♭')}
+    const messages = `${notice ? `<div class="notice" role="status">${icon(icons.check, 16)} ${esc(notice)}</div>` : ''}
+      ${error ? `<div class="error" role="alert">${icon(icons.alert, 16)} ${esc(error)}</div>` : ''}`;
+
+    // Adding or editing takes the whole screen, so there is one thing to do.
+    if (editing) return `${messages}<section class="card">${renderEditor(current)}</section>`;
+
+    const community = current.community?.length ?? 0;
+    const tabButton = (value: Tab, label: string, image: (typeof icons)[keyof typeof icons]) =>
+      `<button type="button" class="admin-tab" data-action="tab" data-value="${value}" aria-current="${tab === value}">${icon(image, 20)}<span>${label}</span></button>`;
+    const tabs = `<nav class="admin-tabs" aria-label="Dashboard sections">
+      ${tabButton('songs', 'Songs', icons.set)}
+      ${tabButton('singers', community ? `Singers (${community})` : 'Singers', icons.singers)}
+      ${tabButton('bin', 'Bin', icons.trash)}
+      ${tabButton('settings', 'Settings', icons.admin)}
+    </nav>`;
+
+    let content = '';
+    if (tab === 'songs') {
+      content = `<section class="card">
+        <div class="section-head">
+          <div>
+            <h2>Songs</h2>
+          </div>
+          <button type="button" class="primary" data-action="add" ${busy ? 'disabled' : ''}>${icon(icons.plus)} Add song</button>
         </div>
-      </div>
-      <div class="field">
-        <label class="label" for="a4-input">Reference pitch A4 (Hz)</label>
-        <div class="a4-row">
-          <input id="a4-input" type="number" min="400" max="470" step="0.1" inputmode="decimal" value="${esc(String(current.a4))}" ${busy ? 'disabled' : ''} />
-          <button type="button" data-action="save-a4" ${busy ? 'disabled' : ''}>Save</button>
+        ${current.songs.length ? `<ul class="song-list">${items}</ul>` : '<div class="empty muted">No songs yet. Add the first one.</div>'}
+      </section>
+      <div id="medley-slot"></div>`;
+    } else if (tab === 'singers') content = communityCard(current);
+    else if (tab === 'bin') content = '<div id="bin-slot"></div>';
+    else {
+      content = `<section class="card">
+        <h2>Set</h2>
+        <p class="muted small">Version ${current.version}</p>
+        <div class="field">
+          <span class="label">Note names</span>
+          <div class="pair">
+            ${accidentalButton('sharp', 'Sharp ♯')}
+            ${accidentalButton('flat', 'Flat ♭')}
+          </div>
         </div>
-      </div>
-    </details>
-    <section class="card">
-      <div class="section-head">
-        <div>
-          <h2>Songs</h2>
+        <div class="field">
+          <label class="label" for="a4-input">Reference pitch A4 (Hz)</label>
+          <div class="a4-row">
+            <input id="a4-input" type="number" min="400" max="470" step="0.1" inputmode="decimal" value="${esc(String(current.a4))}" ${busy ? 'disabled' : ''} />
+            <button type="button" data-action="save-a4" ${busy ? 'disabled' : ''}>Save</button>
+          </div>
         </div>
-        <button type="button" class="primary" data-action="add" ${busy ? 'disabled' : ''}>${icon(icons.plus)} Add song</button>
-      </div>
-      ${notice ? `<div class="notice">${icon(icons.check, 16)} ${esc(notice)}</div>` : ''}
-      ${error ? `<div class="error">${icon(icons.alert, 16)} ${esc(error)}</div>` : ''}
-      <ul class="song-list">
-        ${newEditor}${items}
-      </ul>
-      ${current.songs.length === 0 && !newEditor ? '<div class="empty muted">No songs yet. Add the first one.</div>' : ''}
-    </section>
-    <div id="medley-slot"></div>
-    ${communityCard(current)}
-    <div id="bin-slot"></div>`;
+      </section>
+      <section class="card">
+        <h2>Password</h2>
+        ${passwordForm('Reload set')}
+      </section>`;
+    }
+    return `${tabs}${messages}${content}`;
+  }
+
+  function passwordForm(action: string): string {
+    return `<form id="password-form" class="inline-form">
+      <label class="field grow">
+        <span class="label">Admin password</span>
+        <input id="password-input" type="password" autocomplete="current-password" value="${esc(password)}" placeholder="Password" />
+      </label>
+      <button type="submit" class="primary">${icon(icons.lock)} ${action}</button>
+    </form>`;
   }
 
   function communityCard(current: OrpheusSet): string {
     const songs = current.community ?? [];
-    if (!songs.length) return '';
     const items = songs
       .map(
-        (song) => `<li class="song-item"><div class="song-info"><div class="song-title">${esc(song.title || 'Untitled')}</div><div class="muted small">${esc([song.addedBy ? `added by ${song.addedBy}` : '', song.duration > 0 ? formatTime(song.duration) : ''].filter(Boolean).join(' · '))}</div></div><button type="button" data-action="remove-community" data-id="${esc(song.id)}" ${busy ? 'disabled' : ''}>Remove</button></li>`,
+        (song) => `<li class="song-item community-item"><div class="song-info"><div class="song-title">${esc(song.title || 'Untitled')}</div><div class="muted small">${esc([song.addedBy ? `added by ${song.addedBy}` : '', song.duration > 0 ? formatTime(song.duration) : ''].filter(Boolean).join(' · '))}</div></div><button type="button" class="btn small-btn danger" data-action="remove-community" data-id="${esc(song.id)}" ${busy ? 'disabled' : ''}>${icon(icons.trash, 16)} Remove</button></li>`,
       )
       .join('');
-    return `<section class="card"><div class="section-head"><div><h2>Singers' songs</h2></div></div><ul class="song-list">${items}</ul></section>`;
+    return `<section class="card"><h2>Singers' songs</h2>${items ? `<ul class="song-list">${items}</ul>` : '<div class="empty muted">None yet.</div>'}</section>`;
   }
 
   /** One button per MP3 of the song, saved under a readable name. */
@@ -593,6 +589,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     return `<li class="song-item${open ? ' open' : ''}">
       <div class="song-row">
         <button type="button" class="song-toggle" data-action="toggle-song" data-id="${esc(song.id)}" aria-expanded="${open}" aria-controls="detail-${esc(song.id)}">
+          <span class="song-number" aria-hidden="true">${index + 1}</span>
           <span class="song-info">
             <span class="song-title">${esc(title)}</span>
             <span class="muted small song-meta">${esc(meta)}${badges ? ` ${badges}` : ''}</span>
@@ -646,12 +643,13 @@ export function mountAdmin(root: HTMLElement): () => void {
         ${!state.active && state.message ? `<div class="notice small" id="upload-${kind}-message">${icon(icons.check, 14)} ${esc(state.message)}</div>` : ''}
       </div>`;
     };
+    const step = (title: string, content: string) => `<fieldset class="editor-step"><legend>${title}</legend>${content}</fieldset>`;
     return `<form id="editor-form" class="editor">
       <div class="section-head">
-        <h3>${draft.isNew ? 'Add song' : 'Edit song'}</h3>
+        <h2>${draft.isNew ? 'Add song' : 'Edit song'}</h2>
         <button type="button" class="icon-btn" data-action="cancel-edit" aria-label="Cancel editing" ${disabled}>${icon(icons.close)}</button>
       </div>
-      <label class="field">
+      ${step('1. Song', `<label class="field">
         <span class="label">Title</span>
         <input id="f-title" type="text" autocomplete="off" value="${esc(draft.title)}" placeholder="Song title" ${disabled} />
       </label>
@@ -659,20 +657,21 @@ export function mountAdmin(root: HTMLElement): () => void {
         <span class="label">Singers (comma separated)</span>
         <input id="f-singers" type="text" autocomplete="off" value="${esc(draft.singersText)}" placeholder="Alex, Sam" ${disabled} />
       </label>
-      <label class="field">
-        <span class="label">Lyrics</span>
-        <textarea id="f-lyrics" rows="10" placeholder="Lyrics, notes or cues. Line breaks are kept." ${disabled}>${esc(draft.lyrics)}</textarea>
-      </label>
       <label class="check-field">
         <input id="f-transition" type="checkbox"${draft.transition ? ' checked' : ''} ${disabled} />
         <span>Mashup: play straight into the next song</span>
-      </label>
-      <div class="field-row">
-        <label class="field grow">
+      </label>`)}
+      ${step('2. MP3 files', `${PART_ORDER.map(uploadField).join('\n      ')}
+      <label class="field">
+        <span class="label">Cut to (optional)</span>
+        <input id="f-cut" type="text" inputmode="decimal" autocomplete="off" value="${esc(draft.cutText ?? '')}" placeholder="e.g. 2:30" ${disabled} />
+      </label>`)}
+      ${step('3. Key', `<div class="pair">
+        <label class="field">
           <span class="label">Performance key</span>
           <select id="f-tonic" ${disabled}>${options}</select>
         </label>
-        <label class="field grow">
+        <label class="field">
           <span class="label">Mode</span>
           <select id="f-mode" ${disabled}>
             <option value="major"${draft.mode === 'major' ? ' selected' : ''}>major</option>
@@ -684,16 +683,12 @@ export function mountAdmin(root: HTMLElement): () => void {
         <span class="label">MP3 key (only if different)</span>
         <select id="f-audio-tonic" ${disabled}>${audioOptions}</select>
       </label>
-      ${analysisHtml(draft, current)}
-      <label class="field">
-        <span class="label">Cut to (optional)</span>
-        <input id="f-cut" type="text" inputmode="decimal" autocomplete="off" value="${esc(draft.cutText ?? '')}" placeholder="e.g. 2:30" ${disabled} />
-      </label>
-      ${PART_ORDER.map(uploadField).join('\n      ')}
+      ${analysisHtml(draft, current)}`)}
+      ${step('4. Lyrics', `<textarea id="f-lyrics" rows="10" aria-label="Lyrics" placeholder="Lyrics, notes or cues. Line breaks are kept." ${disabled}>${esc(draft.lyrics)}</textarea>`)}
       <div class="warnings" id="editor-warnings">${warningsHtml(draftToSong(draft))}</div>
-      <div class="row actions">
-        <button type="submit" class="primary" ${busy || uploadActive ? 'disabled' : ''}>${icon(icons.save)} ${draft.isNew ? 'Add song' : 'Save song'}</button>
+      <div class="editor-bar">
         <button type="button" data-action="cancel-edit" ${disabled}>Cancel</button>
+        <button type="submit" class="primary" ${busy || uploadActive ? 'disabled' : ''}>${icon(icons.save)} ${draft.isNew ? 'Add song' : 'Save song'}</button>
       </div>
     </form>`;
   }
@@ -790,6 +785,11 @@ export function mountAdmin(root: HTMLElement): () => void {
           }
           error = '';
           void commitSet({ ...set, a4: value }, `Reference pitch A4 set to ${value} Hz.`);
+        } else if (action === 'tab') {
+          tab = button.dataset.value as Tab;
+          notice = '';
+          error = '';
+          render();
         } else if (action === 'add') {
           openEditor();
         } else if (action === 'cancel-edit') {
@@ -1115,7 +1115,6 @@ export function mountAdmin(root: HTMLElement): () => void {
   return () => {
     alive = false;
     detectControllers.forEach((controller) => controller.abort());
-    root.removeEventListener('toggle', onToggle, true);
     clearAnalysis();
     cancelUploads();
     loadToken++;

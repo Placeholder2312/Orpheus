@@ -32,7 +32,7 @@ export function putBack(set: OrpheusSet, file: BinFile, all: readonly BinFile[])
   return { ...set, songs: found ? set.songs.map((song) => (song.id === old.id ? restored : song)) : [...set.songs, restored] };
 }
 
-export function createBinPanel(options: Options): { element: HTMLElement; refresh: () => void } {
+export function createBinPanel(options: Options): { element: HTMLDetailsElement; refresh: () => void } {
   const element = document.createElement('details');
   element.className = 'card bin-card';
   element.innerHTML = '<summary><span class="settings-title">Recycle bin</span></summary><div class="bin-body"></div>';

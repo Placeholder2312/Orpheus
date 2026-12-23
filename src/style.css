@@ -2249,3 +2249,109 @@ textarea {
 .mashup-more[open] summary{margin-bottom:4px}
 .mashup-steps{margin:0 0 12px;padding-left:20px;display:flex;flex-direction:column;gap:6px}
 .mashup-more{display:flex;flex-direction:column;gap:10px}
+
+/* Dashboard */
+.admin-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.admin-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 8px 2px;
+  font-size: 12px;
+}
+
+.admin-tab[aria-current='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.admin-page > .card,
+.admin-page .medley-card,
+.admin-page .bin-card {
+  margin-bottom: 12px;
+}
+
+.admin-page h2 {
+  margin-top: 0;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pair .field {
+  min-width: 0;
+}
+
+.song-number {
+  flex: 0 0 24px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.song-toolbar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.song-toolbar .btn {
+  justify-content: center;
+}
+
+.song-detail h4 {
+  margin: 0;
+}
+
+.song-detail .download-row {
+  padding-bottom: 0;
+}
+
+.community-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.editor-step {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.editor-step legend {
+  padding: 0 8px 0 0;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.editor-bar {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 8px;
+  padding: 12px 0;
+  background: var(--panel);
+}
+
+.bin-card > summary {
+  display: none;
+}
