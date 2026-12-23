@@ -1764,17 +1764,6 @@ textarea {
   width: 100%;
 }
 
-.mark-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.mark-row span {
-  flex: 1 1 100%;
-  font-size: 14px;
-}
 
 /* "Download & sync" gets the wider share so it stays on one line on small phones. */
 .set-actions #download-offline {
@@ -2457,4 +2446,78 @@ textarea {
 
 .admin-page .medley-card h2 {
   font-size: 17px;
+}
+
+/* Mashup card: one column, rows of equal height, buttons that line up. */
+.medley-card h2,
+.medley-card p {
+  margin: 0;
+}
+
+.medley-card .editor-step {
+  margin: 0;
+}
+
+.medley-card .btn,
+.medley-card .primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+}
+
+.mashup-file {
+  display: flex;
+  gap: 8px;
+}
+
+.medley-card .mashup-file .file-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.medley-card .mashup-square {
+  flex: 0 0 48px;
+  width: 48px;
+  padding: 0;
+}
+
+.mark-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px 48px;
+  gap: 8px;
+}
+
+.mark-head {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.mark-head strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.file-btn.is-off {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.medley-card .mashup-remove {
+  background: transparent;
+  color: var(--danger);
+}
+
+/* Details elements do not space their children with gap in every Chrome, so use margins. */
+.fold[open] {
+  display: block;
+}
+
+.fold[open] > * + * {
+  margin-top: 16px;
 }

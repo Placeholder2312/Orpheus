@@ -65,44 +65,49 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
     const draft = draftFor(chain);
     const off = draft.busy ? 'disabled' : '';
     const first = PART_ORDER.map((kind) => draft.keys[kind]).find(Boolean);
-    const files = PART_ORDER.map(
-      (kind) => `<label class="field"><span class="label">${PART_LABEL[kind]}${draft.keys[kind] ? ' · uploaded' : ''}</span>
-        <input type="file" accept=".mp3,audio/mpeg" data-file="${kind}" ${off} /></label>`,
-    ).join('');
+    const names = chain.map((song) => song.title || 'Untitled');
+    const files = PART_ORDER.map((kind) => {
+      const key = draft.keys[kind];
+      const part = PART_LABEL[kind];
+      return `<div class="mashup-file">
+        <label class="btn file-btn${draft.busy ? ' is-off' : ''}">${icon(icons.upload)}<span>${key ? `Replace ${part.toLowerCase()}` : `Add ${part.toLowerCase()}`}</span>
+          <input class="sr-only" type="file" accept=".mp3,audio/mpeg" data-file="${kind}" ${off} /></label>
+        ${key ? `<a class="btn mashup-square" href="${esc(audioUrl(key))}" download="${esc(`${names.join(' + ')} - ${part}.mp3`)}" aria-label="Download ${part}" title="Download ${part}">${icon(icons.download)}</a>` : '<span class="mashup-square"></span>'}
+      </div>`;
+    }).join('');
     const marks = chain
       .slice(1)
       .map((song, i) =>
         (['start', 'next'] as const)
           .map((field) => {
             const value = draft.marks[i][field];
-            const label = field === 'start' ? 'The change begins' : `${esc(song.title || `Song ${i + 2}`)} is fully in`;
-            return `<div class="mark-row"><span>${label} <strong>${value ? formatTime(value) : 'not marked'}</strong></span>
-              <button type="button" class="btn small-btn" data-mark="${i}" data-field="${field}" ${first ? off : 'disabled'}>Mark here</button>
-              <button type="button" class="btn small-btn" data-nudge="${i}" data-field="${field}" data-step="-1" aria-label="One second earlier" ${value ? off : 'disabled'}>${icon(icons.minus, 16)}</button>
-              <button type="button" class="btn small-btn" data-nudge="${i}" data-field="${field}" data-step="1" aria-label="One second later" ${value ? off : 'disabled'}>${icon(icons.plus, 16)}</button></div>`;
+            const label = field === 'start' ? 'Change begins' : `${esc(song.title || `Song ${i + 2}`)} is fully in`;
+            return `<div class="mark-row">
+              <div class="mark-head"><span>${label}</span><strong>${value ? formatTime(value) : '–:––'}</strong></div>
+              <button type="button" class="btn" data-mark="${i}" data-field="${field}" ${first ? off : 'disabled'}>Mark here</button>
+              <button type="button" class="btn mashup-square" data-nudge="${i}" data-field="${field}" data-step="-1" aria-label="One second earlier" ${value ? off : 'disabled'}>${icon(icons.minus)}</button>
+              <button type="button" class="btn mashup-square" data-nudge="${i}" data-field="${field}" data-step="1" aria-label="One second later" ${value ? off : 'disabled'}>${icon(icons.plus)}</button></div>`;
           })
-          .join('') + `<button type="button" class="btn small-btn" data-hear="${i}" ${draft.marks[i].next ? off : 'disabled'}>Hear the change</button>`,
+          .join('') + `<button type="button" class="btn" data-hear="${i}" ${draft.marks[i].next ? off : 'disabled'}>${icon(icons.play)} Hear the change</button>`,
       )
       .join('');
+    const step = (title: string, content: string) => `<fieldset class="editor-step"><legend>${title}</legend>${content}</fieldset>`;
+    const message = draft.message ? `<div class="notice" role="status">${esc(draft.message)}</div>` : '';
     return `<section class="card medley-card" data-medley="${esc(id)}">
-      <h2>Mashup: ${chain.map((song) => esc(song.title || 'Untitled')).join(' → ')}</h2>
+      <div>
+        <h2>Mashup</h2>
+        <p class="muted small">${names.map(esc).join(' → ')}</p>
+      </div>
       <p class="status-line ${saved[id]?.audio ? 'ok' : ''}">${saved[id]?.audio ? 'Using your joined recording.' : 'Plays one song after the other.'}</p>
-      <details class="mashup-more"${saved[id]?.audio || first ? ' open' : ''}>
-        <summary>${saved[id]?.audio ? 'Change the joined recording' : 'Add a joined recording (optional)'}</summary>
-        <ol class="mashup-steps muted small">
-          <li>Upload the joined MP3s (same length, in the performance keys).</li>
-          <li>Play, pause where each change happens, tap <strong>Mark here</strong>.</li>
-          <li>Save.</li>
-        </ol>
-      ${files}
-      ${first ? `<audio controls preload="metadata" data-key="${esc(first)}"></audio>` : ''}
-      <div class="download-row">${PART_ORDER.filter((kind) => draft.keys[kind])
-        .map((kind) => `<a class="btn small-btn" href="${esc(audioUrl(draft.keys[kind]!))}" download="${esc(`${chain.map((song) => song.title || 'Untitled').join(' + ')} - ${PART_LABEL[kind]}.mp3`)}">${icon(icons.download, 16)} ${PART_LABEL[kind]}</a>`)
-        .join('')}</div>
-      ${marks}
-      ${draft.message ? `<div class="notice" role="status">${esc(draft.message)}</div>` : ''}
-      <button type="button" class="primary" data-save ${first ? off : 'disabled'}>Save joined recording</button>
-      ${saved[id]?.audio ? `<button type="button" class="btn" data-remove ${off}>Remove joined recording</button>` : ''}
+      <details class="mashup-more fold"${saved[id]?.audio || first ? ' open' : ''}>
+        <summary>Joined recording</summary>
+        ${step('1. Files', `${files}${draft.busy ? message : ''}`)}
+        ${first ? step('2. Mark the change', `<audio controls preload="metadata" data-key="${esc(first)}"></audio>
+          <p class="muted small">Pause at the change, then tap Mark here.</p>
+          ${marks}`) : ''}
+        ${draft.busy ? '' : message}
+        ${first ? `<button type="button" class="primary" data-save ${off}>${icon(icons.save)} Save</button>` : ''}
+        ${saved[id]?.audio ? `<button type="button" class="btn mashup-remove" data-remove ${off}>${icon(icons.trash)} Remove recording</button>` : ''}
       </details>
     </section>`;
   }
