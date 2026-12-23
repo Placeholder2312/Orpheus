@@ -522,7 +522,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     else if (tab === 'bin') content = '<div id="bin-slot"></div>';
     else {
       content = `<section class="card">
-        <h2>Set</h2>
+        <h2>Notes and tuning</h2>
         <div class="field">
           <span class="label">Note names</span>
           <div class="pair">
@@ -549,7 +549,7 @@ export function mountAdmin(root: HTMLElement): () => void {
   function passwordForm(action: string): string {
     return `<form id="password-form" class="inline-form">
       <label class="field grow">
-        <span class="label">Admin password</span>
+        <span class="label sr-only">Admin password</span>
         <input id="password-input" type="password" autocomplete="current-password" value="${esc(password)}" placeholder="Password" />
       </label>
       <button type="submit" class="primary">${icon(icons.lock)} ${action}</button>

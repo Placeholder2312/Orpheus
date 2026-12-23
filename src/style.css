@@ -329,9 +329,7 @@ h3 {
 
 .screen-head {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 10px;
   flex-wrap: wrap;
   margin: 4px 0 8px;
 }
@@ -471,17 +469,12 @@ h3 {
 }
 
 .song-toolbar {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
 }
 
 .song-toolbar .btn {
   padding: 8px 6px;
-  gap: 4px;
-  font-size: 14px;
 }
 
 .song-detail {
@@ -590,14 +583,8 @@ h3 {
 }
 
 .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
   padding: 0;
   margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
   border: 0;
 }
 
@@ -1535,9 +1522,7 @@ textarea {
 }
 
 .community-item {
-  display: flex;
   flex-direction: column;
-  gap: 2px;
   padding: 12px 14px;
   min-height: 48px;
   border: 1px solid var(--border);
@@ -1616,7 +1601,6 @@ textarea {
   gap: 4px;
   min-height: 40px;
   padding: 0 8px;
-  font-size: 13px;
   color: var(--muted);
   text-decoration: none;
 }
@@ -2262,12 +2246,6 @@ textarea {
   color: var(--accent);
 }
 
-.admin-page > .card,
-.admin-page .medley-card,
-.admin-page .bin-card {
-  margin-bottom: 12px;
-}
-
 .admin-page h2 {
   margin-top: 0;
 }
@@ -2317,7 +2295,6 @@ textarea {
 .editor-step {
   display: flex;
   flex-direction: column;
-  gap: 12px;
   min-width: 0;
   margin: 0 0 16px;
   padding: 0;
@@ -2406,7 +2383,6 @@ textarea {
 }
 
 .fold[open] {
-  display: flex;
   flex-direction: column;
   gap: 12px;
 }
@@ -2576,15 +2552,10 @@ textarea {
   margin: 0 0 12px;
 }
 .admin-page .mashup-section .medley-card {
-  padding: 16px 0 0;
   margin: 0;
-  border-top: 1px solid var(--border);
   border-radius: 0;
   background: none;
   box-shadow: none;
-}
-.admin-page .mashup-section .medley-card + .medley-card {
-  margin-top: 16px;
 }
 .medley-card h3 {
   margin: 0;
@@ -2624,4 +2595,21 @@ textarea {
 }
 .mashup-more[open] {
   padding: 0 6px 16px;
+}
+
+/* Spacing pass: headings never touch the first field; last field adds no extra bottom gap. */
+.admin-page .card > h2 + .field,
+.admin-page .card > h2 + .inline-form {
+  margin-top: 12px;
+}
+.admin-page .card > .field:last-child {
+  margin-bottom: 0;
+}
+.admin-page .card > .field + .field {
+  margin-top: 16px;
+}
+.screen-head {
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
 }
