@@ -50,12 +50,39 @@ export function mountSet(root: HTMLElement): () => void {
       const i = Number(tape.dataset.after);
       if (i >= 0 && i < extraGaps.length) extraGaps[i] = -(BOX_GAP - 2);
     });
+    const breaks = boxes.map(() => false);
+    track.querySelectorAll<HTMLElement>('.break-mark').forEach((mark) => {
+      const i = Number(mark.dataset.after);
+      if (i >= 0 && i < breaks.length - 1) breaks[i] = true;
+    });
     const layout = layoutSet(
       view,
       boxes.map((box) => Number(box.dataset.duration) || 0),
       strip.clientWidth,
       extraGaps,
+      breaks,
     );
+    track.querySelectorAll<HTMLElement>('.break-mark').forEach((mark) => {
+      const i = Number(mark.dataset.after);
+      const a = layout.boxes[i];
+      const b = layout.boxes[i + 1];
+      if (!a || !b) {
+        mark.hidden = true;
+        return;
+      }
+      mark.hidden = false;
+      if (view === 'horizontal') {
+        mark.style.left = `${(a.left + a.width + b.left) / 2 - mark.offsetWidth / 2}px`;
+        mark.style.top = `${a.top}px`;
+        mark.style.width = '';
+        mark.style.height = `${a.height}px`;
+      } else {
+        mark.style.left = '0px';
+        mark.style.top = `${(a.top + a.height + b.top) / 2 - mark.offsetHeight / 2}px`;
+        mark.style.width = `${a.width}px`;
+        mark.style.height = '';
+      }
+    });
     track.style.width = `${layout.width}px`;
     track.style.height = `${layout.height}px`;
     track.querySelectorAll<HTMLElement>('.transition-tape').forEach((tape) => {
@@ -330,6 +357,9 @@ export function mountSet(root: HTMLElement): () => void {
           : '',
       )
       .join('');
+    const breakMarks = set.songs
+      .map((song, index) => (song.breakAfter && index < set.songs.length - 1 ? `<span class="break-mark" data-after="${index}" role="separator" aria-label="Break"><span>Break</span></span>` : ''))
+      .join('');
     const boxes = set.songs
       .map((song) => {
         const key = songKey(song);
@@ -380,7 +410,7 @@ export function mountSet(root: HTMLElement): () => void {
         <div class="error" id="offline-error" role="alert" hidden></div>
         <div class="notice" id="offline-done" role="status" hidden></div>
         <div class="strip-wrap">
-          ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}${tapes}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
+          ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}${tapes}${breakMarks}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
         </div>
         <section class="community${community.length ? '' : ' none'}">
           ${community.length ? `<h2 class="community-title-head">Singers' songs</h2><ul class="community-list">${communityList}</ul>` : ''}

@@ -486,7 +486,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         if (index >= current.songs.length - 1) return html;
         const linked = song.transition;
         const next = current.songs[index + 1].title || 'Untitled';
-        return `${html}<li class="link-row${linked ? ' on' : ''}"><button type="button" class="mashup-link" data-action="link" data-id="${esc(song.id)}" aria-pressed="${linked}" aria-label="${linked ? 'Linked as a mashup with' : 'Link as a mashup with'} ${esc(next)}${linked ? '. Tap to unlink' : ''}" ${busy ? 'disabled' : ''}>${icon(icons.link, 16)}<span>${linked ? 'Linked' : 'Link'}</span></button></li>`;
+        return `${html}<li class="link-row${linked ? ' on' : ''}"><button type="button" class="mashup-link" data-action="link" data-id="${esc(song.id)}" aria-pressed="${linked}" aria-label="${linked ? 'Linked as a mashup with' : 'Link as a mashup with'} ${esc(next)}${linked ? '. Tap to unlink' : ''}" ${busy ? 'disabled' : ''}>${icon(icons.link, 16)}<span>${linked ? 'Linked' : 'Link'}</span></button><button type="button" class="mashup-link break-btn${song.breakAfter ? ' on' : ''}" data-action="break" data-id="${esc(song.id)}" aria-pressed="${song.breakAfter === true}" aria-label="${song.breakAfter ? 'Break after this song. Tap to remove' : 'Add a break after this song'}" ${busy ? 'disabled' : ''}>${icon(icons.pause, 16)}<span>Break</span></button></li>`;
       })
       .join('');
 
@@ -821,7 +821,14 @@ export function mountAdmin(root: HTMLElement): () => void {
           const target = set.songs.find((item) => item.id === id);
           if (!target) return;
           const on = !target.transition;
-          void commitSet({ ...set, songs: set.songs.map((item) => (item.id === id ? { ...item, transition: on } : item)) }, on ? 'Linked. These songs now play as one.' : 'Unlinked.');
+          void commitSet({ ...set, songs: set.songs.map((item) => (item.id === id ? { ...item, transition: on, breakAfter: on ? false : item.breakAfter } : item)) }, on ? 'Linked. These songs now play as one.' : 'Unlinked.');
+        } else if (action === 'break') {
+          const id = button.dataset.id;
+          if (!set || !id || busy) return;
+          const target = set.songs.find((item) => item.id === id);
+          if (!target) return;
+          const on = !target.breakAfter;
+          void commitSet({ ...set, songs: set.songs.map((item) => (item.id === id ? { ...item, breakAfter: on, transition: on ? false : item.transition } : item)) }, on ? 'Break added.' : 'Break removed.');
         } else if (action === 'up' || action === 'down') {
           const id = button.dataset.id;
           if (!set || !id || busy) return;

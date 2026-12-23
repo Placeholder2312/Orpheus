@@ -25,6 +25,8 @@ export interface Song {
   lyrics: string;
   /** True when a transition leads from this song into the next one. */
   transition: boolean;
+  /** True when the show pauses for a break (talking, changing singers) after this song. */
+  breakAfter?: boolean;
 }
 
 /** Extra data for songs that are played as one, stored apart from the set. */

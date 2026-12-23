@@ -55,7 +55,8 @@ export function normalizeSong(raw: unknown): Song | null {
   const lyrics = typeof value.lyrics === 'string' ? value.lyrics : '';
   const addedBy = typeof value.addedBy === 'string' ? value.addedBy : '';
   const transition = value.transition === true;
-  return { id: value.id, title, singers, tonic, mode, audioTonic, instrumental, vocals, guitar, duration, lyrics, transition, ...(addedBy ? { addedBy } : {}) };
+  const breakAfter = value.breakAfter === true && !transition;
+  return { id: value.id, title, singers, tonic, mode, audioTonic, instrumental, vocals, guitar, duration, lyrics, transition, ...(breakAfter ? { breakAfter } : {}), ...(addedBy ? { addedBy } : {}) };
 }
 
 export function parseSet(raw: unknown): OrpheusSet {

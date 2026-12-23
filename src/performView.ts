@@ -67,6 +67,7 @@ export function mountPerform(root: HTMLElement): () => void {
   let countdown = 0;
   let gapTotal = 0;
   let held = false;
+  let onBreak = false;
   let tick = 0;
   let noteTimers: number[] = [];
   let skipTimer = 0;
@@ -90,7 +91,7 @@ export function mountPerform(root: HTMLElement): () => void {
   /** Seconds to wait after song i; songs joined by a transition never wait. */
   function gapFor(i: number): number {
     const song = songs[i];
-    if (!song || song.transition) return 0;
+    if (!song || song.transition || song.breakAfter) return 0;
     return settings.gaps[song.id] ?? settings.gap;
   }
 
@@ -100,8 +101,9 @@ export function mountPerform(root: HTMLElement): () => void {
       .map((song, i) => {
         const weight = total() ? Math.max(song.duration || 0, all * 0.02) : 1;
         const linked = i > 0 && songs[i - 1].transition;
+        const afterBreak = i > 0 && songs[i - 1].breakAfter === true;
         const state = i < current ? 'done' : i === current ? 'now' : '';
-        return `<span class="ribbon-seg ${state}${linked ? ' linked' : ''}" style="flex:${weight} 1 0"><span class="ribbon-fill"></span></span>`;
+        return `<span class="ribbon-seg ${state}${linked ? ' linked' : ''}${afterBreak ? ' after-break' : ''}" style="flex:${weight} 1 0"><span class="ribbon-fill"></span></span>`;
       })
       .join('')}</div>`;
   }
@@ -127,7 +129,9 @@ export function mountPerform(root: HTMLElement): () => void {
       .map((song, i) => {
         const row = `<li class="stage-row"><span class="stage-n">${i + 1}</span><span class="stage-name">${esc(song.title || 'Untitled')}</span><span class="stage-k">${esc(keyText(song))}</span></li>`;
         if (i === songs.length - 1) return row;
-        const gap = song.transition
+        const gap = song.breakAfter
+          ? `<div class="gap-line joined"><span class="gap-name">Break</span><span class="muted small">waits until you press Start</span></div>`
+          : song.transition
           ? `<div class="gap-line joined"><span class="gap-name">Pause</span><span class="muted small">none, plays straight on</span></div>`
           : stepper('Pause', `data-gap-after="${esc(song.id)}"`);
         return row + `<li class="stage-gaprow">${gap}</li>`;
@@ -266,19 +270,24 @@ export function mountPerform(root: HTMLElement): () => void {
       </div>
       ${ribbonHtml(index)}
       <section class="stage-wait">
+        ${onBreak ? '<h2 class="stage-break">Break</h2>' : ''}
         <p class="muted">Next song</p>
         <h1 class="stage-title">${esc(song.title || 'Untitled')}</h1>
         <div class="stage-key">${esc(key || 'No key')}</div>
-        <div class="stage-ring" id="ring">
+        ${
+          onBreak
+            ? ''
+            : `<div class="stage-ring" id="ring">
           <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-track" cx="60" cy="60" r="52"/><circle class="ring-bar" id="ring-bar" cx="60" cy="60" r="52" stroke-dasharray="${RING.toFixed(1)}" stroke-dashoffset="0"/></svg>
           <span class="ring-num" id="ring-num">${countdown}</span>
         </div>
-        <p class="muted small" id="note-line">Starts by itself</p>
+        <p class="muted small" id="note-line">Starts by itself</p>`
+        }
       </section>
       <footer class="stage-bar">
-        <div class="stage-controls two">
-          <button type="button" id="hold">${icon(icons.pause, 20)} <span>Hold</span></button>
-          <button type="button" class="primary" id="go-now">${icon(icons.play, 20)} <span>Start now</span></button>
+        <div class="stage-controls two${onBreak ? ' one' : ''}">
+          ${onBreak ? '' : `<button type="button" id="hold">${icon(icons.pause, 20)} <span>Hold</span></button>`}
+          <button type="button" class="primary" id="go-now">${icon(icons.play, 20)} <span>${onBreak ? 'Start next song' : 'Start now'}</span></button>
         </div>
       </footer>
     </main>`;
@@ -406,6 +415,7 @@ export function mountPerform(root: HTMLElement): () => void {
   let staged: { index: number; player: TrackPlayer } | null = null;
 
   function startSong(i: number): void {
+    onBreak = false;
     clearTimers();
     player?.destroy();
     player = null;
@@ -448,10 +458,11 @@ export function mountPerform(root: HTMLElement): () => void {
   function advance(): void {
     const wait = gapFor(index);
     const target = index + 1;
+    onBreak = songs[index]?.breakAfter === true;
     player?.destroy();
     player = null;
     clearTimers();
-    if (wait === 0) {
+    if (wait === 0 && !onBreak) {
       startSong(target);
       return;
     }
@@ -465,7 +476,7 @@ export function mountPerform(root: HTMLElement): () => void {
     renderInterlude();
     const song = songs[index];
     const key = performanceKey(song);
-    if (settings.note && key) {
+    if (settings.note && key && !onBreak) {
       noteTimers.push(
         window.setTimeout(() => {
           void tone.start(rootFrequency(key.tonic, a4())).catch(() => {});
@@ -479,6 +490,7 @@ export function mountPerform(root: HTMLElement): () => void {
         }, NOTE_START_MS + NOTE_LENGTH_MS),
       );
     }
+    if (onBreak) return; // a break never ends by itself
     let last = Date.now();
     tick = window.setInterval(() => {
       const now = Date.now();

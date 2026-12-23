@@ -25,6 +25,7 @@ interface StoredSong {
   duration: number;
   lyrics: string;
   transition: boolean;
+  breakAfter?: boolean;
 }
 
 export function validateSet(body: unknown):
@@ -147,6 +148,7 @@ export function validateSet(body: unknown):
       duration: song.duration,
       lyrics,
       transition: song.transition === true,
+      ...(song.breakAfter === true && song.transition !== true ? { breakAfter: true } : {}),
     });
   }
 
