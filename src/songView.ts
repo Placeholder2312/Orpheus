@@ -232,7 +232,20 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     return `Just trying: ${total > 0 ? 'up' : 'down'} ${steps} semitone${steps === 1 ? '' : 's'}. Performance key is ${original}.`;
   }
 
+  /** The first sung note as it sounds now, when the admin has set it: the same one Practice plays. */
+  function startPitchClass(): number | null {
+    const current = keySong();
+    if (!current || current.startPc === undefined) return null;
+    return (((current.startPc + baseShift(current) + currentShift()) % 12) + 12) % 12;
+  }
+
+  function rootLabelText(pc: number): string {
+    return startPitchClass() === null ? `Hold to hear ${rootNoteName(pc, accidentals)}` : 'Hold to hear the first note';
+  }
+
   function rootPitchClass(): number | null {
+    const first = startPitchClass();
+    if (first !== null) return first;
     const current = keySong();
     if (!current) return null;
     const key = songKey(current);
@@ -265,7 +278,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       if (hint) hint.textContent = 'No key set for this song.';
       return;
     }
-    button.innerHTML = rootButtonHtml(`Hold to hear ${rootNoteName(pc, accidentals)}`);
+    button.innerHTML = rootButtonHtml(rootLabelText(pc));
     button.disabled = !player || player.isBusy || player.isPlaying;
     if (hint) hint.textContent = '';
   }
@@ -604,7 +617,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     // One recording at a time: the others show as muted until chosen, like a normal song's mixer.
     if (medley && !fullMix(medley)) for (const kind of medley.parts) muted[kind] = kind !== medley.chosen;
     const rootPc = rootPitchClass();
-    const rootLabel = rootPc === null ? 'Hold to hear —' : `Hold to hear ${rootNoteName(rootPc, accidentals)}`;
+    const rootLabel = rootPc === null ? 'Hold to hear —' : rootLabelText(rootPc);
     const rootHint = rootPc === null ? 'No key set for this song.' : '';
     root.innerHTML = `${topBar('set', pitchHref)}
       <main class="page">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstNote, foldToward, judgeStart, median, middleOctave, startAdvice } from './practiceGuide';
+import { firstNote, foldToward, judgeStart, median, middleOctave, HoldMatcher, FirstTry } from './practiceGuide';
 
 describe('start check', () => {
   it('accepts the note in any octave', () => {
@@ -11,9 +11,19 @@ describe('start check', () => {
     expect(judgeStart(50, 60)).toBe('high');
     expect(judgeStart(61, 60)).toBe('high');
   });
-  it('says how far off', () => {
-    expect(startAdvice(59, 60)).toBe('A little low. Go up a bit.');
-    expect(startAdvice(65, 60)).toBe('Too high. Go lower.');
+  it('passes a held note, not a passing one', () => {
+    const match = new HoldMatcher(60);
+    let last = match.push(0, 57);
+    expect(last.verdict).toBe('low');
+    for (let i = 1; i <= 80; i++) last = match.push(i * 0.02, 48);
+    expect(last).toEqual({ verdict: 'got', progress: 1 });
+  });
+  it('judges the first try once, after it settles', () => {
+    const attempt = new FirstTry(60);
+    expect(attempt.push(0, 58).verdict).toBeNull();
+    let last = attempt.push(0.02, 58);
+    for (let i = 2; i <= 60 && !last.verdict; i++) last = attempt.push(i * 0.02, 62);
+    expect(last.verdict).toBe('high');
   });
   it('plays the note from middle C up', () => {
     expect(middleOctave(45)).toBe(69);
