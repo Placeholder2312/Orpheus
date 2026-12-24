@@ -29,6 +29,8 @@ export interface Song {
   transition: boolean;
   /** True when the show pauses for a break (talking, changing singers) after this song. */
   breakAfter?: boolean;
+  /** Optional name for that break, shown instead of "Break". */
+  breakLabel?: string;
 }
 
 /** Extra data for songs that are played as one, stored apart from the set. */

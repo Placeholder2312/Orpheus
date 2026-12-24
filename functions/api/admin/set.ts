@@ -27,6 +27,7 @@ interface StoredSong {
   transition: boolean;
   breakAfter?: boolean;
   startPc?: number;
+  breakLabel?: string;
 }
 
 export function validateSet(body: unknown):
@@ -159,6 +160,7 @@ export function validateSet(body: unknown):
       transition: song.transition === true,
       ...(startPc !== undefined ? { startPc } : {}),
       ...(song.breakAfter === true && song.transition !== true ? { breakAfter: true } : {}),
+      ...(song.breakAfter === true && song.transition !== true && typeof song.breakLabel === 'string' && song.breakLabel.trim() ? { breakLabel: song.breakLabel.trim().slice(0, 20) } : {}),
     });
   }
 

@@ -493,7 +493,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         if (index >= current.songs.length - 1) return html;
         const linked = song.transition;
         const next = current.songs[index + 1].title || 'Untitled';
-        return `${html}<li class="link-row${linked ? ' on' : ''}"><button type="button" class="mashup-link" data-action="link" data-id="${esc(song.id)}" aria-pressed="${linked}" aria-label="${linked ? 'Linked as a mashup with' : 'Link as a mashup with'} ${esc(next)}${linked ? '. Tap to unlink' : ''}" ${busy ? 'disabled' : ''}>${icon(icons.link, 16)}<span>${linked ? 'Linked' : 'Link'}</span></button><button type="button" class="mashup-link break-btn${song.breakAfter ? ' on' : ''}" data-action="break" data-id="${esc(song.id)}" aria-pressed="${song.breakAfter === true}" aria-label="${song.breakAfter ? 'Break after this song. Tap to remove' : 'Add a break after this song'}" ${busy ? 'disabled' : ''}>${icon(icons.pause, 16)}<span>Break</span></button></li>`;
+        return `${html}<li class="link-row${linked ? ' on' : ''}"><button type="button" class="mashup-link" data-action="link" data-id="${esc(song.id)}" aria-pressed="${linked}" aria-label="${linked ? 'Linked as a mashup with' : 'Link as a mashup with'} ${esc(next)}${linked ? '. Tap to unlink' : ''}" ${busy ? 'disabled' : ''}>${icon(icons.link, 16)}<span>${linked ? 'Linked' : 'Link'}</span></button><button type="button" class="mashup-link break-btn${song.breakAfter ? ' on' : ''}" data-action="break" data-id="${esc(song.id)}" aria-pressed="${song.breakAfter === true}" aria-label="${song.breakAfter ? 'Break after this song. Tap to remove' : 'Add a break after this song'}" ${busy ? 'disabled' : ''}>${icon(icons.pause, 16)}<span>Break</span></button>${song.breakAfter ? `<input class="break-label" data-break-label="${esc(song.id)}" maxlength="20" placeholder="Break" value="${esc(song.breakLabel ?? '')}" aria-label="Break name, for example Interval" ${busy ? 'disabled' : ''} />` : ''}</li>`;
       })
       .join('');
 
@@ -812,6 +812,14 @@ export function mountAdmin(root: HTMLElement): () => void {
         else openFolds.delete(fold.dataset.fold!);
       });
     });
+    scope.querySelectorAll<HTMLInputElement>('[data-break-label]').forEach((field) => {
+      field.addEventListener('change', () => {
+        const id = field.dataset.breakLabel;
+        if (!set || !id || busy) return;
+        const label = field.value.trim().slice(0, 20);
+        void commitSet({ ...set, songs: set.songs.map((item) => (item.id === id ? { ...item, breakLabel: label || undefined } : item)) }, 'Break name saved.');
+      });
+    });
     scope.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((button) => {
       button.addEventListener('click', () => {
         const action = button.dataset.action;
@@ -907,7 +915,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           const target = set.songs.find((item) => item.id === id);
           if (!target) return;
           const on = !target.breakAfter;
-          void commitSet({ ...set, songs: set.songs.map((item) => (item.id === id ? { ...item, breakAfter: on, transition: on ? false : item.transition } : item)) }, on ? 'Break added.' : 'Break removed.');
+          void commitSet({ ...set, songs: set.songs.map((item) => (item.id === id ? { ...item, breakAfter: on, breakLabel: on ? item.breakLabel : undefined, transition: on ? false : item.transition } : item)) }, on ? 'Break added.' : 'Break removed.');
         } else if (action === 'up' || action === 'down') {
           const id = button.dataset.id;
           if (!set || !id || busy) return;

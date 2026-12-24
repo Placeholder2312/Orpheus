@@ -129,7 +129,7 @@ export function mountPerform(root: HTMLElement): () => void {
         const row = `<li class="stage-row"><span class="stage-n">${i + 1}</span><span class="stage-name">${esc(song.title || 'Untitled')}</span><span class="stage-k">${esc(keyText(song))}</span></li>`;
         if (i === songs.length - 1) return row;
         const gap = song.breakAfter
-          ? `<div class="gap-line joined"><span class="gap-name">Break</span><span class="muted small">waits until you press Start</span></div>`
+          ? `<div class="gap-line joined"><span class="gap-name">${esc(song.breakLabel || 'Break')}</span><span class="muted small">waits until you press Start</span></div>`
           : song.transition
           ? `<div class="gap-line joined"><span class="gap-name">Pause</span><span class="muted small">none, plays straight on</span></div>`
           : stepper('Pause', `data-gap-after="${esc(song.id)}"`);
@@ -269,7 +269,7 @@ export function mountPerform(root: HTMLElement): () => void {
       </div>
       ${ribbonHtml(index)}
       <section class="stage-wait">
-        ${onBreak ? '<h2 class="stage-break">Break</h2>' : ''}
+        ${onBreak ? `<h2 class="stage-break">${esc(songs[index - 1]?.breakLabel || 'Break')}</h2>` : ''}
         <p class="muted">Next song</p>
         <h1 class="stage-title">${esc(song.title || 'Untitled')}</h1>
         <div class="stage-key">${esc(key || 'No key')}</div>

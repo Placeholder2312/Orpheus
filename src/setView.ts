@@ -357,7 +357,7 @@ export function mountSet(root: HTMLElement): () => void {
       )
       .join('');
     const breakMarks = set.songs
-      .map((song, index) => (song.breakAfter && index < set.songs.length - 1 ? `<span class="break-mark" data-after="${index}" role="separator" aria-label="Break"><span>Break</span></span>` : ''))
+      .map((song, index) => (song.breakAfter && index < set.songs.length - 1 ? `<span class="break-mark" data-after="${index}" role="separator" aria-label="${esc(song.breakLabel || 'Break')}"><span>${esc(song.breakLabel || 'Break')}</span></span>` : ''))
       .join('');
     const boxes = set.songs
       .map((song) => {
