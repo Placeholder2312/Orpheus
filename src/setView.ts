@@ -10,8 +10,7 @@ import {
   songAudioKeys,
 } from './data';
 import { BOX_GAP, formatTime, layoutSet, type SetView } from './layout';
-import { getStoredShift, keyLabel, songKey, songKeyLabel } from './music';
-import { shiftKey } from './key';
+import { keyLabel, songKey, songKeyLabel } from './music';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
 import type { OrpheusSet } from './types';
 
@@ -363,9 +362,7 @@ export function mountSet(root: HTMLElement): () => void {
     const boxes = set.songs
       .map((song) => {
         const key = songKey(song);
-        const shift = getStoredShift(song.id);
-        const keyText = key ? keyLabel(shiftKey(key, shift), set.accidentals) : '';
-        const shiftBadge = key && shift !== 0 ? ` <span class="box-shift">${shift > 0 ? '+' : ''}${shift}</span>` : '';
+        const keyText = key ? keyLabel(key, set.accidentals) : '';
         const savedCheck = songAudioKeys(song).length
           ? `<span class="box-saved" data-song="${esc(song.id)}" title="Saved offline" aria-label="Saved offline" hidden>${icon(icons.check, 16)}</span>`
           : '';
@@ -375,7 +372,7 @@ export function mountSet(root: HTMLElement): () => void {
             ${savedCheck}
           </span>
           <span class="box-title">${esc(song.title || 'Untitled')}</span>
-          ${keyText ? `<span class="box-key">${esc(keyText)}${shiftBadge}</span>` : ''}
+          ${keyText ? `<span class="box-key">${esc(keyText)}</span>` : ''}
           <span class="box-singers">${song.singers.length ? esc(song.singers.join(', ')) : ''}</span>
         </a>`;
       })

@@ -14,8 +14,10 @@ import { lazyImport } from './lazy';
 import type { KeyAnalysisResult } from './keyAudio';
 import type { KeyGuess, KeyMode } from './key';
 import { formatTime } from './layout';
+import { findFirstPc } from './practiceGuide';
+import { RootTone } from './tone';
 import { parseCutSeconds, trimMp3 } from './mp3Trim';
-import { describeKeyComparison, keyLabel, songKeyLabel } from './music';
+import { baseShift, describeKeyComparison, keyLabel, songKeyLabel } from './music';
 import { PART_LABEL, PART_ORDER, REQUIRED_PART, partsOf, type PartKind } from './parts';
 import type { Accidentals, OrpheusSet, Song } from './types';
 import { errorCode } from './errors';
@@ -61,6 +63,8 @@ interface Draft {
   tonic: number | null;
   /** Key the MP3s are recorded in when it differs from the performance key; null = same. */
   audioTonic: number | null;
+  startPc?: number;
+  breakAfter?: boolean;
   mode: KeyMode;
   instrumental: string;
   vocals: string;
@@ -117,6 +121,8 @@ function draftToSong(draft: Draft): Song {
     duration: draft.duration,
     lyrics: draft.lyrics,
     transition: draft.transition,
+    ...(draft.startPc !== undefined ? { startPc: draft.startPc } : {}),
+    ...(draft.breakAfter && !draft.transition ? { breakAfter: true } : {}),
   };
 }
 
@@ -145,6 +151,7 @@ function noteNames(accidentals: Accidentals): string[] {
 
 export function mountAdmin(root: HTMLElement): () => void {
   let alive = true;
+  let startTone: RootTone | null = null;
   const medleyPanel = createMedleyPanel(() => password);
   const binPanel = createBinPanel({ password: () => password, set: () => set, save: (next, message) => commitSet(next, message) });
   let password = getStoredPassword();
@@ -594,6 +601,75 @@ export function mountAdmin(root: HTMLElement): () => void {
     </li>`;
   }
 
+  /** The first note singers practise, shown as it sounds in the performance key. */
+  function startNoteHtml(draft: Draft, names: readonly string[], disabled: string): string {
+    const shift = baseShift(draftToSong(draft));
+    const shown = draft.startPc === undefined ? -1 : (((draft.startPc + shift) % 12) + 12) % 12;
+    const options = ['<option value="">Automatic</option>']
+      .concat(names.map((name, i) => `<option value="${i}"${shown === i ? ' selected' : ''}>${name}</option>`))
+      .join('');
+    return `<label class="field">
+        <span class="label">First note sung (for Practice)</span>
+        <select id="f-start" ${disabled}>${options}</select>
+      </label>
+      <div class="pair">
+        <button type="button" class="btn" id="start-find" ${draft.vocals ? disabled : 'disabled'}>Find from vocals</button>
+        <button type="button" class="btn" id="start-play" ${shown < 0 ? 'disabled' : ''}>${icon(icons.volume, 16)} Play it</button>
+      </div>`;
+  }
+
+  /** Shows the stored first note as it sounds in the current performance key. */
+  function showStartNote(draft: Draft): void {
+    const select = root.querySelector<HTMLSelectElement>('#f-start');
+    const play = root.querySelector<HTMLButtonElement>('#start-play');
+    if (!select) return;
+    const shift = baseShift(draftToSong(draft));
+    select.value = draft.startPc === undefined ? '' : String((((draft.startPc + shift) % 12) + 12) % 12);
+    if (play) play.disabled = select.value === '';
+  }
+
+  function attachStartNote(draft: Draft): void {
+    const select = root.querySelector<HTMLSelectElement>('#f-start');
+    const play = root.querySelector<HTMLButtonElement>('#start-play');
+    const find = root.querySelector<HTMLButtonElement>('#start-find');
+    const shown = (): number => (select && select.value !== '' ? Number(select.value) : -1);
+    select?.addEventListener('change', () => {
+      const shift = baseShift(draftToSong(draft));
+      draft.startPc = shown() < 0 ? undefined : (((shown() - shift) % 12) + 12) % 12;
+      if (play) play.disabled = shown() < 0;
+    });
+    play?.addEventListener('click', () => {
+      if (shown() < 0) return;
+      startTone ??= new RootTone();
+      const tone = startTone;
+      void tone.start((set?.a4 ?? 440) * 2 ** ((60 + shown() - 69) / 12)).catch(() => {});
+      window.setTimeout(() => tone.stop(), 1500);
+    });
+    find?.addEventListener('click', () => {
+      find.disabled = true;
+      find.textContent = 'Listening…';
+      const key = draft.vocals;
+      void (async () => {
+        let found: number | null = null;
+        try {
+          found = await findFirstPc(await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await fetchAudioBytes(key)));
+        } catch {
+          // reported below
+        }
+        if (!alive || editing !== draft || draft.vocals !== key) return;
+        if (found === null) {
+          find.disabled = false;
+          find.textContent = "Couldn't find it. Pick it above.";
+          return;
+        }
+        draft.startPc = found;
+        find.disabled = false;
+        find.textContent = 'Find from vocals';
+        showStartNote(draft);
+      })();
+    });
+  }
+
   function renderEditor(current: OrpheusSet): string {
     const draft = editing;
     if (!draft) return '';
@@ -666,6 +742,8 @@ export function mountAdmin(root: HTMLElement): () => void {
           </select>
         </label>
       </div>
+
+      ${startNoteHtml(draft, names, disabled)}
 
       ${analysisHtml(draft, current)}`)}
       ${step('4. Lyrics', `<textarea id="f-lyrics" rows="10" aria-label="Lyrics" placeholder="Lyrics, notes or cues. Line breaks are kept." ${disabled}>${esc(draft.lyrics)}</textarea>`)}
@@ -804,6 +882,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           const kind = action.slice('remove-'.length) as PartKind;
           uploadTokens[kind]++;
           setDraftKey(editing, kind, '');
+          if (kind === 'vocals') editing.startPc = undefined;
           if (kind === REQUIRED_PART) editing.duration = 0;
           editing.uploads[kind] = idleUpload();
           if (analysis?.source === kind) clearAnalysis();
@@ -894,6 +973,8 @@ export function mountAdmin(root: HTMLElement): () => void {
       if (el && editing === draft) el.innerHTML = warningsHtml(draftToSong(draft));
     };
 
+    attachStartNote(draft);
+
     title?.addEventListener('input', () => {
       draft.title = title.value;
     });
@@ -911,11 +992,13 @@ export function mountAdmin(root: HTMLElement): () => void {
       draft.tonic = tonic.value === '' ? null : Number(tonic.value);
       refreshWarnings();
       refreshAnalysis();
+      showStartNote(draft);
     });
     root.querySelector<HTMLSelectElement>('#f-audio-tonic')?.addEventListener('change', (event) => {
       const value = (event.target as HTMLSelectElement).value;
       draft.audioTonic = value === '' ? null : Number(value);
       refreshAnalysis();
+      showStartNote(draft);
     });
     mode?.addEventListener('change', () => {
       draft.mode = mode.value === 'minor' ? 'minor' : 'major';
@@ -930,6 +1013,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       input?.addEventListener('change', () => {
         const chosen = input.files?.[0];
         if (!chosen) return;
+        if (kind === 'vocals') draft.startPc = undefined;
         void handleUpload(chosen, draft, kind);
         if (kind === 'track') startAnalysis(draft, 'track', async () => [{ bytes: await chosen.arrayBuffer(), weight: 1 }]);
       });
@@ -960,6 +1044,8 @@ export function mountAdmin(root: HTMLElement): () => void {
           duration: song.duration,
           lyrics: song.lyrics,
           transition: song.transition,
+          startPc: song.startPc,
+          breakAfter: song.breakAfter,
           uploads: idleUploads(),
         }
       : {
@@ -1122,6 +1208,7 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   return () => {
     alive = false;
+    startTone?.destroy();
     detectControllers.forEach((controller) => controller.abort());
     clearAnalysis();
     cancelUploads();

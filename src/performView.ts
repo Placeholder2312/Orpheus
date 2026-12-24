@@ -1,8 +1,7 @@
 import { fetchAudioBytes, isSongAudioCached, loadSet } from './data';
 import { formatTime } from './layout';
 import { readMix, volumeToGain } from './mix';
-import { baseShift, getStoredShift, keyLabel, songKey } from './music';
-import { shiftKey } from './key';
+import { baseShift, keyLabel, songKey } from './music';
 import { partsOf, partKey, type PartKind } from './parts';
 import { TrackPlayer, type PlayerState } from './player';
 import { lyricsBodyHtml } from './songView';
@@ -80,7 +79,7 @@ export function mountPerform(root: HTMLElement): () => void {
 
   function performanceKey(song: Song) {
     const key = songKey(song);
-    return key ? shiftKey(key, getStoredShift(song.id)) : null;
+    return key;
   }
 
   function keyText(song: Song): string {
@@ -408,7 +407,7 @@ export function mountPerform(root: HTMLElement): () => void {
     created.setVolume('vocals', settings.guide || onlyVocals ? volumeToGain(mix.vocals) : 0);
     created.setVolume('guitar', volumeToGain(mix.guitar));
     created.setVolume('track', volumeToGain(mix.track));
-    created.setShift(baseShift(song) + getStoredShift(song.id));
+    created.setShift(baseShift(song));
     return created;
   }
 

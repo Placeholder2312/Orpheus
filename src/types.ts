@@ -21,6 +21,8 @@ export interface Song {
   /** Optional guitar part; empty or missing means none. */
   guitar?: string;
   duration: number;
+  /** First sung note (0-11, C = 0) as recorded in the MP3s, set by the admin. Missing means read from the vocals. */
+  startPc?: number;
   /** Plain text shown under the player; line breaks are kept. */
   lyrics: string;
   /** True when a transition leads from this song into the next one. */

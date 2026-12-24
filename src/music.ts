@@ -2,7 +2,6 @@ import { keyName, SCALE_STEPS, shiftKey, type KeyGuess, type KeyMode } from './k
 import type { Accidentals, Song } from './types';
 
 const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
-export const SHIFT_STORAGE_PREFIX = 'orpheus.shift.';
 /** Generous safety bound (3 octaves each way); effectively no limit for singing use. */
 export const MIN_SHIFT = -36;
 export const MAX_SHIFT = 36;
@@ -12,24 +11,20 @@ export function clampShift(value: number): number {
   return Math.max(MIN_SHIFT, Math.min(MAX_SHIFT, Math.round(value)));
 }
 
+/**
+ * Keys a singer is trying out with Lower / Higher. Kept only while the app is open, so
+ * everyone comes back to the performance key and nobody learns a song in their own.
+ */
+const trying = new Map<string, number>();
+
 export function getStoredShift(songId: string): number {
-  try {
-    const raw = localStorage.getItem(SHIFT_STORAGE_PREFIX + songId);
-    const parsed = raw === null ? 0 : Number(raw);
-    return clampShift(parsed);
-  } catch {
-    return 0;
-  }
+  return trying.get(songId) ?? 0;
 }
 
 export function storeShift(songId: string, shift: number): void {
-  try {
-    const clamped = clampShift(shift);
-    if (clamped === 0) localStorage.removeItem(SHIFT_STORAGE_PREFIX + songId);
-    else localStorage.setItem(SHIFT_STORAGE_PREFIX + songId, String(clamped));
-  } catch {
-    // storage can be unavailable; the in-memory shift still works
-  }
+  const clamped = clampShift(shift);
+  if (clamped === 0) trying.delete(songId);
+  else trying.set(songId, clamped);
 }
 
 export function keyLabel(key: KeyGuess, accidentals: Accidentals = 'sharp'): string {

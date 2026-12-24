@@ -14,6 +14,27 @@ export function firstNote(notes: readonly NoteBlock[]): NoteBlock | null {
   return notes.find((note) => note.end - note.start >= 0.25) ?? notes[0] ?? null;
 }
 
+const pc = (midi: number): number => ((Math.round(midi) % 12) + 12) % 12;
+
+/** The note in the octave from middle C up, which phone speakers can play clearly. */
+export function middleOctave(midi: number): number {
+  return 60 + pc(midi);
+}
+
+/** The first sung note of a Vocals MP3, stopping as soon as it is known. */
+export async function findFirstPc(buffer: AudioBuffer): Promise<number | null> {
+  let found: number | null = null;
+  await analyzeVocals(
+    buffer,
+    (notes, done) => {
+      const first = firstNote(notes);
+      if (found === null && first && (done || notes[notes.length - 1].end > first.end + 1)) found = pc(first.midi);
+    },
+    () => found !== null,
+  );
+  return found;
+}
+
 /** Reads the notes. `progress` is called along the way so the start of the song is usable early. */
 export async function analyzeVocals(
   buffer: AudioBuffer,
@@ -70,17 +91,19 @@ export const LEARNT = 3;
 
 const STREAK_KEY = 'orpheus.start.';
 
-export function readStreak(id: string): number {
+/** `version` names the key and recording, so progress starts again when either changes. */
+export function readStreak(id: string, version: string): number {
   try {
-    return Math.min(LEARNT, Math.max(0, Number(localStorage.getItem(STREAK_KEY + id)) || 0));
+    const [saved, count] = JSON.parse(localStorage.getItem(STREAK_KEY + id) ?? '[]') as [string?, number?];
+    return saved === version ? Math.min(LEARNT, Math.max(0, Number(count) || 0)) : 0;
   } catch {
     return 0;
   }
 }
 
-export function saveStreak(id: string, streak: number): void {
+export function saveStreak(id: string, version: string, streak: number): void {
   try {
-    localStorage.setItem(STREAK_KEY + id, String(streak));
+    localStorage.setItem(STREAK_KEY + id, JSON.stringify([version, streak]));
   } catch {
     // progress is a convenience only
   }

@@ -26,6 +26,7 @@ interface StoredSong {
   lyrics: string;
   transition: boolean;
   breakAfter?: boolean;
+  startPc?: number;
 }
 
 export function validateSet(body: unknown):
@@ -135,6 +136,14 @@ export function validateSet(body: unknown):
       return { ok: false, error: `Song ${i} lyrics are too long (20,000 characters max).` };
     }
 
+    let startPc: number | undefined;
+    if (song.startPc !== null && song.startPc !== undefined) {
+      if (typeof song.startPc !== 'number' || !Number.isInteger(song.startPc) || song.startPc < 0 || song.startPc > 11) {
+        return { ok: false, error: `Song ${i} startPc must be 0-11.` };
+      }
+      startPc = song.startPc;
+    }
+
     songs.push({
       id: song.id.trim(),
       title: song.title,
@@ -148,6 +157,7 @@ export function validateSet(body: unknown):
       duration: song.duration,
       lyrics,
       transition: song.transition === true,
+      ...(startPc !== undefined ? { startPc } : {}),
       ...(song.breakAfter === true && song.transition !== true ? { breakAfter: true } : {}),
     });
   }
