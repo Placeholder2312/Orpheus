@@ -3060,3 +3060,31 @@ textarea::placeholder {
   color: var(--muted);
   opacity: 1;
 }
+
+.practice-choices {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.practice-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 96px;
+  padding: 18px 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+}
+.practice-choice svg {
+  color: var(--accent);
+}
+.practice-choice-name {
+  font-size: 19px;
+  font-weight: 700;
+}
+.practice-full.always > summary {
+  display: none;
+}

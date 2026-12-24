@@ -59,7 +59,13 @@ type Step = 'listen' | 'copy' | 'memory' | 'done';
 
 const STEP_NAMES: Record<Exclude<Step, 'done'>, string> = { listen: 'Listen', copy: 'Copy', memory: 'Remember' };
 
-export function mountPractice(root: HTMLElement, id: string): () => void {
+type Mode = 'choose' | 'note' | 'song';
+
+export function mountPractice(root: HTMLElement, rawId: string): () => void {
+  // /practice/<id> asks what to practise; /practice/<id>/note and /practice/<id>/song go straight in
+  const suffix = /\/(note|song)\/?$/.exec(rawId);
+  const mode: Mode = suffix ? (suffix[1] as Mode) : 'choose';
+  const id = suffix ? rawId.slice(0, suffix.index) : rawId.replace(/\/$/, '');
   let alive = true;
   let cleanup = (): void => {};
 
@@ -70,6 +76,7 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
     const items = practiceItems(set);
     const item = items.find((entry) => entry.id === id);
     if (!item) return list(items);
+    if (item.vocals && mode === 'choose') return choose(item);
     cleanup = song(item, items, set.a4);
   });
 
@@ -86,6 +93,17 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
       })
       .join('');
     root.innerHTML = `${topBar('set')}<main class="page"><h1>Practice</h1><p class="muted">Tap a song. ${learnt} of ${usable.length} done.</p><ul class="practice-list">${rows}</ul></main>`;
+  }
+
+  function choose(item: Item): void {
+    const base = `/practice/${encodeURIComponent(item.id)}`;
+    root.innerHTML = `${topBar('set')}<main class="page"><a class="practice-back muted small" href="/practice" data-nav>All songs</a>
+      <h1>${esc(item.title)}</h1>
+      <p class="muted">What do you want to practise?</p>
+      <div class="practice-choices">
+        <a class="practice-choice" href="${base}/note" data-nav>${icon(icons.mic, 28)}<span class="practice-choice-name">The first note</span><span class="muted small">Learn to start the song on the right note.</span></a>
+        <a class="practice-choice" href="${base}/song" data-nav>${icon(icons.play, 28)}<span class="practice-choice-name">The whole song</span><span class="muted small">Sing along and see your voice on a graph.</span></a>
+      </div></main>`;
   }
 
   function song(item: Item, items: Item[], a4: number): () => void {
@@ -117,7 +135,7 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
     const nextItem = [...items.slice(at + 1), ...items.slice(0, at)].find((other) => other.vocals && !isLearnt(other.id, other.version));
 
     root.innerHTML = `${topBar('set')}<main class="page">
-      <a class="practice-back muted small" href="/practice" data-nav>All songs</a>
+      <a class="practice-back muted small" href="/practice/${encodeURIComponent(item.id)}" data-nav>Back</a>
       <h1>${esc(item.title)}</h1>
       <ol class="practice-steps" id="steps">${Object.values(STEP_NAMES).map((name) => `<li>${name}</li>`).join('')}</ol>
       <section class="card practice-stage">
@@ -186,7 +204,7 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
         if (nextItem) {
           const next = el<HTMLAnchorElement>('next');
           next.textContent = `Next song: ${nextItem.title}`;
-          next.href = `/practice/${encodeURIComponent(nextItem.id)}`;
+          next.href = `/practice/${encodeURIComponent(nextItem.id)}/note`;
           next.hidden = false;
         } else el('hint').textContent = 'That was the last one. All songs are done.';
       }
@@ -197,8 +215,8 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
       turn++;
       testing = false;
       wake.set(false);
-      el('steps').hidden = false;
-      full.hidden = false;
+      el('steps').hidden = mode === 'song';
+      full.hidden = mode === 'note';
       busy = 'none';
       window.clearTimeout(timer);
       tone.stop();
@@ -542,9 +560,18 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
     };
     document.addEventListener('visibilitychange', onHidden);
 
-    // a first note set by the admin needs no waiting for the vocals to be read
-    if (item.pc !== undefined) show();
-    else readNotes();
+    if (mode === 'song') {
+      el('steps').hidden = true;
+      document.querySelector<HTMLElement>('.practice-stage')!.hidden = true;
+      full.open = true;
+      full.classList.add('always');
+      readNotes();
+    } else {
+      full.hidden = true;
+      // a first note set by the admin needs no waiting for the vocals to be read
+      if (item.pc !== undefined) show();
+      else readNotes();
+    }
 
     const resize = new ResizeObserver(() => draw());
     resize.observe(canvas);
