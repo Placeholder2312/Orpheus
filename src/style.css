@@ -2870,7 +2870,7 @@ textarea {
 .practice-list {
   display: grid;
   gap: 8px;
-  margin: 0;
+  margin: 16px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -2924,7 +2924,7 @@ textarea {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
-  margin: 0;
+  margin: 12px 0 16px;
   padding: 0;
   list-style: none;
   counter-reset: step;
@@ -3027,4 +3027,8 @@ textarea {
 .practice-full .btn {
   justify-content: center;
   width: 100%;
+}
+
+.page > h1 + p.muted {
+  margin: 8px 0 0;
 }
