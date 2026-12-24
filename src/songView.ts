@@ -229,7 +229,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const total = currentShift();
     if (total === 0) return '';
     const steps = Math.abs(total);
-    return `Original ${original} · ${total > 0 ? 'up' : 'down'} ${steps} semitone${steps === 1 ? '' : 's'}`;
+    return `Just trying: ${total > 0 ? 'up' : 'down'} ${steps} semitone${steps === 1 ? '' : 's'}. Performance key is ${original}.`;
   }
 
   function rootPitchClass(): number | null {
