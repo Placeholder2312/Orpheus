@@ -127,8 +127,6 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
     let vocals: Promise<AudioBuffer> | null = null;
     const tone = new RootTone();
     const wake = new WakeLockHolder();
-    let testing = false;
-    let finished: (() => void) | null = null;
 
     // the learnt song after this one, wrapping round
     const at = items.indexOf(item);
@@ -155,7 +153,6 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
         <button type="button" class="btn" id="voice" aria-pressed="true">Singer's voice: on</button>
         <div class="error" id="play-error" role="alert" hidden></div>
       </details>
-      <button type="button" class="btn practice-test" id="test" disabled>${icon(icons.mic, 28)} <span>Test me: no help</span></button>
     </main>`;
 
     const el = <T extends HTMLElement>(name: string): T => document.getElementById(name) as T;
@@ -182,7 +179,6 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
       el('bar').hidden = true;
       again.hidden = true;
       el('next').hidden = true;
-      el('test').hidden = false;
       const current = step === 'done' ? 3 : Object.keys(STEP_NAMES).indexOf(step);
       el('steps')
         .querySelectorAll('li')
@@ -193,7 +189,6 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
 
     /** The resting screen of the current step, optionally saying how the last try went. */
     function show(message?: string, kind = ''): void {
-      el<HTMLButtonElement>('test').disabled = false;
       if (step === 'listen') screen(message ?? 'Listen to your first note', 'Turn your volume up.', 'Play note', icons.volume, kind);
       else if (step === 'copy') {
         screen(message ?? 'Now sing it back', "Sing 'aaa' and keep holding it.", 'Sing', icons.mic, kind);
@@ -213,7 +208,6 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
     /** Stops the note, the mic and the song. */
     function quiet(): void {
       turn++;
-      testing = false;
       wake.set(false);
       el('steps').hidden = mode === 'song';
       full.hidden = mode === 'note';
@@ -340,77 +334,8 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
         });
     }
 
-    /** The whole song with nothing to lean on. How they started is told only at the end. */
-    function test(): void {
-      const wanted = target();
-      if (wanted === null) return;
-      quiet();
-      busy = 'mic';
-      testing = true;
-      finished = null;
-      const mine = turn;
-      const attempt = new FirstTry(wanted);
-      let verdict: Verdict | null = null;
-      let heard = false;
-      const starting = (): void => {
-        screen('Starting the mic…', 'Allow the microphone if your phone asks.', 'Cancel', icons.micOff);
-        el('steps').hidden = true;
-        el('test').hidden = true;
-        full.open = false;
-        full.hidden = true;
-      };
-      starting();
-      finished = () => {
-        const result = verdict;
-        const sang = heard;
-        quiet();
-        finished = null;
-        if (result === 'got') {
-          markLearnt(item.id, item.version);
-          step = 'done';
-          show();
-          el('say').textContent = 'You started right';
-        } else {
-          step = 'listen';
-          if (result) show(result === 'low' ? 'You started too low' : 'You started too high', 'low');
-          else show(sang ? 'That was too short to check' : "I didn't hear you", 'low');
-          el('hint').textContent = 'Listen once, then test yourself again.';
-        }
-      };
-      void startPitchMic((midi) => {
-        if (mine !== turn) return;
-        heard = true;
-        if (!verdict) verdict = attempt.push(performance.now() / 1000, midi).verdict;
-      })
-        .then((stop) => {
-          if (mine !== turn) return stop();
-          stopMic = stop;
-          wake.set(true);
-          screen('Sing the song', 'From the beginning. No help this time.', "I'm done", icons.check);
-          el('steps').hidden = true;
-          el('test').hidden = true;
-          full.hidden = true;
-        })
-        .catch(() => {
-          if (mine !== turn) return;
-          quiet();
-          finished = null;
-          show('The microphone is blocked', 'low');
-          el('hint').textContent = 'Tap the lock next to the web address, allow Microphone, then try again.';
-        });
-    }
-
-    el('test').addEventListener('click', test);
     main.addEventListener('click', () => {
       void tone.prime().catch(() => {});
-      if (testing) {
-        if (stopMic) finished?.();
-        else {
-          quiet();
-          show();
-        }
-        return;
-      }
       if (busy === 'mic') {
         quiet();
         show();
@@ -490,7 +415,6 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
               if (done && !first && item.pc === undefined) screen("Couldn't find any singing", 'Ask your coach to set the first note.', 'Unavailable');
               if (done && !first && item.pc === undefined) {
                 main.disabled = true;
-                el<HTMLButtonElement>('test').disabled = true;
               }
               draw();
             },
