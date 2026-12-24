@@ -201,6 +201,8 @@ h3 {
 }
 
 .offline-code {
+  flex: none;
+  white-space: nowrap;
   margin-left: auto;
   color: var(--muted);
   font-size: 12px;
