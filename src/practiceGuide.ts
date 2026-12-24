@@ -57,6 +57,35 @@ export function judgeStart(sung: number, target: number): Verdict {
   return off < 0 ? 'low' : 'high';
 }
 
+export function startAdvice(sung: number, target: number): string {
+  const verdict = judgeStart(sung, target);
+  if (verdict === 'got') return 'Got it!';
+  const little = Math.abs(foldToward(sung, target) - target) <= 1.6;
+  if (verdict === 'low') return little ? 'A little low. Go up a bit.' : 'Too low. Go higher.';
+  return little ? 'A little high. Go down a bit.' : 'Too high. Go lower.';
+}
+
+/** Right starts in a row, from memory, before a song counts as learnt. */
+export const LEARNT = 3;
+
+const STREAK_KEY = 'orpheus.start.';
+
+export function readStreak(id: string): number {
+  try {
+    return Math.min(LEARNT, Math.max(0, Number(localStorage.getItem(STREAK_KEY + id)) || 0));
+  } catch {
+    return 0;
+  }
+}
+
+export function saveStreak(id: string, streak: number): void {
+  try {
+    localStorage.setItem(STREAK_KEY + id, String(streak));
+  } catch {
+    // progress is a convenience only
+  }
+}
+
 export function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)] ?? 0;

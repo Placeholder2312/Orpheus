@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstNote, foldToward, judgeStart, median } from './practiceGuide';
+import { firstNote, foldToward, judgeStart, median, startAdvice } from './practiceGuide';
 
 describe('start check', () => {
   it('accepts the note in any octave', () => {
@@ -10,6 +10,10 @@ describe('start check', () => {
     expect(judgeStart(58, 60)).toBe('low');
     expect(judgeStart(50, 60)).toBe('high');
     expect(judgeStart(61, 60)).toBe('high');
+  });
+  it('says how far off', () => {
+    expect(startAdvice(59, 60)).toBe('A little low. Go up a bit.');
+    expect(startAdvice(65, 60)).toBe('Too high. Go lower.');
   });
   it('lines a voice up with the song', () => {
     expect(foldToward(47, 60)).toBe(59);
