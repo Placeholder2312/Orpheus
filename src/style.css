@@ -1317,7 +1317,7 @@ h3 {
 .offline-status.ready {
   color: var(--muted);
   font-size: 12px;
-  opacity: 0.6;
+  opacity: 0.85;
   gap: 5px;
 }
 
