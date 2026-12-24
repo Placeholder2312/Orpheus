@@ -6,9 +6,10 @@ import { baseShift } from './music';
 import { partKey } from './parts';
 import { TrackPlayer, type PlayerLoad } from './player';
 import { drawRoll, rollRange } from './practiceGraph';
-import { analyzeVocals, firstNote, foldToward, judgeStart, LEARNT, median, middleOctave, readStreak, saveStreak, startAdvice } from './practiceGuide';
+import { analyzeVocals, FirstTry, firstNote, foldToward, HoldMatcher, isLearnt, markLearnt, middleOctave, type Verdict } from './practiceGuide';
 import { startPitchMic } from './practiceMic';
 import { RootTone } from './tone';
+import { WakeLockHolder } from './wakeLock';
 import type { OrpheusSet } from './types';
 import { esc, icon, icons, topBar } from './ui';
 
@@ -54,6 +55,10 @@ export function practiceItems(set: OrpheusSet): Item[] {
   return items;
 }
 
+type Step = 'listen' | 'copy' | 'memory' | 'done';
+
+const STEP_NAMES: Record<Exclude<Step, 'done'>, string> = { listen: 'Listen', copy: 'Copy', memory: 'Remember' };
+
 export function mountPractice(root: HTMLElement, id: string): () => void {
   let alive = true;
   let cleanup = (): void => {};
@@ -65,104 +70,376 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
     const items = practiceItems(set);
     const item = items.find((entry) => entry.id === id);
     if (!item) return list(items);
-    cleanup = song(item, set.a4);
+    cleanup = song(item, items, set.a4);
   });
 
   function list(items: Item[]): void {
+    const usable = items.filter((item) => item.vocals);
+    const learnt = usable.filter((item) => isLearnt(item.id, item.version)).length;
     const rows = items
-      .map((item) =>
-        item.vocals
-          ? `<li><a class="practice-item" href="/practice/${encodeURIComponent(item.id)}" data-nav><span>${esc(item.title)}</span>${readStreak(item.id, item.version) >= LEARNT ? `<span class="practice-done" title="Start learnt" aria-label="Start learnt">${icon(icons.check, 20)}</span>` : icon(icons.next, 18)}</a></li>`
-          : `<li><div class="practice-item off"><span>${esc(item.title)}</span><span class="muted small">Vocals not available</span></div></li>`,
-      )
+      .map((item) => {
+        if (!item.vocals) return `<li><div class="practice-item off"><span>${esc(item.title)}</span><span class="muted small">Vocals not available</span></div></li>`;
+        const done = isLearnt(item.id, item.version);
+        return `<li><a class="practice-item" href="/practice/${encodeURIComponent(item.id)}" data-nav><span>${esc(item.title)}</span>${
+          done ? `<span class="practice-done">${icon(icons.check, 20)} Done</span>` : icon(icons.next, 18)
+        }</a></li>`;
+      })
       .join('');
-    root.innerHTML = `${topBar('set')}<main class="page"><h1>Practice</h1><p class="muted">Pick a song and learn its first note.</p><ul class="practice-list">${rows}</ul></main>`;
+    root.innerHTML = `${topBar('set')}<main class="page"><h1>Practice</h1><p class="muted">Tap a song. ${learnt} of ${usable.length} done.</p><ul class="practice-list">${rows}</ul></main>`;
   }
 
-  function song(item: Item, a4: number): () => void {
+  function song(item: Item, items: Item[], a4: number): () => void {
+    if (!item.vocals) {
+      root.innerHTML = `${topBar('set')}<main class="page"><a class="practice-back muted small" href="/practice" data-nav>All songs</a><h1>${esc(item.title)}</h1><div class="card">Vocals not available for this song.</div></main>`;
+      return () => {};
+    }
+
     let closed = false;
+    let step: Step = 'listen';
     let notes: NoteBlock[] = [];
-    let ready = false;
-    let range = rollRange([], 0);
+    let analysing = false;
     let mic: PitchFrame[] = [];
     let stopMic: (() => void) | null = null;
-    let mode: 'idle' | 'check' | 'play' = 'idle';
-    let checkStarted = 0;
-    let checkTimer = 0;
-    let toneTimer = 0;
+    // goes up whenever listening or a tone is cancelled, so late answers are ignored
+    let turn = 0;
+    let busy: 'none' | 'tone' | 'mic' | 'song' = 'none';
+    let timer = 0;
     let frame = 0;
     let voice = true;
-    // a right note straight after hearing it is copying, so it does not count
-    let justHeard = false;
-    let streak = readStreak(item.id, item.version);
-    let readings: { at: number; midi: number }[] = [];
     let vocals: Promise<AudioBuffer> | null = null;
     const tone = new RootTone();
+    const wake = new WakeLockHolder();
+    let testing = false;
+    let finished: (() => void) | null = null;
+
+    // the learnt song after this one, wrapping round
+    const at = items.indexOf(item);
+    const nextItem = [...items.slice(at + 1), ...items.slice(0, at)].find((other) => other.vocals && !isLearnt(other.id, other.version));
 
     root.innerHTML = `${topBar('set')}<main class="page">
       <a class="practice-back muted small" href="/practice" data-nav>All songs</a>
       <h1>${esc(item.title)}</h1>
-      ${item.vocals ? `
-      <div class="practice-say" id="say" role="status">Getting the notes ready…</div>
-      <div class="muted practice-streak" id="streak"></div>
-      <section class="card graph-card"><canvas id="roll" class="pitch-graph" aria-label="Orange is the song, blue is your voice"></canvas></section>
-      <button type="button" class="primary play-btn" id="check" disabled>${icon(icons.mic, 22)} <span>Check my start</span></button>
-      <button type="button" class="btn" id="hear" disabled>${icon(icons.volume)} <span>Hear the first note</span></button>
-      <details class="card practice-full">
+      <ol class="practice-steps" id="steps">${Object.values(STEP_NAMES).map((name) => `<li>${name}</li>`).join('')}</ol>
+      <section class="card practice-stage">
+        <div class="practice-say" id="say" role="status">Getting ready…</div>
+        <div class="practice-hint muted" id="hint"></div>
+        <div class="practice-arrow" id="arrow" hidden></div>
+        <div class="practice-bar" id="bar" hidden><span></span></div>
+        <button type="button" class="primary play-btn" id="main" disabled>Please wait</button>
+        <button type="button" class="btn" id="again" hidden>${icon(icons.volume)} <span>Hear it again</span></button>
+        <a class="btn" id="next" data-nav hidden></a>
+        <button type="button" class="btn" id="test" disabled>${icon(icons.mic)} <span>Test me: no help</span></button>
+      </section>
+      <details class="card practice-full" id="full">
         <summary>Sing the whole song</summary>
+        <div class="graph-card"><canvas id="roll" class="pitch-graph" aria-label="Orange is the song, blue is your voice"></canvas></div>
+        <p class="muted small">Orange is the song. Blue is you. Wear earphones.</p>
         <button type="button" class="btn" id="play">${icon(icons.play)} <span>Play and sing along</span></button>
         <button type="button" class="btn" id="voice" aria-pressed="true">Singer's voice: on</button>
-        <p class="muted small">Wear earphones, so the mic hears only you.</p>
-      </details>` : '<div class="card">Vocals not available for this song.</div>'}
+        <div class="error" id="play-error" role="alert" hidden></div>
+      </details>
     </main>`;
-    if (!item.vocals) return () => tone.destroy();
 
     const el = <T extends HTMLElement>(name: string): T => document.getElementById(name) as T;
     const canvas = el<HTMLCanvasElement>('roll');
-    const say = (text: string, kind = ''): void => {
-      el('say').textContent = text;
-      el('say').className = `practice-say ${kind}`;
-    };
+    const full = el<HTMLDetailsElement>('full');
+    const main = el<HTMLButtonElement>('main');
+    const again = el<HTMLButtonElement>('again');
+
     const target = (): number | null => {
       const note = firstNote(notes);
       const heardAt = note ? note.midi + item.shift : null;
       if (item.pc === undefined) return heardAt;
       return foldToward(60 + item.pc, heardAt ?? 60);
     };
-    /** The wanted note as a bar on the graph, whether or not the vocals are read yet. */
-    const startBar = (): NoteBlock | null => {
-      const wanted = target();
-      if (wanted === null) return null;
-      const start = firstNote(notes)?.start ?? 0;
-      return { start, end: start + 30, midi: wanted - item.shift, curve: [] };
-    };
-    const showStreak = (): void => {
-      el('streak').textContent = streak >= LEARNT ? 'You know this start.' : `From memory: ${streak} of ${LEARNT} in a row`;
-    };
-    showStreak();
-    const label = (name: string, text: string, node = icons.play): void => {
-      el(name).innerHTML = `${icon(node)} <span>${text}</span>`;
-    };
 
-    const player = new TrackPlayer({
+    function screen(text: string, hint: string, button: string, node = icons.mic, kind = ''): void {
+      el('say').textContent = text;
+      el('say').className = `practice-say ${kind}`;
+      el('hint').textContent = hint;
+      main.innerHTML = `${icon(node, 24)} <span>${button}</span>`;
+      main.disabled = false;
+      main.hidden = false;
+      el('arrow').hidden = true;
+      el('bar').hidden = true;
+      again.hidden = true;
+      el('next').hidden = true;
+      el('test').hidden = false;
+      const current = step === 'done' ? 3 : Object.keys(STEP_NAMES).indexOf(step);
+      el('steps')
+        .querySelectorAll('li')
+        .forEach((li, i) => {
+          li.className = i < current ? 'past' : i === current ? 'now' : '';
+        });
+    }
+
+    /** The resting screen of the current step, optionally saying how the last try went. */
+    function show(message?: string, kind = ''): void {
+      el<HTMLButtonElement>('test').disabled = false;
+      if (step === 'listen') screen(message ?? 'Listen to your first note', 'Turn your volume up.', 'Play note', icons.volume, kind);
+      else if (step === 'copy') {
+        screen(message ?? 'Now sing it back', "Sing 'aaa' and keep holding it.", 'Sing', icons.mic, kind);
+        again.hidden = false;
+      } else if (step === 'memory') screen(message ?? 'Again, without listening', 'Your first try counts.', 'Sing', icons.mic, kind);
+      else {
+        screen("You've got this one", 'You started it right from memory.', 'Practise it again', icons.play, 'got');
+        if (nextItem) {
+          const next = el<HTMLAnchorElement>('next');
+          next.textContent = `Next song: ${nextItem.title}`;
+          next.href = `/practice/${encodeURIComponent(nextItem.id)}`;
+          next.hidden = false;
+        } else el('hint').textContent = 'That was the last one. All songs are done.';
+      }
+    }
+
+    /** Stops the note, the mic and the song. */
+    function quiet(): void {
+      turn++;
+      testing = false;
+      wake.set(false);
+      el('steps').hidden = false;
+      full.hidden = false;
+      busy = 'none';
+      window.clearTimeout(timer);
+      tone.stop();
+      stopMic?.();
+      stopMic = null;
+      player.pause();
+    }
+
+    function playNote(): void {
+      const wanted = target();
+      if (wanted === null) return;
+      quiet();
+      busy = 'tone';
+      const mine = turn;
+      screen('Listen…', 'Hum along quietly if you like.', 'Playing', icons.volume);
+      main.disabled = true;
+      void tone
+        .start(a4 * 2 ** ((middleOctave(wanted) - 69) / 12))
+        .then(() => {
+          if (mine !== turn) return;
+          timer = window.setTimeout(() => {
+            tone.stop();
+            // let the tone die away before the mic can open
+            timer = window.setTimeout(() => {
+              busy = 'none';
+              step = 'copy';
+              show();
+            }, 300);
+          }, 2500);
+        })
+        .catch(() => {
+          if (mine !== turn) return;
+          busy = 'none';
+          step = 'listen';
+          show("Couldn't play the note. Tap again.", 'low');
+        });
+    }
+
+    function direction(verdict: Verdict): void {
+      const arrow = el('arrow');
+      if (arrow.dataset.verdict === verdict) return;
+      arrow.dataset.verdict = verdict;
+      arrow.className = `practice-arrow ${verdict}`;
+      const node = verdict === 'got' ? icons.check : verdict === 'low' ? icons.up : icons.down;
+      arrow.innerHTML = `${icon(node, 72)}<span>${verdict === 'got' ? 'Hold it there' : verdict === 'low' ? 'Go higher' : 'Go lower'}</span>`;
+    }
+
+    function sing(): void {
+      const wanted = target();
+      if (wanted === null) return;
+      quiet();
+      busy = 'mic';
+      const mine = turn;
+      const copying = step === 'copy';
+      const match = new HoldMatcher(wanted);
+      const attempt = new FirstTry(wanted);
+      let heard = false;
+      screen('Starting the mic…', 'Allow the microphone if your phone asks.', 'Stop', icons.micOff);
+
+      const onPitch = (midi: number): void => {
+        if (mine !== turn) return;
+        heard = true;
+        const time = performance.now() / 1000;
+        el('bar').hidden = false;
+        const fill = el('bar').firstElementChild as HTMLElement;
+        if (copying) {
+          const { verdict, progress } = match.push(time, midi);
+          el('arrow').hidden = false;
+          direction(verdict);
+          fill.style.width = `${progress * 100}%`;
+          if (progress < 1) return;
+          quiet();
+          step = 'memory';
+          show('That was it!', 'got');
+          el('hint').textContent = 'Now once more, without listening. Your first try counts.';
+        } else {
+          const { verdict, progress } = attempt.push(time, midi);
+          fill.style.width = `${progress * 100}%`;
+          if (!verdict) return;
+          quiet();
+          if (verdict === 'got') {
+            markLearnt(item.id, item.version);
+            step = 'done';
+            show();
+          } else {
+            step = 'listen';
+            show(verdict === 'low' ? 'That was too low' : 'That was too high', 'low');
+            el('hint').textContent = 'No problem. Listen once more.';
+          }
+        }
+      };
+
+      void startPitchMic(onPitch)
+        .then((stop) => {
+          if (mine !== turn) return stop();
+          stopMic = stop;
+          screen('Sing now', copying ? "Sing 'aaa'. Follow the arrow." : "Sing the first note and hold it.", 'Stop', icons.micOff);
+          delete el('arrow').dataset.verdict;
+          (el('bar').firstElementChild as HTMLElement).style.width = '0';
+          el('bar').hidden = false;
+          // give up on silence sooner than on a voice still finding the note
+          timer = window.setTimeout(() => {
+            if (!heard) {
+              quiet();
+              show("I didn't hear you", 'low');
+              el('hint').textContent = 'Sing louder, with the phone close to you.';
+              return;
+            }
+            timer = window.setTimeout(() => {
+              quiet();
+              step = 'listen';
+              show("Let's listen again", 'low');
+            }, 12000);
+          }, 8000);
+        })
+        .catch(() => {
+          if (mine !== turn) return;
+          quiet();
+          show('The microphone is blocked', 'low');
+          el('hint').textContent = 'Tap the lock next to the web address, allow Microphone, then tap Sing.';
+        });
+    }
+
+    /** The whole song with nothing to lean on. How they started is told only at the end. */
+    function test(): void {
+      const wanted = target();
+      if (wanted === null) return;
+      quiet();
+      busy = 'mic';
+      testing = true;
+      finished = null;
+      const mine = turn;
+      const attempt = new FirstTry(wanted);
+      let verdict: Verdict | null = null;
+      let heard = false;
+      const starting = (): void => {
+        screen('Starting the mic…', 'Allow the microphone if your phone asks.', 'Cancel', icons.micOff);
+        el('steps').hidden = true;
+        el('test').hidden = true;
+        full.open = false;
+        full.hidden = true;
+      };
+      starting();
+      finished = () => {
+        const result = verdict;
+        const sang = heard;
+        quiet();
+        finished = null;
+        if (result === 'got') {
+          markLearnt(item.id, item.version);
+          step = 'done';
+          show();
+          el('say').textContent = 'You started right';
+        } else {
+          step = 'listen';
+          if (result) show(result === 'low' ? 'You started too low' : 'You started too high', 'low');
+          else show(sang ? 'That was too short to check' : "I didn't hear you", 'low');
+          el('hint').textContent = 'Listen once, then test yourself again.';
+        }
+      };
+      void startPitchMic((midi) => {
+        if (mine !== turn) return;
+        heard = true;
+        if (!verdict) verdict = attempt.push(performance.now() / 1000, midi).verdict;
+      })
+        .then((stop) => {
+          if (mine !== turn) return stop();
+          stopMic = stop;
+          wake.set(true);
+          screen('Sing the song', 'From the beginning. No help this time.', "I'm done", icons.check);
+          el('steps').hidden = true;
+          el('test').hidden = true;
+          full.hidden = true;
+        })
+        .catch(() => {
+          if (mine !== turn) return;
+          quiet();
+          finished = null;
+          show('The microphone is blocked', 'low');
+          el('hint').textContent = 'Tap the lock next to the web address, allow Microphone, then try again.';
+        });
+    }
+
+    el('test').addEventListener('click', test);
+    main.addEventListener('click', () => {
+      void tone.prime().catch(() => {});
+      if (testing) {
+        if (stopMic) finished?.();
+        else {
+          quiet();
+          show();
+        }
+        return;
+      }
+      if (busy === 'mic') {
+        quiet();
+        show();
+        return;
+      }
+      if (step === 'done') step = 'listen';
+      if (step === 'listen') playNote();
+      else sing();
+    });
+    again.addEventListener('click', () => {
+      void tone.prime().catch(() => {});
+      playNote();
+    });
+
+    // ---- the whole song ----
+
+    const label = (text: string, node = icons.play): void => {
+      el('play').innerHTML = `${icon(node)} <span>${text}</span>`;
+    };
+    const playError = (message: string): void => {
+      el('play-error').hidden = false;
+      el('play-error').textContent = message;
+    };
+    const player: TrackPlayer = new TrackPlayer({
       onState: (state) => {
         if (closed) return;
-        if (state === 'loading') label('play', 'Loading…', icons.loader);
-        if (state === 'playing') label('play', 'Pause', icons.pause);
+        if (state === 'loading') label('Loading…', icons.loader);
+        if (state === 'playing') label('Pause', icons.pause);
         if (state === 'paused' || state === 'ended' || state === 'error') {
-          label('play', 'Play and sing along');
-          if (mode === 'play') rest();
+          label('Play and sing along');
+          if (busy === 'song' && state !== 'paused') quiet();
         }
       },
       onTime: () => {},
-      onError: (message) => say(message),
-      onNotice: (message) => say(message),
+      onError: playError,
+      onNotice: playError,
     });
     player.setShift(item.shift);
 
     // Decoded once, then shared by the notes and the player.
     const vocalBuffer = (): Promise<AudioBuffer> =>
-      (vocals ??= fetchAudioBytes(item.vocals).then((bytes) => new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes)));
+      (vocals ??= fetchAudioBytes(item.vocals)
+        .then((bytes) => new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes))
+        .catch((caught: unknown) => {
+          vocals = null; // try again next time
+          throw caught;
+        }));
     const loaders: PlayerLoad = {
       vocals: vocalBuffer,
       guitar: item.guitar ? () => fetchAudioBytes(item.guitar) : null,
@@ -170,206 +447,114 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
     };
 
     function draw(): void {
-      const first = startBar();
-      const time =
-        mode === 'check'
-          ? (first?.start ?? 0) + (checkStarted ? (performance.now() - checkStarted) / 1000 : 0)
-          : player.currentTime() || (first?.start ?? 0);
-      // while checking, the wanted note stays put under the line
-      const shown = mode === 'check' && first ? [first] : notes;
-      drawRoll(canvas, { notes: shown, mic, time, shift: item.shift, ...range });
+      if (!full.open) return;
+      const time = player.currentTime() || (firstNote(notes)?.start ?? 0);
+      drawRoll(canvas, { notes, mic, time, shift: item.shift, ...rollRange(notes, item.shift) });
     }
 
     function loop(): void {
       draw();
-      frame = mode === 'idle' ? 0 : requestAnimationFrame(loop);
+      frame = busy === 'song' ? requestAnimationFrame(loop) : 0;
     }
 
-    function rest(): void {
-      mode = 'idle';
-      window.clearTimeout(checkTimer);
-      stopMic?.();
-      stopMic = null;
-      label('check', 'Check my start', icons.mic);
-      draw();
+    function readNotes(): void {
+      if (analysing) return;
+      analysing = true;
+      void vocalBuffer()
+        .then((buffer) =>
+          analyzeVocals(
+            buffer,
+            (found, done) => {
+              notes = found;
+              const first = firstNote(found);
+              // wait until the first note has surely ended before using it
+              if (main.disabled && busy === 'none' && first && (done || found[found.length - 1].end > first.end + 1)) show();
+              if (done && !first && item.pc === undefined) screen("Couldn't find any singing", 'Ask your coach to set the first note.', 'Unavailable');
+              if (done && !first && item.pc === undefined) {
+                main.disabled = true;
+                el<HTMLButtonElement>('test').disabled = true;
+              }
+              draw();
+            },
+            () => closed,
+          ),
+        )
+        .catch(() => {
+          if (closed) return;
+          analysing = false;
+          if (item.pc !== undefined) return playError("Couldn't load the vocals. Check the connection and try again.");
+          screen("Couldn't load this song", 'Check the internet, then tap Try again.', 'Try again', icons.loader);
+          main.addEventListener('click', () => location.reload(), { capture: true, once: true });
+        });
     }
-
-    function stopTone(): void {
-      window.clearTimeout(toneTimer);
-      tone.stop();
-    }
-
-    function heard(midi: number): void {
-      const wanted = target();
-      if (wanted === null) return;
-      if (mode === 'play') {
-        const time = player.currentTime();
-        const near = notes.find((note) => note.end >= time - 0.3);
-        mic.push({ time, midi: foldToward(midi, near ? near.midi + item.shift : wanted) });
-        if (mic.length > 600) mic.splice(0, 200);
-        return;
-      }
-      if (mode !== 'check') return;
-      const now = performance.now();
-      if (!checkStarted) checkStarted = now;
-      const first = startBar()!;
-      mic.push({ time: first.start + (now - checkStarted) / 1000, midi: foldToward(midi, wanted) });
-      readings.push({ at: now, midi: foldToward(midi, wanted) });
-      // judge the steady part, after the first slide into the note
-      if (now - checkStarted >= 900 && readings.length >= 8) {
-        const sung = median(readings.filter((r) => r.at - checkStarted > 200).map((r) => r.midi));
-        rest();
-        finishCheck(sung, wanted);
-      }
-    }
-
-    function finishCheck(sung: number, wanted: number): void {
-      const verdict = judgeStart(sung, wanted);
-      const copied = justHeard;
-      justHeard = false;
-      if (verdict !== 'got') streak = 0;
-      else if (!copied) streak = Math.min(LEARNT, streak + 1);
-      saveStreak(item.id, item.version, streak);
-      showStreak();
-      say(verdict === 'got' && copied ? 'Got it! Now again, without listening.' : startAdvice(sung, wanted), verdict);
-      // a wrong start is followed by the right one, so the last thing they hear is correct
-      if (verdict !== 'got') playNote(wanted);
-    }
-
-    function playNote(wanted: number): void {
-      stopTone();
-      justHeard = true;
-      void tone.start(a4 * 2 ** ((middleOctave(wanted) - 69) / 12)).catch(() => say("Couldn't play the note. Tap Hear the first note."));
-      toneTimer = window.setTimeout(stopTone, 2000);
-    }
-
-    async function listen(next: 'check' | 'play'): Promise<boolean> {
-      try {
-        const stop = await startPitchMic(heard);
-        if (closed || mode !== next) {
-          stop();
-          return false;
-        }
-        stopMic = stop;
-        return true;
-      } catch {
-        say('The mic is blocked. Allow the microphone, or listen and copy.');
-        return false;
-      }
-    }
-
-    el('check').addEventListener('click', () => {
-      if (mode === 'check') {
-        rest();
-        say('Sing your first note.');
-        return;
-      }
-      player.pause();
-      stopTone();
-      rest();
-      void tone.prime().catch(() => {});
-      mode = 'check';
-      mic = [];
-      readings = [];
-      checkStarted = 0;
-      label('check', 'Stop', icons.micOff);
-      say('Sing your first note and hold it…');
-      loop();
-      void listen('check').then((ok) => {
-        if (!ok) {
-          if (mode === 'check') {
-            mode = 'idle';
-            label('check', 'Check my start', icons.mic);
-          }
-          return;
-        }
-        checkTimer = window.setTimeout(() => {
-          rest();
-          say("I didn't hear you. Try again, a bit louder.");
-        }, 8000);
-      });
-    });
-
-    el('hear').addEventListener('click', () => {
-      const wanted = target();
-      if (wanted === null) return;
-      player.pause();
-      rest();
-      stopTone();
-      say('Listen, then hum the same.');
-      playNote(wanted);
-    });
 
     el('play').addEventListener('click', () => {
-      stopTone();
       if (player.isPlaying) {
         player.pause();
+        busy = 'none';
+        stopMic?.();
+        stopMic = null;
         return;
       }
-      rest();
-      justHeard = true;
+      quiet();
+      if (main.disabled === false) show();
+      el('play-error').hidden = true;
+      busy = 'song';
+      const mine = turn;
       mic = [];
-      mode = 'play';
-      say('Orange is the song. Blue is you.');
       // play first: the mic must not hold up the sound
       void player.toggle(loaders);
-      void listen('play');
       loop();
+      void startPitchMic((midi) => {
+        if (mine !== turn) return;
+        const now = player.currentTime();
+        const near = notes.find((note) => note.end >= now - 0.3);
+        mic.push({ time: now, midi: foldToward(midi, near ? near.midi + item.shift : (target() ?? 60)) });
+        if (mic.length > 600) mic.splice(0, 200);
+      })
+        .then((stop) => {
+          if (mine !== turn) stop();
+          else stopMic = stop;
+        })
+        .catch(() => playError('The microphone is blocked, so your line will not show.'));
     });
-
     el('voice').addEventListener('click', () => {
       voice = !voice;
       player.setVolume('vocals', voice ? 1 : 0);
       el('voice').textContent = `Singer's voice: ${voice ? 'on' : 'off'}`;
       el('voice').setAttribute('aria-pressed', String(voice));
     });
+    full.addEventListener('toggle', () => {
+      if (full.open) {
+        readNotes();
+        draw();
+      } else if (player.isPlaying || player.isBusy) {
+        quiet();
+      }
+    });
 
-    function allowStart(): void {
-      if (ready) return;
-      ready = true;
-      el<HTMLButtonElement>('check').disabled = false;
-      el<HTMLButtonElement>('hear').disabled = false;
-      say('Sing your first note.');
-    }
+    // leaving the app must not leave the mic on
+    const onHidden = (): void => {
+      if (document.visibilityState === 'hidden' && (busy === 'mic' || busy === 'tone')) {
+        quiet();
+        show();
+      }
+    };
+    document.addEventListener('visibilitychange', onHidden);
 
     // a first note set by the admin needs no waiting for the vocals to be read
-    if (item.pc !== undefined) {
-      range = rollRange([startBar()!], item.shift);
-      allowStart();
-      draw();
-    }
-
-    void vocalBuffer()
-      .then((buffer) =>
-        analyzeVocals(
-          buffer,
-          (found, done) => {
-            notes = found;
-            range = rollRange(found, item.shift);
-            const first = firstNote(found);
-            // wait until the first note has surely ended before judging against it
-            if (!ready && first && (done || found[found.length - 1].end > first.end + 1)) allowStart();
-            if (done && !first && item.pc === undefined) say("Couldn't find any singing in the vocals.");
-            if (mode === 'idle') draw();
-          },
-          () => closed,
-        ),
-      )
-      .catch(() => {
-        if (!closed) say("Couldn't load the vocals. Check the connection and reopen this song.");
-      });
+    if (item.pc !== undefined) show();
+    else readNotes();
 
     const resize = new ResizeObserver(() => draw());
     resize.observe(canvas);
 
     return () => {
       closed = true;
-      mode = 'idle';
-      window.clearTimeout(checkTimer);
-      stopTone();
+      quiet();
       cancelAnimationFrame(frame);
       resize.disconnect();
-      stopMic?.();
+      document.removeEventListener('visibilitychange', onHidden);
       player.destroy();
       tone.destroy();
     };

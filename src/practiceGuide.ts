@@ -78,34 +78,67 @@ export function judgeStart(sung: number, target: number): Verdict {
   return off < 0 ? 'low' : 'high';
 }
 
-export function startAdvice(sung: number, target: number): string {
-  const verdict = judgeStart(sung, target);
-  if (verdict === 'got') return 'Got it!';
-  const little = Math.abs(foldToward(sung, target) - target) <= 1.6;
-  if (verdict === 'low') return little ? 'A little low. Go up a bit.' : 'Too low. Go higher.';
-  return little ? 'A little high. Go down a bit.' : 'Too high. Go lower.';
-}
-
-/** Right starts in a row, from memory, before a song counts as learnt. */
-export const LEARNT = 3;
-
-const STREAK_KEY = 'orpheus.start.';
+const DONE_KEY = 'orpheus.start.';
 
 /** `version` names the key and recording, so progress starts again when either changes. */
-export function readStreak(id: string, version: string): number {
+export function isLearnt(id: string, version: string): boolean {
   try {
-    const [saved, count] = JSON.parse(localStorage.getItem(STREAK_KEY + id) ?? '[]') as [string?, number?];
-    return saved === version ? Math.min(LEARNT, Math.max(0, Number(count) || 0)) : 0;
+    const [saved, count] = JSON.parse(localStorage.getItem(DONE_KEY + id) ?? '[]') as [string?, number?];
+    return saved === version && Number(count) > 0;
   } catch {
-    return 0;
+    return false;
   }
 }
 
-export function saveStreak(id: string, version: string, streak: number): void {
+export function markLearnt(id: string, version: string): void {
   try {
-    localStorage.setItem(STREAK_KEY + id, JSON.stringify([version, streak]));
+    localStorage.setItem(DONE_KEY + id, JSON.stringify([version, 1]));
   } catch {
     // progress is a convenience only
+  }
+}
+
+/** Seconds of being on the note that count as a match. */
+export const HOLD_SECONDS = 1;
+
+/** Copying: the singer may move their voice until they have held the note for long enough. */
+export class HoldMatcher {
+  private recent: number[] = [];
+  private last: number | null = null;
+  private held = 0;
+
+  constructor(private readonly target: number) {}
+
+  push(time: number, midi: number): { verdict: Verdict; progress: number } {
+    const gap = this.last === null ? 0 : time - this.last;
+    this.last = time;
+    // a breath starts the smoothing again, and earns nothing
+    if (gap > 0.3) this.recent = [];
+    this.recent.push(foldToward(midi, this.target));
+    if (this.recent.length > 7) this.recent.shift();
+    const verdict = judgeStart(median(this.recent), this.target);
+    const step = gap > 0.3 ? 0 : gap;
+    this.held = verdict === 'got' ? this.held + step : Math.max(0, this.held - step);
+    return { verdict, progress: Math.min(1, this.held / HOLD_SECONDS) };
+  }
+}
+
+/** From memory: only the first try counts, so it is judged once, on the steady part. */
+export class FirstTry {
+  private readings: { time: number; midi: number }[] = [];
+
+  constructor(private readonly target: number) {}
+
+  push(time: number, midi: number): { verdict: Verdict | null; progress: number } {
+    const last = this.readings[this.readings.length - 1];
+    // a cough or a false start does not use up the try
+    if (last && time - last.time > 0.5) this.readings = [];
+    this.readings.push({ time, midi: foldToward(midi, this.target) });
+    const start = this.readings[0].time;
+    const progress = Math.min(1, (time - start) / 0.9);
+    if (progress < 1 || this.readings.length < 8) return { verdict: null, progress };
+    const steady = this.readings.filter((r) => r.time - start > 0.25).map((r) => r.midi);
+    return { verdict: judgeStart(median(steady), this.target), progress };
   }
 }
 
