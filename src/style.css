@@ -2860,3 +2860,81 @@ textarea {
 .stage-controls.one button {
   flex: 1 1 100%;
 }
+
+.practice-link {
+  display: flex;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.practice-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.practice-item.off {
+  color: var(--muted);
+}
+
+.practice-back {
+  display: inline-block;
+  padding: 12px 0;
+}
+
+.practice-say {
+  min-height: 2.6em;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.practice-say.got {
+  color: #d6ff4a;
+}
+
+.practice-say.low,
+.practice-say.high {
+  color: #ffb454;
+}
+
+.practice-full {
+  display: grid;
+  gap: 10px;
+}
+
+.practice-full summary {
+  cursor: pointer;
+  min-height: 44px;
+  line-height: 44px;
+  font-weight: 600;
+}
+
+.practice-full:not([open]) {
+  display: block;
+}
+
+.practice-full p {
+  margin: 0;
+}
+
+.practice-done {
+  color: #d6ff4a;
+}

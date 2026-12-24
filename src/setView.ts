@@ -413,6 +413,7 @@ export function mountSet(root: HTMLElement): () => void {
           ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}${tapes}${breakMarks}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
         </div>
         <section class="community${community.length ? '' : ' none'}">
+          <a class="btn practice-link" href="/practice" data-nav>${icon(icons.mic)} <span>Practice (much needed)</span></a>
           ${community.length ? `<h2 class="community-title-head">Singers' songs</h2><ul class="community-list">${communityList}</ul>` : ''}
           <a class="community-add" href="/add" data-nav>${icon(icons.plus, 12)} <span>Add a song</span></a>
         </section>

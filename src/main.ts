@@ -55,6 +55,14 @@ function render(): void {
     cleanup = lazyMount(() => import('./addView').then((m) => () => m.mountAdd(root)));
   } else if (path === '/perform' || path === '/perform/') {
     cleanup = lazyMount(() => import('./performView').then((m) => () => m.mountPerform(root)));
+  } else if (path === '/practice' || path.startsWith('/practice/')) {
+    let id = path.slice('/practice/'.length);
+    try {
+      id = decodeURIComponent(id);
+    } catch {
+      // keep raw id
+    }
+    cleanup = lazyMount(() => import('./practiceView').then((m) => () => m.mountPractice(root, id)));
   } else if (path === '/pitch' || path === '/pitch/') {
     cleanup = lazyMount(() => import('./pitchView').then((m) => () => m.mountPitch(root)));
   } else {
