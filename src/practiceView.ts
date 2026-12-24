@@ -146,7 +146,6 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
         <button type="button" class="primary play-btn" id="main" disabled>Please wait</button>
         <button type="button" class="btn" id="again" hidden>${icon(icons.volume)} <span>Hear it again</span></button>
         <a class="btn" id="next" data-nav hidden></a>
-        <button type="button" class="btn" id="test" disabled>${icon(icons.mic)} <span>Test me: no help</span></button>
       </section>
       <details class="card practice-full" id="full">
         <summary>Sing the whole song</summary>
@@ -156,6 +155,7 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
         <button type="button" class="btn" id="voice" aria-pressed="true">Singer's voice: on</button>
         <div class="error" id="play-error" role="alert" hidden></div>
       </details>
+      <button type="button" class="btn practice-test" id="test" disabled>${icon(icons.mic, 28)} <span>Test me: no help</span></button>
     </main>`;
 
     const el = <T extends HTMLElement>(name: string): T => document.getElementById(name) as T;

@@ -3088,3 +3088,22 @@ textarea::placeholder {
 .practice-full.always > summary {
   display: none;
 }
+
+/* The no-help test is a separate choice for when you're ready, not the next step: a square, set apart below. */
+.btn.practice-test {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 136px;
+  height: 136px;
+  margin: 40px auto 0;
+  padding: 12px;
+  border-radius: 16px;
+  white-space: normal;
+  text-align: center;
+}
+.btn.practice-test[hidden] {
+  display: none;
+}
