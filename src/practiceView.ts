@@ -6,7 +6,7 @@ import { baseShift } from './music';
 import { partKey } from './parts';
 import { TrackPlayer, type PlayerLoad } from './player';
 import { drawRoll, rollRange } from './practiceGraph';
-import { analyzeVocals, firstNote, foldToward, judgeStart, LEARNT, median, readStreak, saveStreak, startAdvice } from './practiceGuide';
+import { analyzeVocals, firstNote, foldToward, judgeStart, LEARNT, median, middleOctave, readStreak, saveStreak, startAdvice } from './practiceGuide';
 import { startPitchMic } from './practiceMic';
 import { RootTone } from './tone';
 import type { OrpheusSet } from './types';
@@ -20,6 +20,10 @@ interface Item {
   track: string;
   /** Semitones to the dashboard key. A singer's own Lower / Higher is ignored on purpose. */
   shift: number;
+  /** The admin's first note as it sounds in the group key (0-11); missing means read it from the vocals. */
+  pc?: number;
+  /** Changes when the key, recording or first note does, so old ticks do not carry over. */
+  version: string;
 }
 
 /** The set as singers start it: songs joined into one recording are one item. */
@@ -30,26 +34,22 @@ export function practiceItems(set: OrpheusSet): Item[] {
     if (done.has(song.id)) continue;
     const chain = chainFor(set.songs, song.id);
     const joined = chain ? joinedAudio(set.medleys?.[medleyId(chain)], chain) : null;
-    if (chain && joined?.vocals) {
-      chain.forEach((item) => done.add(item.id));
-      items.push({
-        id: song.id,
-        title: chain.map((item) => item.title || 'Untitled').join(' → '),
-        vocals: joined.vocals,
-        guitar: joined.guitar ?? '',
-        track: joined.track ?? '',
-        shift: 0,
-      });
-    } else {
-      items.push({
-        id: song.id,
-        title: song.title || 'Untitled',
-        vocals: partKey(song, 'vocals'),
-        guitar: partKey(song, 'guitar'),
-        track: partKey(song, 'track'),
-        shift: baseShift(song),
-      });
-    }
+    const whole = chain && joined?.vocals ? { chain, audio: joined } : null;
+    whole?.chain.forEach((item) => done.add(item.id));
+    const vocals = whole ? whole.audio.vocals! : partKey(song, 'vocals');
+    // a joined recording is already made in the performance keys
+    const shift = whole ? 0 : baseShift(song);
+    const pc = song.startPc === undefined ? undefined : (((song.startPc + baseShift(song)) % 12) + 12) % 12;
+    items.push({
+      id: song.id,
+      title: whole ? whole.chain.map((item) => item.title || 'Untitled').join(' → ') : song.title || 'Untitled',
+      vocals,
+      guitar: whole ? (whole.audio.guitar ?? '') : partKey(song, 'guitar'),
+      track: whole ? (whole.audio.track ?? '') : partKey(song, 'track'),
+      shift,
+      pc,
+      version: `${song.tonic}|${vocals}|${pc ?? 'auto'}`,
+    });
   }
   return items;
 }
@@ -72,7 +72,7 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
     const rows = items
       .map((item) =>
         item.vocals
-          ? `<li><a class="practice-item" href="/practice/${encodeURIComponent(item.id)}" data-nav><span>${esc(item.title)}</span>${readStreak(item.id) >= LEARNT ? `<span class="practice-done" title="Start learnt" aria-label="Start learnt">${icon(icons.check, 20)}</span>` : icon(icons.next, 18)}</a></li>`
+          ? `<li><a class="practice-item" href="/practice/${encodeURIComponent(item.id)}" data-nav><span>${esc(item.title)}</span>${readStreak(item.id, item.version) >= LEARNT ? `<span class="practice-done" title="Start learnt" aria-label="Start learnt">${icon(icons.check, 20)}</span>` : icon(icons.next, 18)}</a></li>`
           : `<li><div class="practice-item off"><span>${esc(item.title)}</span><span class="muted small">Vocals not available</span></div></li>`,
       )
       .join('');
@@ -94,7 +94,7 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
     let voice = true;
     // a right note straight after hearing it is copying, so it does not count
     let justHeard = false;
-    let streak = readStreak(item.id);
+    let streak = readStreak(item.id, item.version);
     let readings: { at: number; midi: number }[] = [];
     let vocals: Promise<AudioBuffer> | null = null;
     const tone = new RootTone();
@@ -125,7 +125,16 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
     };
     const target = (): number | null => {
       const note = firstNote(notes);
-      return note ? note.midi + item.shift : null;
+      const heardAt = note ? note.midi + item.shift : null;
+      if (item.pc === undefined) return heardAt;
+      return foldToward(60 + item.pc, heardAt ?? 60);
+    };
+    /** The wanted note as a bar on the graph, whether or not the vocals are read yet. */
+    const startBar = (): NoteBlock | null => {
+      const wanted = target();
+      if (wanted === null) return null;
+      const start = firstNote(notes)?.start ?? 0;
+      return { start, end: start + 30, midi: wanted - item.shift, curve: [] };
     };
     const showStreak = (): void => {
       el('streak').textContent = streak >= LEARNT ? 'You know this start.' : `From memory: ${streak} of ${LEARNT} in a row`;
@@ -161,13 +170,13 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
     };
 
     function draw(): void {
-      const first = firstNote(notes);
+      const first = startBar();
       const time =
         mode === 'check'
           ? (first?.start ?? 0) + (checkStarted ? (performance.now() - checkStarted) / 1000 : 0)
           : player.currentTime() || (first?.start ?? 0);
       // while checking, the wanted note stays put under the line
-      const shown = mode === 'check' && first ? [{ ...first, start: first.start, end: first.start + 30 }] : notes;
+      const shown = mode === 'check' && first ? [first] : notes;
       drawRoll(canvas, { notes: shown, mic, time, shift: item.shift, ...range });
     }
 
@@ -203,7 +212,7 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
       if (mode !== 'check') return;
       const now = performance.now();
       if (!checkStarted) checkStarted = now;
-      const first = firstNote(notes)!;
+      const first = startBar()!;
       mic.push({ time: first.start + (now - checkStarted) / 1000, midi: foldToward(midi, wanted) });
       readings.push({ at: now, midi: foldToward(midi, wanted) });
       // judge the steady part, after the first slide into the note
@@ -220,7 +229,7 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
       justHeard = false;
       if (verdict !== 'got') streak = 0;
       else if (!copied) streak = Math.min(LEARNT, streak + 1);
-      saveStreak(item.id, streak);
+      saveStreak(item.id, item.version, streak);
       showStreak();
       say(verdict === 'got' && copied ? 'Got it! Now again, without listening.' : startAdvice(sung, wanted), verdict);
       // a wrong start is followed by the right one, so the last thing they hear is correct
@@ -230,7 +239,7 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
     function playNote(wanted: number): void {
       stopTone();
       justHeard = true;
-      void tone.start(a4 * 2 ** ((wanted - 69) / 12)).catch(() => say("Couldn't play the note. Tap Hear the first note."));
+      void tone.start(a4 * 2 ** ((middleOctave(wanted) - 69) / 12)).catch(() => say("Couldn't play the note. Tap Hear the first note."));
       toneTimer = window.setTimeout(stopTone, 2000);
     }
 
@@ -315,6 +324,21 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
       el('voice').setAttribute('aria-pressed', String(voice));
     });
 
+    function allowStart(): void {
+      if (ready) return;
+      ready = true;
+      el<HTMLButtonElement>('check').disabled = false;
+      el<HTMLButtonElement>('hear').disabled = false;
+      say('Sing your first note.');
+    }
+
+    // a first note set by the admin needs no waiting for the vocals to be read
+    if (item.pc !== undefined) {
+      range = rollRange([startBar()!], item.shift);
+      allowStart();
+      draw();
+    }
+
     void vocalBuffer()
       .then((buffer) =>
         analyzeVocals(
@@ -324,13 +348,8 @@ export function mountPractice(root: HTMLElement, id: string): () => void {
             range = rollRange(found, item.shift);
             const first = firstNote(found);
             // wait until the first note has surely ended before judging against it
-            if (!ready && first && (done || found[found.length - 1].end > first.end + 1)) {
-              ready = true;
-              el<HTMLButtonElement>('check').disabled = false;
-              el<HTMLButtonElement>('hear').disabled = false;
-              say('Sing your first note.');
-            }
-            if (done && !first) say("Couldn't find any singing in the vocals.");
+            if (!ready && first && (done || found[found.length - 1].end > first.end + 1)) allowStart();
+            if (done && !first && item.pc === undefined) say("Couldn't find any singing in the vocals.");
             if (mode === 'idle') draw();
           },
           () => closed,

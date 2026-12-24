@@ -2938,3 +2938,12 @@ textarea {
 .practice-done {
   color: #d6ff4a;
 }
+
+#hear {
+  width: 100%;
+  justify-content: center;
+}
+
+.practice-link {
+  margin-bottom: 16px;
+}
