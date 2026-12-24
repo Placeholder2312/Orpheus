@@ -3054,3 +3054,9 @@ textarea {
 .page > h1 + p.muted {
   margin: 8px 0 0;
 }
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
