@@ -10,17 +10,19 @@ export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
     }
     // Lyrics that singers edited on the song page replace the dashboard's copy until the dashboard changes it.
     const overrides = await readLyricsOverrides(env);
-    const songs = parsed.songs.map((song) => {
+    const withWords = (song: unknown) => {
       const id = (song as { id?: unknown }).id;
       const override = typeof id === 'string' ? overrides[id] : undefined;
       return override ? { ...(song as object), lyrics: override.text } : song;
-    });
+    };
+    const songs = parsed.songs.map(withWords);
+    const later = (parsed.later ?? []).map(withWords);
     const community = (await readCommunity(env)).map((song) => {
       const override = overrides[song.id];
       return override ? { ...song, lyrics: override.text } : song;
     });
     const medleys = await readMedleys(env);
-    return json({ ...parsed, songs, community, medleys, a4: normalizeA4(parsed.a4) });
+    return json({ ...parsed, songs, later, community, medleys, a4: normalizeA4(parsed.a4) });
   } catch {
     return json(defaultSet());
   }

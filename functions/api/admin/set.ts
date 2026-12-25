@@ -167,6 +167,10 @@ export function validateSet(body: unknown):
   return { ok: true, accidentals: input.accidentals, a4, songs };
 }
 
+function checkedLater(later: unknown, set: { accidentals: string; a4: number }) {
+  return validateSet({ accidentals: set.accidentals, a4: set.a4, songs: later });
+}
+
 export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   const denied = requireAdmin(request, env);
   if (denied) return denied;
@@ -201,17 +205,25 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
     a4: checked.a4,
     songs: checked.songs,
   };
+  // A dashboard from before "save for later" sends no list, so keep the stored one.
+  const sentLater = (body as { later?: unknown }).later;
+  const kept = checkedLater(sentLater === undefined ? (previous.later ?? []) : sentLater, checked);
+  if (!kept.ok) return json({ error: kept.error }, 400);
+  const active = new Set(checked.songs.map((song) => song.id));
+  const later = kept.songs.filter((song) => !active.has(song.id));
+  if (later.length) next.later = later;
+  const previousSongs = [...previous.songs, ...(previous.later ?? [])];
   // The dashboard stays the master: a song whose lyrics it changed (or removed) drops the singers' edit.
   const overrides = await readLyricsOverrides(env);
   const before = new Map<string, string>();
-  for (const song of previous.songs as { id?: unknown; lyrics?: unknown }[]) {
+  for (const song of previousSongs as { id?: unknown; lyrics?: unknown }[]) {
     if (typeof song.id === 'string') before.set(song.id, typeof song.lyrics === 'string' ? song.lyrics : '');
   }
-  const nextSongs = checked.songs;
+  const nextSongs = [...checked.songs, ...later];
   const stillThere = new Set(nextSongs.map((song) => song.id));
   // Removed files go to the recycle bin, with the words singers had saved for the song.
-  const withWords = (previous.songs as BinSong[]).map((song) => (overrides[song.id] ? { ...song, lyrics: overrides[song.id].text } : song));
-  const removed = removedAudio(withWords, checked.songs as unknown as BinSong[], Date.now());
+  const withWords = (previousSongs as BinSong[]).map((song) => (overrides[song.id] ? { ...song, lyrics: overrides[song.id].text } : song));
+  const removed = removedAudio(withWords, nextSongs as unknown as BinSong[], Date.now());
   let overridesChanged = false;
   for (const id of Object.keys(overrides)) {
     const song = nextSongs.find((item) => item.id === id);

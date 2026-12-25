@@ -70,6 +70,9 @@ export function parseSet(raw: unknown): OrpheusSet {
   const songs = Array.isArray(value.songs)
     ? value.songs.map(normalizeSong).filter((song): song is Song => song !== null)
     : [];
+  const later = Array.isArray(value.later)
+    ? value.later.map(normalizeSong).filter((song): song is Song => song !== null)
+    : [];
   const community = Array.isArray(value.community)
     ? value.community.map(normalizeSong).filter((song): song is Song => song !== null)
     : [];
@@ -80,7 +83,7 @@ export function parseSet(raw: unknown): OrpheusSet {
       if (medley) medleys[id] = medley;
     }
   }
-  return { version, accidentals, a4, songs, community, medleys };
+  return { version, accidentals, a4, songs, community, medleys, ...(later.length ? { later } : {}) };
 }
 
 export function normalizeMedley(raw: unknown): Medley | null {
@@ -272,7 +275,7 @@ export async function putSet(password: string, set: OrpheusSet): Promise<Orpheus
       'Content-Type': 'application/json',
       Authorization: `Bearer ${password}`,
     },
-    body: JSON.stringify({ accidentals: set.accidentals, a4: set.a4, songs: set.songs }),
+    body: JSON.stringify({ accidentals: set.accidentals, a4: set.a4, songs: set.songs, later: set.later ?? [] }),
   });
   if (!response.ok) throw new AppError(`A-${response.status}`, await responseError(response));
   const saved = parseSet(await response.json());

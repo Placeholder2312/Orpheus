@@ -8,6 +8,7 @@ export interface ApiSet {
   accidentals: 'sharp' | 'flat';
   a4: number;
   songs: unknown[];
+  later?: unknown[];
 }
 
 export const DEFAULT_A4 = 440;

@@ -52,6 +52,8 @@ export interface OrpheusSet {
   /** Reference tuning for A4 in Hz. */
   a4: number;
   songs: Song[];
+  /** Songs saved for later: hidden from singers, with their files and words kept. */
+  later?: Song[];
   /** Songs singers added themselves: the second set. */
   community?: Song[];
   /** Keyed by the linked song ids joined with "+". */

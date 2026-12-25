@@ -36,11 +36,11 @@ export function removedAudio(previous: readonly BinSong[], next: readonly BinSon
 /** Every MP3 something still plays. Throws when the set cannot be read, so nothing is mistaken for unused. */
 export async function usedAudio(env: Env): Promise<Set<string>> {
   const raw = await env.STORE.get('set.json');
-  const set = raw ? (JSON.parse(raw) as { songs?: unknown }) : { songs: [] };
+  const set = raw ? (JSON.parse(raw) as { songs?: unknown; later?: BinSong[] }) : { songs: [] };
   if (!Array.isArray(set.songs)) throw new Error('unreadable set');
   const songs = set.songs as BinSong[];
   const used = new Set<string>();
-  for (const song of [...songs, ...((await readCommunity(env)) as unknown as BinSong[])]) {
+  for (const song of [...songs, ...(set.later ?? []), ...((await readCommunity(env)) as unknown as BinSong[])]) {
     for (const part of AUDIO_PARTS) if (typeof song[part] === 'string' && song[part]) used.add(song[part] as string);
   }
   // A joined recording counts only while its songs are still linked in that order.

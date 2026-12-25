@@ -242,6 +242,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       <button type="button" class="btn small-btn primary" data-action="edit" data-id="${sid}" aria-label="Edit ${title}" ${busy ? 'disabled' : ''}>${icon(icons.edit, 16)} <span>Edit</span></button>
       <button type="button" class="btn small-btn" data-action="up" data-id="${sid}" aria-label="Move ${title} up" ${index <= 0 || busy ? 'disabled' : ''}>${icon(icons.up, 16)} <span>Up</span></button>
       <button type="button" class="btn small-btn" data-action="down" data-id="${sid}" aria-label="Move ${title} down" ${index >= current.songs.length - 1 || busy ? 'disabled' : ''}>${icon(icons.down, 16)} <span>Down</span></button>
+      <button type="button" class="btn small-btn" data-action="hide" data-id="${sid}" aria-label="Save ${title} for later" ${busy ? 'disabled' : ''}>${icon(icons.pause, 16)} <span>Later</span></button>
       <button type="button" class="btn small-btn danger" data-action="delete" data-id="${sid}" aria-label="Delete ${title}" ${busy ? 'disabled' : ''}>${icon(icons.trash, 16)} <span>Delete</span></button>
     </div>`;
     const more = parts.length
@@ -524,6 +525,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         </div>
         ${current.songs.length ? `<ul class="song-list">${items}</ul>` : '<div class="empty muted">No songs yet. Add the first one.</div>'}
       </section>
+      ${laterHtml(current)}
       <div id="medley-slot"></div>`;
     } else if (tab === 'singers') content = communityCard(current);
     else if (tab === 'bin') content = '<div id="bin-slot"></div>';
@@ -579,6 +581,17 @@ export function mountAdmin(root: HTMLElement): () => void {
       .map((kind) => `<a class="btn small-btn" href="${esc(audioUrl(songPartKey(song, kind)))}" download="${esc(`${song.title || 'Untitled'} - ${PART_LABEL[kind]}.mp3`)}">${icon(icons.download, 16)} <span>${PART_LABEL[kind]}</span></a>`)
       .join('');
     return links ? `<div class="download-block"><h4>Download MP3</h4><div class="download-row" role="group" aria-label="Download MP3 files">${links}</div></div>` : '';
+  }
+
+  function laterHtml(current: OrpheusSet): string {
+    const songs = current.later ?? [];
+    if (!songs.length) return '';
+    const rows = songs
+      .map(
+        (song) => `<li class="song-item singer-item"><div class="song-info"><div class="song-title">${esc(song.title || 'Untitled')}</div></div><button type="button" class="btn small-btn" data-action="unhide" data-id="${esc(song.id)}" aria-label="Put ${esc(song.title || 'Untitled')} back in the set" ${busy ? 'disabled' : ''}>${icon(icons.plus, 16)} <span>Put back</span></button></li>`,
+      )
+      .join('');
+    return `<section class="card"><details class="fold" data-fold="later"${openFolds.has('later') ? ' open' : ''}><summary>Saved for later (${songs.length})</summary><ul class="song-list">${rows}</ul></details></section>`;
   }
 
   function renderSongItem(song: Song, index: number, current: OrpheusSet): string {
@@ -944,6 +957,29 @@ export function mountAdmin(root: HTMLElement): () => void {
               busy = false;
               render();
             });
+        } else if (action === 'hide') {
+          const id = button.dataset.id;
+          if (!set || !id || busy) return;
+          const at = set.songs.findIndex((item) => item.id === id);
+          if (at < 0) return;
+          const song = set.songs[at];
+          const songs = set.songs.filter((item) => item.id !== id);
+          // Its neighbour must not end up linked to a different song; a break after it stays in place.
+          const before = songs[at - 1];
+          if (before) {
+            const breaks = song.breakAfter === true || before.breakAfter === true;
+            songs[at - 1] = { ...before, transition: false, breakAfter: breaks, breakLabel: before.breakLabel ?? song.breakLabel };
+          }
+          const stored = { ...song, transition: false, breakAfter: false, breakLabel: undefined };
+          void commitSet({ ...set, songs, later: [...(set.later ?? []), stored] }, 'Saved for later.');
+        } else if (action === 'unhide') {
+          const id = button.dataset.id;
+          const song = set?.later?.find((item) => item.id === id);
+          if (!set || !song || busy) return;
+          void commitSet(
+            { ...set, songs: [...set.songs, song], later: set.later?.filter((item) => item.id !== id) },
+            'Back in the set, at the end.',
+          );
         } else if (action === 'delete') {
           const id = button.dataset.id;
           if (!set || !id || busy) return;
