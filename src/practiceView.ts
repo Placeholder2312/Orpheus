@@ -148,6 +148,7 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
       <details class="card practice-full" id="full">
         <summary>Sing the whole song</summary>
         <div class="graph-card"><canvas id="roll" class="pitch-graph" aria-label="Orange is the song, blue is your voice"></canvas></div>
+        <p class="muted small" id="reading" hidden>Reading the notes of the song…</p>
         <p class="muted small">Orange is the song. Blue is you. Wear earphones.</p>
         <button type="button" class="btn" id="play">${icon(icons.play)} <span>Play and sing along</span></button>
         <button type="button" class="btn" id="voice" aria-pressed="true">Singer's voice: on</button>
@@ -403,12 +404,14 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
     function readNotes(): void {
       if (analysing) return;
       analysing = true;
+      el('reading').hidden = false;
       void vocalBuffer()
         .then((buffer) =>
           analyzeVocals(
             buffer,
             (found, done) => {
               notes = found;
+              if (found.length || done) el('reading').hidden = true;
               const first = firstNote(found);
               // wait until the first note has surely ended before using it
               if (main.disabled && busy === 'none' && first && (done || found[found.length - 1].end > first.end + 1)) show();
