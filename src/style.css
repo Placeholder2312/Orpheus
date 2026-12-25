@@ -718,10 +718,15 @@ h3 {
   overflow-y: hidden;
   padding: 0 0 12px;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
 }
 .set-strip::-webkit-scrollbar {
-  display: none;
+  height: 6px;
+}
+.set-strip::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
 }
 
 .set-track {
