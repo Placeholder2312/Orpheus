@@ -443,10 +443,11 @@ export function mountSet(root: HTMLElement): () => void {
         </div>
         <div class="error" id="offline-error" role="alert" hidden></div>
         <div class="notice" id="offline-done" role="status" hidden></div>
-        <section class="home-community">
-          ${community.length + extras.length ? `<h2 class="community-title-head">Extra songs</h2><ul class="community-list">${extrasList}${communityList}</ul>` : ''}
+        <details class="home-community fold">
+          <summary>Extra songs${community.length + extras.length ? ` (${community.length + extras.length})` : ''}</summary>
+          ${community.length + extras.length ? `<ul class="community-list">${extrasList}${communityList}</ul>` : ''}
           <a class="home-add" href="/add" data-nav>${icon(icons.plus, 16)} <span>Add a song</span></a>
-        </section>
+        </details>
       </main>`;
     document.getElementById('download-offline')?.addEventListener('click', () => {
       void handleSync();

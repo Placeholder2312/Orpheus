@@ -3190,6 +3190,16 @@ textarea::placeholder {
 .home-community {
   margin-top: 24px;
 }
+.home-community > summary {
+  padding: 0 4px;
+  border-top: 1px solid var(--border);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+}
+.home-community[open] > * + * {
+  margin-top: 8px;
+}
 
 .home-song {
   display: flex;
