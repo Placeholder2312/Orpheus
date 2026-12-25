@@ -17,6 +17,8 @@ const STEP_NAMES: Record<Exclude<Step, 'done'>, string> = { listen: 'Listen', co
 
 type Mode = 'choose' | 'note' | 'song' | 'test';
 
+const EARPHONES = () => `<div class="practice-warn" role="note">${icon(icons.headphones, 32)}<div><strong>Use earphones</strong><span>Without them the microphone hears the song, not your voice.</span></div></div>`;
+
 export function mountPractice(root: HTMLElement, rawId: string): () => void {
   // /practice/<id> asks what to practise; /practice/<id>/note and /practice/<id>/song go straight in
   const suffix = /\/(note|song|test)\/?$/.exec(rawId);
@@ -56,7 +58,7 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
     root.innerHTML = `${topBar('set')}<main class="page"><a class="practice-back muted small" href="/practice" data-nav>All songs</a>
       <h1>${esc(item.title)}</h1>
       <p class="muted">What do you want to practise?</p>
-      <div class="practice-warn" role="note">${icon(icons.headphones, 32)}<div><strong>Use earphones</strong><span>Without them the microphone hears the song, not your voice.</span></div></div>
+      ${EARPHONES()}
       <div class="practice-choices">
         <a class="practice-choice" href="${base}/note" data-nav>${icon(icons.mic, 28)}<span class="practice-choice-name">The first note</span><span class="muted small">Learn to start the song on the right note.</span></a>
         <a class="practice-choice" href="${base}/test" data-nav>${icon(icons.micOff, 28)}<span class="practice-choice-name">The first note, no help</span><span class="muted small">Sing it with no note and no arrow. You see how you did at the end.</span></a>
@@ -95,7 +97,7 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
     root.innerHTML = `${topBar('set')}<main class="page">
       <a class="practice-back muted small" href="/practice/${encodeURIComponent(item.id)}" data-nav>Back</a>
       <h1>${esc(item.title)}</h1>
-      ${mode === 'song' ? `<div class="practice-warn" role="note">${icon(icons.headphones, 32)}<div><strong>Use earphones</strong><span>Without them the microphone hears the song, not your voice.</span></div></div>` : ''}
+      ${EARPHONES()}
       <ol class="practice-steps" id="steps">${Object.values(STEP_NAMES).map((name) => `<li>${name}</li>`).join('')}</ol>
       <section class="card practice-stage">
         <div class="practice-say" id="say" role="status">Getting ready…</div>
