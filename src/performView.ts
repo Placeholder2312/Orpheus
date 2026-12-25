@@ -137,7 +137,7 @@ export function mountPerform(root: HTMLElement): () => void {
       })
       .join('');
     root.innerHTML = `<main class="page stage stage-ready">
-      <a class="stage-back" href="/" data-nav>${icon(icons.back, 18)}<span>Set</span></a>
+      <a class="stage-back" href="/" data-nav>${icon(icons.back, 18)}<span>Goon 2027</span></a>
       <h1 class="stage-h1">Performance</h1>
       <p class="muted">${songs.length} song${songs.length === 1 ? '' : 's'} · ${formatTime(total())}. The songs play one after another, in this order.</p>
       ${ribbonHtml(-1)}
@@ -577,7 +577,7 @@ export function mountPerform(root: HTMLElement): () => void {
     set = result.set;
     songs = set.songs.filter((song) => partsOf(song).length > 0);
     if (!songs.length) {
-      root.innerHTML = `<main class="page stage"><a class="stage-back" href="/" data-nav>${icon(icons.back, 18)}<span>Set</span></a><h1 class="stage-h1">Performance</h1><p class="muted">${result.error || !set.songs.length ? (result.error ? "Can't load the set. Check your internet, then try again." : 'The set has no songs yet.') : 'The set has no songs with audio yet.'}</p></main>`;
+      root.innerHTML = `<main class="page stage"><a class="stage-back" href="/" data-nav>${icon(icons.back, 18)}<span>Goon 2027</span></a><h1 class="stage-h1">Performance</h1><p class="muted">${result.error || !set.songs.length ? (result.error ? "Can't load the set. Check your internet, then try again." : 'The set has no songs yet.') : 'The set has no songs with audio yet.'}</p></main>`;
       return;
     }
     void renderReady();

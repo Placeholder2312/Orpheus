@@ -420,7 +420,7 @@ export function mountSet(root: HTMLElement): () => void {
       <main class="page home">
         <div class="screen-head">
           <div>
-            <h1>Set</h1>
+            <h1>Goon 2027</h1>
             <p class="muted small">${set.songs.length} song${set.songs.length === 1 ? '' : 's'}${offline ? ' · offline copy' : ''}</p>
           </div>
           <div class="home-tools">
