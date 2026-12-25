@@ -577,7 +577,7 @@ export function mountPerform(root: HTMLElement): () => void {
     set = result.set;
     songs = set.songs.filter((song) => partsOf(song).length > 0);
     if (!songs.length) {
-      root.innerHTML = `<main class="page stage"><a class="stage-back" href="/" data-nav>${icon(icons.back, 18)}<span>Set</span></a><h1 class="stage-h1">Performance</h1><p class="muted">The set has no songs with audio yet.</p></main>`;
+      root.innerHTML = `<main class="page stage"><a class="stage-back" href="/" data-nav>${icon(icons.back, 18)}<span>Set</span></a><h1 class="stage-h1">Performance</h1><p class="muted">${result.error || !set.songs.length ? (result.error ? "Can't load the set. Check your internet, then try again." : 'The set has no songs yet.') : 'The set has no songs with audio yet.'}</p></main>`;
       return;
     }
     void renderReady();

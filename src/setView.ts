@@ -399,7 +399,7 @@ export function mountSet(root: HTMLElement): () => void {
         </div>
         ${set.songs.length ? `<a class="btn primary perform-cta" href="/perform" data-nav>${icon(icons.play, 20)} <span>Perform the set</span></a>` : ''}
         <div class="offline-status" id="offline-status" role="status" hidden></div>
-        ${offline ? `<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>${result.error ? "Can't reach the server" : 'Offline'} · using your saved set</span>${result.error ? `<span class="offline-code">${esc(result.error)}</span>` : ''}</div>` : ''}
+        ${offline ? `<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>${set.songs.length ? `${result.error ? "Can't reach the server" : 'Offline'} · using your saved set` : "Can't load the set. Check your internet, then reload."}</span>${result.error ? `<span class="offline-code">${esc(result.error)}</span>` : ''}</div>` : ''}
         <div class="card" id="offline-progress" hidden>
           <div class="muted small" id="offline-label"></div>
           <div class="progress"><span id="offline-bar"></span></div>
