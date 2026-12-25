@@ -444,9 +444,8 @@ export function mountSet(root: HTMLElement): () => void {
         <div class="error" id="offline-error" role="alert" hidden></div>
         <div class="notice" id="offline-done" role="status" hidden></div>
         <section class="home-community">
-          ${community.length ? `<h2 class="community-title-head">Singers' songs</h2><ul class="community-list">${communityList}</ul>` : ''}
+          ${community.length + extras.length ? `<h2 class="community-title-head">Extra songs</h2><ul class="community-list">${extrasList}${communityList}</ul>` : ''}
           <a class="home-add" href="/add" data-nav>${icon(icons.plus, 16)} <span>Add a song</span></a>
-          ${extras.length ? `<h2 class="community-title-head">Extras</h2><ul class="community-list">${extrasList}</ul>` : ''}
         </section>
       </main>`;
     document.getElementById('download-offline')?.addEventListener('click', () => {
