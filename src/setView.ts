@@ -11,6 +11,8 @@ import {
 } from './data';
 import { BOX_GAP, formatTime, layoutSet, type SetView } from './layout';
 import { keyLabel, songKey, songKeyLabel } from './music';
+import { isLearnt } from './practiceGuide';
+import { practiceItems } from './practiceItems';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
 import type { OrpheusSet } from './types';
 
@@ -117,8 +119,9 @@ export function mountSet(root: HTMLElement): () => void {
     const button = document.getElementById('view-toggle');
     if (!button) return;
     const next = view === 'horizontal' ? 'vertical' : 'horizontal';
-    button.innerHTML = `${icon(next === 'vertical' ? icons.rows : icons.columns)} <span>${next === 'vertical' ? 'Vertical' : 'Horizontal'}</span>`;
+    button.innerHTML = icon(next === 'vertical' ? icons.rows : icons.columns, 18);
     button.setAttribute('aria-label', `Switch to ${next} view`);
+    button.title = `Switch to ${next} view`;
   }
 
   function toggleView(): void {
@@ -164,6 +167,14 @@ export function mountSet(root: HTMLElement): () => void {
     return missing;
   }
 
+  /** The sync button's name follows what there is to do: Save when something is missing, else Sync. */
+  function setIdleLabel(label: string): void {
+    const button = document.getElementById('download-offline') as HTMLButtonElement | null;
+    if (!button) return;
+    button.dataset.idle = label;
+    if (!button.disabled) setButton(false);
+  }
+
   /** One-line "is the whole set safe to play with no signal" readout. */
   async function updateStatus(syncing = false): Promise<void> {
     const el = document.getElementById('offline-status');
@@ -171,6 +182,7 @@ export function mountSet(root: HTMLElement): () => void {
     const total = songsWithAudio().length;
     if (total === 0) {
       el.hidden = true;
+      setIdleLabel('Sync');
       return;
     }
     const missing = (await missingSongs()).length;
@@ -183,16 +195,18 @@ export function mountSet(root: HTMLElement): () => void {
     if (!alive) return;
     if (missing === 0 && !joinedMissing) {
       el.className = 'offline-status ready';
-      el.innerHTML = `${icon(icons.check, 13)} <span>Ready offline · all ${total} song${total === 1 ? '' : 's'} saved</span>`;
+      el.innerHTML = `${icon(icons.check, 16)} <span>Saved offline</span>`;
+      setIdleLabel('Sync');
     } else if (syncing) {
       el.className = 'offline-status busy';
-      el.innerHTML = `<span>Saving for offline · ${done} of ${total} saved…</span>`;
+      el.innerHTML = `<span>Saving · ${done} of ${total} done</span>`;
     } else {
       const online = navigator.onLine;
       const what = missing ? `${missing} of ${total} song${total === 1 ? '' : 's'}` : 'Transition recording';
       // Without a connection there is nothing to do yet, so stay calm.
       el.className = online ? 'offline-status missing' : 'offline-status busy';
-      el.innerHTML = `${online ? icon(icons.alert, 18) : ''} <span>${what} not saved offline${online ? ' · tap Download & sync' : ' · connect to save them'}</span>`;
+      el.innerHTML = `${online ? icon(icons.alert, 18) : ''} <span>${what} not saved offline${online ? '' : ' · connect to save'}</span>`;
+      setIdleLabel('Save');
     }
   }
 
@@ -209,12 +223,12 @@ export function mountSet(root: HTMLElement): () => void {
     return failure;
   }
 
-  function setButton(busy: boolean, label = 'Download & sync'): void {
+  function setButton(busy: boolean, label?: string): void {
     const button = document.getElementById('download-offline') as HTMLButtonElement | null;
     if (!button) return;
     button.disabled = busy;
     const text = button.querySelector('span');
-    if (text) text.textContent = label;
+    if (text) text.textContent = label ?? button.dataset.idle ?? 'Sync';
   }
 
   /** Quietly saves any song that is not stored yet, once online and not on mobile data. */
@@ -382,37 +396,55 @@ export function mountSet(root: HTMLElement): () => void {
       .map((song) => {
         const keyText = songKeyLabel(song, set.accidentals);
         const meta = [song.duration > 0 ? formatTime(song.duration) : '', keyText !== 'No key' ? keyText : '', song.addedBy ? `added by ${song.addedBy}` : ''].filter(Boolean).join(' · ');
-        return `<li><a class="community-item" href="/song/${encodeURIComponent(song.id)}" data-nav><span class="community-title">${esc(song.title || 'Untitled')}</span><span class="muted small">${esc(meta)}</span></a></li>`;
+        return `<li><a class="home-song" href="/song/${encodeURIComponent(song.id)}" data-nav><span class="home-note" aria-hidden="true">${icon(icons.music, 16)}</span><span class="home-song-text"><span class="community-title">${esc(song.title || 'Untitled')}</span><span class="muted small">${esc(meta)}</span></span>${icon(icons.forward, 18)}</a></li>`;
       })
       .join('');
+    const startable = practiceItems(set).filter((item) => item.vocals);
+    const learnt = startable.filter((item) => isLearnt(item.id, item.version)).length;
+    const dots = startable.map((item) => `<i class="${isLearnt(item.id, item.version) ? 'on' : ''}"></i>`).join('');
+    const practiceHero = `<a class="home-practice" href="/practice" data-nav>
+        <span class="home-mic" aria-hidden="true">${icon(icons.mic, 30)}</span>
+        <span class="home-text">
+          <span class="home-title">Practice <em class="home-sticker">much needed</em></span>
+          <span class="home-sub">Learn how each song starts</span>
+          ${startable.length ? `<span class="home-progress"><span class="home-dots" aria-hidden="true">${dots}</span><span>${learnt} of ${startable.length} done</span></span>` : ''}
+        </span>
+      </a>`;
+    const performTile = `<a class="home-perform" href="/perform" data-nav>
+        <span class="home-play" aria-hidden="true">${icon(icons.play, 20)}</span>
+        <span class="home-title">Perform the set</span>
+        ${icon(icons.forward, 20)}
+      </a>`;
     root.innerHTML = `${topBar('set')}
-      <main class="page">
+      <main class="page home">
         <div class="screen-head">
           <div>
             <h1>Set</h1>
             <p class="muted small">${set.songs.length} song${set.songs.length === 1 ? '' : 's'}${offline ? ' · offline copy' : ''}</p>
           </div>
-          <a class="btn icon-btn admin-link" href="/admin" data-nav aria-label="Admin" title="Admin">${icon(icons.admin, 18)}</a>
+          <div class="home-tools">
+            ${set.songs.length ? '<button type="button" class="home-tool" id="view-toggle"></button>' : ''}
+            <a class="home-tool" href="/admin" data-nav aria-label="Admin" title="Admin">${icon(icons.admin, 18)}</a>
+          </div>
         </div>
-        <div class="set-actions"><button type="button" class="btn" id="download-offline">${icon(icons.download)} <span>Download &amp; sync</span></button>
-          ${set.songs.length ? '<button type="button" class="btn" id="view-toggle"></button>' : ''}
-        </div>
-        ${set.songs.length ? `<a class="btn primary perform-cta" href="/perform" data-nav>${icon(icons.play, 20)} <span>Perform the set</span></a>` : ''}
-        <div class="offline-status" id="offline-status" role="status" hidden></div>
         ${offline ? `<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>${set.songs.length ? `${result.error ? "Can't reach the server" : 'Offline'} · using your saved set` : "Can't load the set. Check your internet, then reload."}</span>${result.error ? `<span class="offline-code">${esc(result.error)}</span>` : ''}</div>` : ''}
+        <div class="strip-wrap">
+          ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}${tapes}${breakMarks}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
+        </div>
+        ${set.songs.length ? practiceHero + performTile : ''}
+        <div class="home-sync">
+          <div class="offline-status" id="offline-status" role="status" hidden></div>
+          <button type="button" class="home-save" id="download-offline">${icon(icons.download, 16)} <span>Sync</span></button>
+        </div>
         <div class="card" id="offline-progress" hidden>
           <div class="muted small" id="offline-label"></div>
           <div class="progress"><span id="offline-bar"></span></div>
         </div>
         <div class="error" id="offline-error" role="alert" hidden></div>
         <div class="notice" id="offline-done" role="status" hidden></div>
-        <div class="strip-wrap">
-          ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}${tapes}${breakMarks}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
-        </div>
-        <section class="community${community.length ? '' : ' none'}">
-          <a class="btn practice-link" href="/practice" data-nav>${icon(icons.mic)} <span>Practice (much needed)</span></a>
+        <section class="home-community">
           ${community.length ? `<h2 class="community-title-head">Singers' songs</h2><ul class="community-list">${communityList}</ul>` : ''}
-          <a class="community-add" href="/add" data-nav>${icon(icons.plus, 12)} <span>Add a song</span></a>
+          <a class="home-add" href="/add" data-nav>${icon(icons.plus, 16)} <span>Add a song</span></a>
         </section>
       </main>`;
     document.getElementById('download-offline')?.addEventListener('click', () => {

@@ -214,7 +214,7 @@ export function mountPerform(root: HTMLElement): () => void {
     const line = document.getElementById('stage-saved');
     if (line) {
       line.textContent = missing
-        ? `${missing} song${missing === 1 ? ' is' : 's are'} not saved on this phone yet. Use Download & sync on the Set screen first.`
+        ? `${missing} song${missing === 1 ? ' is' : 's are'} not saved on this phone yet. Tap Save on the Set screen first.`
         : 'Every song is saved on this phone.';
     }
   }

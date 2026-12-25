@@ -728,16 +728,9 @@ h3 {
   position: relative;
 }
 
-.set-actions {
-  display: flex;
-  gap: 8px;
-  margin: 8px 0 12px;
-}
 
-.set-actions .btn {
-  flex: 1 1 0;
-  min-width: 0;
-}
+
+
 
 .set-strip.animating .song-box,
 .set-strip.animating .transition-tape,
@@ -1397,16 +1390,7 @@ textarea {
   accent-color: var(--accent);
 }
 
-.admin-link {
-  flex: 0 0 auto;
-  width: 44px;
-  min-height: 44px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0.7;
-}
+
 
 .version-footer {
   padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
@@ -1498,22 +1482,11 @@ textarea {
   margin-top: 12px;
 }
 
-.community {
-  margin-top: 28px;
-}
 
-.community-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
 
-.community-head h2 {
-  margin: 0;
-  font-size: 20px;
-}
+
+
+
 
 .community-list {
   list-style: none;
@@ -1593,20 +1566,9 @@ textarea {
   accent-color: var(--accent);
 }
 
-.community-add {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 44px;
-  padding: 0 8px;
-  color: var(--muted);
-  text-decoration: none;
-}
 
-.community-add:hover,
-.community-add:active {
-  color: var(--text);
-}
+
+
 
 .community-title-head {
   margin: 0 0 8px;
@@ -1615,15 +1577,9 @@ textarea {
   color: var(--muted);
 }
 
-.community.none {
-  display: flex;
-  justify-content: center;
-}
 
-.community-add {
-  font-size: 12px;
-  opacity: 0.8;
-}
+
+
 
 .add-card .check-field {
   margin: 0;
@@ -1635,9 +1591,7 @@ textarea {
   margin-top: 14px;
 }
 
-.community-add {
-  padding-left: 0;
-}
+
 
 .add-card .ai-note {
   margin: 0 0 8px 32px;
@@ -1773,10 +1727,7 @@ textarea {
 
 
 /* "Download & sync" gets the wider share so it stays on one line on small phones. */
-.set-actions #download-offline {
-  flex: 1.6;
-  white-space: nowrap;
-}
+
 
 .bin-card summary {
   cursor: pointer;
@@ -1833,20 +1784,9 @@ textarea {
 }
 
 /* ---------- Performance mode ---------- */
-.perform-cta svg {
-  color: var(--accent);
-}
 
-.perform-cta {
-  width: 100%;
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  color: var(--text);
-  font-weight: 500;
-  min-height: 48px;
-  justify-content: center;
-  margin-top: 10px;
-}
+
+
 
 .stage {
   display: flex;
@@ -2862,11 +2802,7 @@ textarea {
   flex: 1 1 100%;
 }
 
-.practice-link {
-  display: flex;
-  justify-content: center;
-  text-decoration: none;
-}
+
 
 .practice-list {
   display: grid;
@@ -2917,9 +2853,7 @@ textarea {
 
 
 
-.practice-link {
-  margin-bottom: 16px;
-}
+
 
 .break-label {
   flex: 1 1 100%;
@@ -3092,3 +3026,261 @@ textarea::placeholder {
 }
 
 /* The no-help test is a separate choice for when you're ready, not the next step: a square, set apart below. */
+
+/* ---------- Home ---------- */
+.home-tools {
+  display: flex;
+  gap: 8px;
+}
+
+.home-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.home-practice,
+.home-perform {
+  display: flex;
+  align-items: center;
+  border-radius: 24px;
+  text-decoration: none;
+  transition: transform 0.15s ease;
+}
+
+.home-practice:active,
+.home-perform:active {
+  transform: scale(0.98);
+}
+
+.home-practice {
+  position: relative;
+  overflow: hidden;
+  gap: 16px;
+  margin-top: 20px;
+  padding: 20px 16px;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+/* Sound rings spreading out from the microphone. */
+.home-practice::before {
+  content: '';
+  position: absolute;
+  left: -70px;
+  top: 50%;
+  width: 240px;
+  height: 240px;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, transparent 0 39px, rgba(16, 18, 10, 0.1) 39px 41px);
+  pointer-events: none;
+}
+
+.home-mic {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--accent-text);
+  color: var(--accent);
+}
+
+.home-text {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.home-title {
+  font-weight: 800;
+  font-size: 18px;
+}
+
+.home-practice .home-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.home-sticker {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--accent-text);
+  color: var(--accent);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transform: rotate(-4deg);
+}
+
+.home-sub {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.home-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.home-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.home-dots i {
+  width: 14px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(16, 18, 10, 0.2);
+}
+
+.home-dots i.on {
+  background: var(--accent-text);
+}
+
+/* A stage with a spotlight falling from above. */
+.home-perform {
+  gap: 14px;
+  min-height: 72px;
+  margin-top: 12px;
+  padding: 12px 16px 12px 12px;
+  border: 1px solid var(--border);
+  background: radial-gradient(120% 160% at 50% -60%, rgba(214, 255, 74, 0.2), transparent 62%), var(--panel);
+  color: var(--text);
+}
+
+.home-perform .home-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-perform > .icon {
+  color: var(--muted);
+}
+
+.home-play {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  color: var(--accent);
+}
+
+.home-play .icon {
+  fill: currentColor;
+}
+
+.home-sync {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin: 14px 4px 0;
+}
+
+.home-sync .offline-status {
+  margin: 0;
+  min-width: 0;
+}
+
+.home-save {
+  flex: none;
+  gap: 6px;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.home-community {
+  margin-top: 24px;
+}
+
+.home-song {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 14px 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.home-note {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--panel-2);
+  color: var(--accent);
+}
+
+.home-song-text {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+
+.home-song > .icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.home-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  margin-top: 8px;
+  border: 1px dashed var(--border);
+  border-radius: 18px;
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-practice,
+  .home-perform {
+    transition: none;
+  }
+}
