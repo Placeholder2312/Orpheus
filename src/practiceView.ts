@@ -15,11 +15,11 @@ type Step = 'listen' | 'copy' | 'memory' | 'done';
 
 const STEP_NAMES: Record<Exclude<Step, 'done'>, string> = { listen: 'Listen', copy: 'Copy', memory: 'Remember' };
 
-type Mode = 'choose' | 'note' | 'song';
+type Mode = 'choose' | 'note' | 'song' | 'test';
 
 export function mountPractice(root: HTMLElement, rawId: string): () => void {
   // /practice/<id> asks what to practise; /practice/<id>/note and /practice/<id>/song go straight in
-  const suffix = /\/(note|song)\/?$/.exec(rawId);
+  const suffix = /\/(note|song|test)\/?$/.exec(rawId);
   const mode: Mode = suffix ? (suffix[1] as Mode) : 'choose';
   const id = suffix ? rawId.slice(0, suffix.index) : rawId.replace(/\/$/, '');
   let alive = true;
@@ -58,6 +58,7 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
       <p class="muted">What do you want to practise?</p>
       <div class="practice-choices">
         <a class="practice-choice" href="${base}/note" data-nav>${icon(icons.mic, 28)}<span class="practice-choice-name">The first note</span><span class="muted small">Learn to start the song on the right note.</span></a>
+        <a class="practice-choice" href="${base}/test" data-nav>${icon(icons.micOff, 28)}<span class="practice-choice-name">The first note, no help</span><span class="muted small">Sing it with no note and no arrow. You see how you did at the end.</span></a>
         <a class="practice-choice" href="${base}/song" data-nav>${icon(icons.play, 28)}<span class="practice-choice-name">The whole song</span><span class="muted small">Sing along and see your voice on a graph.</span></a>
       </div></main>`;
   }
@@ -81,6 +82,8 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
     let frame = 0;
     let voice = true;
     let vocals: Promise<AudioBuffer> | null = null;
+    let testing = false;
+    let finished: (() => void) | null = null;
     const tone = new RootTone();
     const wake = new WakeLockHolder();
 
@@ -146,6 +149,18 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
 
     /** The resting screen of the current step, optionally saying how the last try went. */
     function show(message?: string, kind = ''): void {
+      if (mode === 'test') {
+        const done = step === 'done';
+        screen(message ?? (done ? 'You started right' : 'Test yourself'), done ? 'Well done.' : 'No note, no arrow. Sing the first note of the song.', done ? 'Test again' : 'Start', icons.mic, done ? 'got' : kind);
+        again.hidden = done || !message;
+        if (done && nextItem) {
+          const next = el<HTMLAnchorElement>('next');
+          next.textContent = `Next song: ${nextItem.title}`;
+          next.href = `/practice/${encodeURIComponent(nextItem.id)}/test`;
+          next.hidden = false;
+        }
+        return;
+      }
       if (step === 'listen') screen(message ?? 'Listen to your first note', 'Turn your volume up.', 'Play note', icons.volume, kind);
       else if (step === 'copy') {
         screen(message ?? 'Now sing it back', "Sing 'aaa' and keep holding it.", 'Sing', icons.mic, kind);
@@ -165,9 +180,10 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
     /** Stops the note, the mic and the song. */
     function quiet(): void {
       turn++;
+      testing = false;
       wake.set(false);
-      el('steps').hidden = mode === 'song';
-      full.hidden = mode === 'note';
+      el('steps').hidden = mode === 'song' || mode === 'test';
+      full.hidden = mode !== 'song';
       busy = 'none';
       window.clearTimeout(timer);
       tone.stop();
@@ -193,7 +209,7 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
             // let the tone die away before the mic can open
             timer = window.setTimeout(() => {
               busy = 'none';
-              step = 'copy';
+              step = mode === 'test' ? 'listen' : 'copy';
               show();
             }, 300);
           }, 2500);
@@ -291,8 +307,69 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
         });
     }
 
+    /** Sing the start with nothing to lean on. How it went is told only at the end. */
+    function test(): void {
+      const wanted = target();
+      if (wanted === null) return;
+      quiet();
+      busy = 'mic';
+      testing = true;
+      finished = null;
+      const mine = turn;
+      const attempt = new FirstTry(wanted);
+      let verdict: Verdict | null = null;
+      let heard = false;
+      screen('Starting the mic…', 'Allow the microphone if your phone asks.', 'Cancel', icons.micOff);
+      el('steps').hidden = true;
+      finished = () => {
+        const result = verdict;
+        const sang = heard;
+        quiet();
+        finished = null;
+        if (result === 'got') {
+          markLearnt(item.id, item.version);
+          step = 'done';
+          show();
+        } else {
+          step = 'listen';
+          if (result) show(result === 'low' ? 'You started too low' : 'You started too high', 'low');
+          else show(sang ? 'That was too short to check' : "I didn't hear you", 'low');
+          el('hint').textContent = 'Listen once, then test yourself again.';
+        }
+      };
+      void startPitchMic((midi) => {
+        if (mine !== turn) return;
+        heard = true;
+        if (!verdict) verdict = attempt.push(performance.now() / 1000, midi).verdict;
+      })
+        .then((stop) => {
+          if (mine !== turn) return stop();
+          stopMic = stop;
+          wake.set(true);
+          screen('Sing now', 'Sing the first note and hold it. Then tap Done.', "I'm done", icons.check);
+          el('steps').hidden = true;
+        })
+        .catch(() => {
+          if (mine !== turn) return;
+          quiet();
+          finished = null;
+          show('The microphone is blocked', 'low');
+          el('hint').textContent = 'Tap the lock next to the web address, allow Microphone, then try again.';
+        });
+    }
+
     main.addEventListener('click', () => {
       void tone.prime().catch(() => {});
+      if (mode === 'test') {
+        if (testing) {
+          if (stopMic) finished?.();
+          else {
+            quiet();
+            show();
+          }
+        } else test();
+        return;
+      }
       if (busy === 'mic') {
         quiet();
         show();
@@ -451,6 +528,7 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
       readNotes();
     } else {
       full.hidden = true;
+      if (mode === 'test') el('steps').hidden = true;
       // a first note set by the admin needs no waiting for the vocals to be read
       if (item.pc !== undefined) show();
       else readNotes();
