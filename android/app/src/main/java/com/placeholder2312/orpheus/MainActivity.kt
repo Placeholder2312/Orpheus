@@ -15,6 +15,7 @@ import android.webkit.DownloadListener
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebChromeClient.FileChooserParams
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -126,7 +127,7 @@ class MainActivity : Activity() {
             }
         }
 
-        webView.setDownloadListener(DownloadListener { url, _, _, _ ->
+        webView.setDownloadListener(DownloadListener { url, _, _, _, _ ->
             if (url.startsWith("https://$APP_HOST/")) {
                 Toast.makeText(this, "Use Orpheus's in-app download controls for audio.", Toast.LENGTH_SHORT).show()
             } else {
