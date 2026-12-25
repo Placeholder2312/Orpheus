@@ -3068,8 +3068,9 @@ textarea::placeholder {
   gap: 16px;
   margin-top: 20px;
   padding: 20px 16px;
-  background: var(--accent);
-  color: var(--accent-text);
+  border: 1px solid #47592c;
+  background: #26311a;
+  color: var(--text);
 }
 
 /* Sound rings spreading out from the microphone. */
@@ -3082,7 +3083,7 @@ textarea::placeholder {
   height: 240px;
   transform: translateY(-50%);
   border-radius: 50%;
-  background: repeating-radial-gradient(circle, transparent 0 39px, rgba(16, 18, 10, 0.1) 39px 41px);
+  background: repeating-radial-gradient(circle, transparent 0 39px, rgba(214, 255, 74, 0.08) 39px 41px);
   pointer-events: none;
 }
 
@@ -3094,7 +3095,7 @@ textarea::placeholder {
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: var(--accent-text);
+  background: var(--bg);
   color: var(--accent);
 }
 
@@ -3123,8 +3124,8 @@ textarea::placeholder {
 .home-sticker {
   padding: 3px 8px;
   border-radius: 6px;
-  background: var(--accent-text);
-  color: var(--accent);
+  background: #47592c;
+  color: var(--text);
   font-size: 11px;
   font-style: normal;
   font-weight: 700;
@@ -3157,11 +3158,11 @@ textarea::placeholder {
   width: 14px;
   height: 6px;
   border-radius: 3px;
-  background: rgba(16, 18, 10, 0.2);
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .home-dots i.on {
-  background: var(--accent-text);
+  background: var(--accent);
 }
 
 /* A stage with a spotlight falling from above. */
