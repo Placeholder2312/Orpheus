@@ -1,59 +1,15 @@
 // "Practice (much needed)": learn to start each song right, then sing it through against its notes.
 import type { NoteBlock, PitchFrame } from './blocks';
 import { fetchAudioBytes, loadSet } from './data';
-import { chainFor, joinedAudio, medleyId } from './medley';
-import { baseShift } from './music';
-import { partKey } from './parts';
 import { TrackPlayer, type PlayerLoad } from './player';
 import { drawRoll, rollRange } from './practiceGraph';
 import { analyzeVocals, FirstTry, firstNote, foldToward, HoldMatcher, isLearnt, markLearnt, middleOctave, type Verdict } from './practiceGuide';
+import { practiceItems, type Item } from './practiceItems';
 import { startPitchMic } from './practiceMic';
 import { RootTone } from './tone';
 import { WakeLockHolder } from './wakeLock';
 import type { OrpheusSet } from './types';
 import { esc, icon, icons, topBar } from './ui';
-
-interface Item {
-  id: string;
-  title: string;
-  vocals: string;
-  guitar: string;
-  track: string;
-  /** Semitones to the dashboard key. A singer's own Lower / Higher is ignored on purpose. */
-  shift: number;
-  /** The admin's first note as it sounds in the group key (0-11); missing means read it from the vocals. */
-  pc?: number;
-  /** Changes when the key, recording or first note does, so old ticks do not carry over. */
-  version: string;
-}
-
-/** The set as singers start it: songs joined into one recording are one item. */
-export function practiceItems(set: OrpheusSet): Item[] {
-  const items: Item[] = [];
-  const done = new Set<string>();
-  for (const song of set.songs) {
-    if (done.has(song.id)) continue;
-    const chain = chainFor(set.songs, song.id);
-    const joined = chain ? joinedAudio(set.medleys?.[medleyId(chain)], chain) : null;
-    const whole = chain && joined?.vocals ? { chain, audio: joined } : null;
-    whole?.chain.forEach((item) => done.add(item.id));
-    const vocals = whole ? whole.audio.vocals! : partKey(song, 'vocals');
-    // a joined recording is already made in the performance keys
-    const shift = whole ? 0 : baseShift(song);
-    const pc = song.startPc === undefined ? undefined : (((song.startPc + baseShift(song)) % 12) + 12) % 12;
-    items.push({
-      id: song.id,
-      title: whole ? whole.chain.map((item) => item.title || 'Untitled').join(' → ') : song.title || 'Untitled',
-      vocals,
-      guitar: whole ? (whole.audio.guitar ?? '') : partKey(song, 'guitar'),
-      track: whole ? (whole.audio.track ?? '') : partKey(song, 'track'),
-      shift,
-      pc,
-      version: `${song.tonic}|${vocals}|${pc ?? 'auto'}`,
-    });
-  }
-  return items;
-}
 
 type Step = 'listen' | 'copy' | 'memory' | 'done';
 
