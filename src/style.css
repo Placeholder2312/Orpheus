@@ -3260,22 +3260,16 @@ textarea::placeholder {
 .practice-warn {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin: 16px 0 0;
-  padding: 14px 16px;
-  border: 2px solid var(--warning);
-  border-radius: 14px;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0 4px;
   color: var(--text);
+  font-size: 15px;
 }
 .practice-warn svg {
   flex: none;
   color: var(--warning);
 }
-.practice-warn div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.practice-warn strong {
-  font-size: 18px;
+.practice-warn p {
+  margin: 0;
 }

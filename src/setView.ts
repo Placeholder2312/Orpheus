@@ -408,7 +408,7 @@ export function mountSet(root: HTMLElement): () => void {
         <span class="home-text">
           <span class="home-title">Practice <em class="home-sticker">much needed</em></span>
           <span class="home-sub">Learn how each song starts</span>
-          ${startable.length ? `<span class="home-progress"><span class="home-dots" aria-hidden="true">${dots}</span><span>${learnt} of ${startable.length} done</span></span>` : ''}
+          ${startable.length ? `<span class="home-progress"><span class="home-dots" aria-hidden="true">${dots}</span></span>` : ''}
         </span>
       </a>`;
     const performTile = `<a class="home-perform" href="/perform" data-nav>

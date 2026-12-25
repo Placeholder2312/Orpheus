@@ -17,7 +17,7 @@ const STEP_NAMES: Record<Exclude<Step, 'done'>, string> = { listen: 'Listen', co
 
 type Mode = 'choose' | 'note' | 'song' | 'test';
 
-const EARPHONES = () => `<div class="practice-warn" role="note">${icon(icons.headphones, 32)}<div><strong>Use earphones</strong><span>Without them the microphone hears the song, not your voice.</span></div></div>`;
+const EARPHONES = () => `<div class="practice-warn" role="note">${icon(icons.headphones, 20)}<p><strong>Use earphones.</strong> Otherwise the mic hears the song, not you.</p></div>`;
 
 export function mountPractice(root: HTMLElement, rawId: string): () => void {
   // /practice/<id> asks what to practise; /practice/<id>/note and /practice/<id>/song go straight in
