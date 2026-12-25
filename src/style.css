@@ -720,7 +720,10 @@ h3 {
   overflow-y: hidden;
   padding: 0 0 12px;
   -webkit-overflow-scrolling: touch;
-  scrollbar-color: #3d4350 transparent;
+  scrollbar-width: none;
+}
+.set-strip::-webkit-scrollbar {
+  display: none;
 }
 
 
