@@ -3285,3 +3285,26 @@ textarea::placeholder {
     transition: none;
   }
 }
+
+.practice-warn {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 16px 0 0;
+  padding: 14px 16px;
+  border: 2px solid var(--warning);
+  border-radius: 14px;
+  color: var(--text);
+}
+.practice-warn svg {
+  flex: none;
+  color: var(--warning);
+}
+.practice-warn div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.practice-warn strong {
+  font-size: 18px;
+}

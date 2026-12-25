@@ -1,6 +1,7 @@
 import {
   createElement,
   AlertTriangle,
+  Headphones,
   ArrowLeft,
   Check,
   ChevronDown,
@@ -47,6 +48,7 @@ export function icon(node: IconNode, size = 20): string {
 
 export const icons = {
   alert: AlertTriangle,
+  headphones: Headphones,
   back: ArrowLeft,
   check: Check,
   up: ChevronUp,
