@@ -392,13 +392,14 @@ export function mountSet(root: HTMLElement): () => void {
       })
       .join('');
     const community = set.community ?? [];
-    const communityList = community
-      .map((song) => {
+    const songRow = (song: (typeof community)[number]) => {
         const keyText = songKeyLabel(song, set.accidentals);
         const meta = [song.duration > 0 ? formatTime(song.duration) : '', keyText !== 'No key' ? keyText : '', song.addedBy ? `added by ${song.addedBy}` : ''].filter(Boolean).join(' · ');
         return `<li><a class="home-song" href="/song/${encodeURIComponent(song.id)}" data-nav><span class="home-note" aria-hidden="true">${icon(icons.music, 16)}</span><span class="home-song-text"><span class="community-title">${esc(song.title || 'Untitled')}</span><span class="muted small">${esc(meta)}</span></span>${icon(icons.forward, 18)}</a></li>`;
-      })
-      .join('');
+    };
+    const communityList = community.map(songRow).join('');
+    const extras = set.later ?? [];
+    const extrasList = extras.map(songRow).join('');
     const startable = practiceItems(set).filter((item) => item.vocals);
     const learnt = startable.filter((item) => isLearnt(item.id, item.version)).length;
     const dots = startable.map((item) => `<i class="${isLearnt(item.id, item.version) ? 'on' : ''}"></i>`).join('');
@@ -445,6 +446,7 @@ export function mountSet(root: HTMLElement): () => void {
         <section class="home-community">
           ${community.length ? `<h2 class="community-title-head">Singers' songs</h2><ul class="community-list">${communityList}</ul>` : ''}
           <a class="home-add" href="/add" data-nav>${icon(icons.plus, 16)} <span>Add a song</span></a>
+          ${extras.length ? `<h2 class="community-title-head">Extras</h2><ul class="community-list">${extrasList}</ul>` : ''}
         </section>
       </main>`;
     document.getElementById('download-offline')?.addEventListener('click', () => {

@@ -141,8 +141,8 @@ export async function saveMedley(
 }
 
 /** The main set followed by the songs singers added. */
-export function allSongs(set: Pick<OrpheusSet, 'songs' | 'community'>): Song[] {
-  return [...set.songs, ...(set.community ?? [])];
+export function allSongs(set: Pick<OrpheusSet, 'songs' | 'community' | 'later'>): Song[] {
+  return [...set.songs, ...(set.community ?? []), ...(set.later ?? [])];
 }
 
 export function readSavedSet(): OrpheusSet | null {

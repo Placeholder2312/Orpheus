@@ -26,7 +26,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   let known = false;
   try {
     const set = raw ? (JSON.parse(raw) as ApiSet) : null;
-    known = Boolean(set && Array.isArray(set.songs) && set.songs.some((song) => (song as { id?: unknown }).id === body.id));
+    known = Boolean(set && Array.isArray(set.songs) && [...set.songs, ...(set.later ?? [])].some((song) => (song as { id?: unknown }).id === body.id));
   } catch {
     known = false;
   }
