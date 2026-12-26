@@ -38,17 +38,17 @@ self.addEventListener('activate', (event) => {
 });
 
 async function handleNavigation(request) {
+  // Open from the phone straight away. A new version arrives through the install step above,
+  // which saves its own page together with its own files, so the two always match.
+  const cache = await caches.open(SHELL_CACHE);
+  const saved = (await cache.match('/index.html')) || (await cache.match('/'));
+  if (saved) return saved;
   try {
-    // A dead connection can hang instead of failing, so give up quickly and use the saved page.
-    const response = await fetch(request, { signal: AbortSignal.timeout(3000) });
-    if (response.ok) {
-      const cache = await caches.open(SHELL_CACHE);
-      await cache.put('/index.html', response.clone());
-    }
+    const response = await fetch(request, { signal: AbortSignal.timeout(8000) });
+    if (response.ok) await cache.put('/index.html', response.clone());
     return response;
   } catch {
-    const cache = await caches.open(SHELL_CACHE);
-    return (await cache.match('/index.html')) || (await cache.match('/')) || Response.error();
+    return Response.error();
   }
 }
 
