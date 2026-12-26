@@ -1,5 +1,5 @@
 // One song's chords: drawn as blocks over the words or as a bar grid, placed by tapping words.
-import { barsOf, chordsText, hasChords, LENGTHS, moveLines, parseChords, type Chord, type Line, type Word } from './chordModel';
+import { barsOf, chordsText, hasChords, LENGTHS, moveLines, parseChords, STRUM_PRESETS, type Chord, type Line, type Word } from './chordModel';
 import { diagramSvg, TYPES } from './chordShapes';
 import { saveChords } from './data';
 import { errorMessage } from './errors';
@@ -56,8 +56,39 @@ function chip(chord: Chord, colour: Map<string, number>): string {
   return `<span class="chip hue-${colour.get(chord.name) ?? 0}">${esc(chord.name)}${chord.bars === 1 ? '' : `<small>${barsLabel(chord.bars)}</small>`}</span>`;
 }
 
+const GLYPH: Record<string, string> = { D: '↓', U: '↑', '.': '·' };
+const NAME: Record<string, string> = { D: 'down', U: 'up', '.': 'rest' };
+
+function strumChip(strum: string): string {
+  const label = [...strum].map((s) => NAME[s]).join(', ');
+  return `<span class="chip strum-chip" role="img" aria-label="Strum: ${label}">${[...strum].map((s) => GLYPH[s]).join('')}</span>`;
+}
+
+const COUNT = ['1', '&', '2', '&', '3', '&', '4', '&'];
+
+/** Eight half-beats with an arrow on each stroke; `edit` makes every cell a button. */
+export function strumHtml(strum: string, edit = false): string {
+  const cells = [...strum.padEnd(8, '.')]
+    .map((step, i) => {
+      const inner = step === 'D' ? icon(icons.strumDown, 18) : step === 'U' ? icon(icons.strumUp, 18) : '<span class="rest"></span>';
+      const tag = edit ? `button type="button" data-step="${i}" aria-label="${COUNT[i]}: ${step === 'D' ? 'down' : step === 'U' ? 'up' : 'rest'}"` : 'span';
+      return `<${tag} class="strum-cell${step === '.' ? ' off' : ''}${i % 2 ? ' half' : ''}">${inner}<small>${COUNT[i]}</small></${edit ? 'button' : 'span'}>`;
+    })
+    .join('');
+  return `<div class="strum${edit ? ' editing' : ''}" role="img" aria-label="Strumming pattern">${cells}</div>`;
+}
+
 /** Finger diagrams, then both views of the chords. */
+/** The main pattern is the first one on a word; later ones show where the strumming changes. */
+function mainStrum(lines: Line[]): string {
+  for (const line of lines) for (const word of line) if (word.strum) return word.strum;
+  return '';
+}
+
 export function chordViewHtml(lines: Line[]): string {
+  const main = mainStrum(lines);
+  let current = '';
+  let seen = 0;
   const colour = colours(lines);
   const shapes = [...colour.keys()]
     .map((name) => ({ name, svg: diagramSvg(name) }))
@@ -67,7 +98,7 @@ export function chordViewHtml(lines: Line[]): string {
   const words = lines
     .map((line) =>
       line.length
-        ? `<div class="words-line">${line.map((word) => `<span class="word"><span class="chips">${word.chords.map((c) => chip(c, colour)).join('')}</span><span>${esc(word.text) || '&nbsp;'}</span></span>`).join('')}</div>`
+        ? `<div class="words-line">${line.map((word) => `<span class="word"><span class="chips">${word.strum && word.strum !== current ? ((current = word.strum), current === main && !seen++ ? '' : strumChip(word.strum)) : ''}${word.chords.map((c) => chip(c, colour)).join('')}</span><span>${esc(word.text) || '&nbsp;'}</span></span>`).join('')}</div>`
         : '<div class="verse-gap"></div>',
     )
     .join('');
@@ -82,7 +113,7 @@ export function chordViewHtml(lines: Line[]): string {
           .join('')}</div>`,
     )
     .join('');
-  return `${shapes ? `<div class="shapes">${shapes}</div>` : ''}<div class="view-words">${words}</div><div class="view-bars">${bars}</div>`;
+  return `${main ? `<div class="strum-main"><span class="label">Strumming</span>${strumHtml(main)}</div>` : ''}${shapes ? `<div class="shapes">${shapes}</div>` : ''}<div class="view-words">${words}</div><div class="view-bars">${bars}</div>`;
 }
 
 export interface ChordBlockOptions {
@@ -124,6 +155,7 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
     const choice = { root: key ? ROOTS[accidentals][key.tonic] : 'C', type: key?.mode === 'minor' ? 'm' : '', bars: 1 };
 
     el.innerHTML = `${heading}<p class="label">Tap a word, then a chord${key ? ` · ${esc(keyLabel(key, accidentals))}` : ''}</p>
+      <div class="main-strum"></div>
       <div class="place"></div>
       <div class="picker" hidden></div>
       <div class="error" role="alert" hidden></div>
@@ -158,10 +190,39 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
         <div class="picker-grid roots">${ROOTS[accidentals].map((r) => toggle('root', r, r)).join('')}</div>
         <div class="picker-grid types">${TYPES.map((t) => toggle('type', t, TYPE_LABEL[t])).join('')}</div>
         <div class="picker-grid lengths">${LENGTHS.map((n) => toggle('bars', String(n), `${barsLabel(n)} bar${n > 1 ? 's' : ''}`)).join('')}</div>
+        <p class="label">Strumming from this word</p>
+        <div class="picker-row">${STRUM_PRESETS.map((p) => `<button type="button" data-spreset="${p.steps}" aria-pressed="${picked?.strum === p.steps}">${p.name}</button>`).join('')}<button type="button" data-spreset="" aria-pressed="${!picked?.strum}">None</button></div>
+        ${picked?.strum ? strumHtml(picked.strum, true) : ''}
         <button type="button" class="primary" data-add>${icon(icons.plus, 18)} <span>Add ${esc(name)}</span></button>`;
     }
 
+    const mainSlot = el.querySelector('.main-strum') as HTMLElement;
+    const drawMain = (): void => {
+      const now = mainStrum(lines);
+      mainSlot.innerHTML = `<p class="label">Main strumming</p>
+        <div class="picker-row">${STRUM_PRESETS.map((p) => `<button type="button" data-main="${p.steps}" aria-pressed="${now === p.steps}">${p.name}</button>`).join('')}<button type="button" data-main="" aria-pressed="${!now}">None</button></div>
+        ${now ? strumHtml(now, true) : ''}`;
+    };
+    mainSlot.addEventListener('click', (event) => {
+      const target = (event.target as Element).closest('button');
+      if (!target) return;
+      const holder = lines.flat().find((word) => word.strum);
+      let next = holder?.strum ?? '';
+      if (target.dataset.main !== undefined) next = target.dataset.main;
+      else if (target.dataset.step !== undefined) {
+        const steps = [...(next || '........')];
+        const i = Number(target.dataset.step);
+        steps[i] = steps[i] === '.' ? 'D' : steps[i] === 'D' ? 'U' : '.';
+        next = steps.every((x) => x === '.') ? '' : steps.join('');
+      }
+      if (holder) delete holder.strum;
+      const first = lines.flat().find((word) => word.text || word.chords.length);
+      if (next && first) first.strum = next;
+      draw();
+    });
+
     const draw = (): void => {
+      drawMain();
       drawWords();
       drawPicker();
     };
@@ -192,7 +253,16 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
       if (data.root !== undefined) choice.root = data.root;
       else if (data.type !== undefined) choice.type = data.type;
       else if (data.bars !== undefined) choice.bars = Number(data.bars);
-      else if (data.remove !== undefined) picked.chords.splice(Number(data.remove), 1);
+      else if (data.spreset !== undefined) {
+        if (data.spreset) picked.strum = data.spreset;
+        else delete picked.strum;
+      } else if (data.step !== undefined) {
+        const steps = [...(picked.strum ?? '........')];
+        const i = Number(data.step);
+        steps[i] = steps[i] === '.' ? 'D' : steps[i] === 'D' ? 'U' : '.';
+        if (steps.every((x) => x === '.')) delete picked.strum;
+        else picked.strum = steps.join('');
+      } else if (data.remove !== undefined) picked.chords.splice(Number(data.remove), 1);
       else if (data.use !== undefined) picked.chords.push({ name: data.use, bars: choice.bars });
       else if (data.add !== undefined) picked.chords.push({ name: choice.root + choice.type, bars: choice.bars });
       else picked = null; // Done

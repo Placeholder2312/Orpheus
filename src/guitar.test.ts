@@ -44,3 +44,14 @@ describe('chords', () => {
     }
   });
 });
+
+describe('strumming pattern', () => {
+  it('sits on a word like a chord and survives a round trip', () => {
+    const text = '[D]{D.DU.UDU}Hello [A]world';
+    const lines = parseChords(text);
+    expect(lines[0][0].strum).toBe('D.DU.UDU');
+    expect(lines[0][1].strum).toBeUndefined();
+    expect(chordsText(lines)).toBe('{D.DU.UDU}[D]Hello [A]world');
+    expect(chordsText(moveLines(lines, 2, false))).toBe('{D.DU.UDU}[E]Hello [B]world');
+  });
+});

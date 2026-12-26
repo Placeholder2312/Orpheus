@@ -10,6 +10,8 @@ export interface Chord {
 export interface Word {
   text: string;
   chords: Chord[];
+  /** Strumming pattern from this word on. */
+  strum?: string;
 }
 /** A line of words; an empty line separates verses. */
 export type Line = Word[];
@@ -20,19 +22,26 @@ const MARKER = /\[([^\]\s:]+)(?::(\d+(?:\.\d+)?))?\]/g;
 function parseLine(line: string): Line {
   const words: Line = [];
   let waiting: Chord[] = [];
+  let strum = '';
   for (const piece of line.split(/\s+/).filter(Boolean)) {
-    const text = piece.replace(MARKER, (all, name: string, bars?: string) => {
-      if (!isChordName(name)) return all; // "[Chorus]" is a word
-      waiting.push({ name, bars: Number(bars) || 1 });
-      return '';
-    });
+    const text = piece
+      .replace(MARKER, (all, name: string, bars?: string) => {
+        if (!isChordName(name)) return all; // "[Chorus]" is a word
+        waiting.push({ name, bars: Number(bars) || 1 });
+        return '';
+      })
+      .replace(STRUM_MARK, (_all, pattern: string) => {
+        strum = pattern;
+        return '';
+      });
     if (text) {
-      words.push({ text, chords: waiting });
+      words.push({ text, chords: waiting, ...(strum ? { strum } : {}) });
       waiting = [];
+      strum = '';
     }
   }
   // Chords after the last word, or a line with no words at all (an intro).
-  if (waiting.length) words.push({ text: '', chords: waiting });
+  if (waiting.length || strum) words.push({ text: '', chords: waiting, ...(strum ? { strum } : {}) });
   return words;
 }
 
@@ -63,13 +72,22 @@ function fromChordLines(lines: string[]): string[] {
   return out;
 }
 
+/** A strumming pattern sits on a word like a chord: "{D.DU.UDU}" is eight half-beats of D (down), U (up) or . (rest). */
+export const STRUM_PRESETS = [
+  { name: 'Folk', steps: 'D.DU.UDU' },
+  { name: 'Ballad', steps: 'D.D.DUDU' },
+  { name: 'Steady', steps: 'DUDUDUDU' },
+  { name: 'Slow', steps: 'D...D...' },
+] as const;
+const STRUM_MARK = /\{([DU.]{8})\}/g;
+
 export function parseChords(text: string): Line[] {
   return fromChordLines(text.replace(/\r\n?/g, '\n').split('\n')).map(parseLine);
 }
 
 export function chordsText(lines: Line[]): string {
   return lines
-    .map((line) => line.map((word) => word.chords.map((c) => `[${c.name}${c.bars === 1 ? '' : `:${c.bars}`}]`).join('') + word.text).join(' '))
+    .map((line) => line.map((word) => (word.strum ? `{${word.strum}}` : '') + word.chords.map((c) => `[${c.name}${c.bars === 1 ? '' : `:${c.bars}`}]`).join('') + word.text).join(' '))
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .replace(/^\n+|\n+$/g, '');
@@ -77,7 +95,7 @@ export function chordsText(lines: Line[]): string {
 
 export function moveLines(lines: Line[], steps: number, flats: boolean): Line[] {
   if (((steps % 12) + 12) % 12 === 0) return lines;
-  return lines.map((line) => line.map((word) => ({ text: word.text, chords: word.chords.map((c) => ({ ...c, name: moveChord(c.name, steps, flats) })) })));
+  return lines.map((line) => line.map((word) => ({ ...word, chords: word.chords.map((c) => ({ ...c, name: moveChord(c.name, steps, flats) })) })));
 }
 
 export function hasChords(lines: Line[]): boolean {
