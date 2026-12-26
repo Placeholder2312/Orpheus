@@ -1,5 +1,5 @@
 import { chainFor, medleyId } from './medley';
-import type { Accidentals, Medley, OrpheusSet, Song } from './types';
+import type { ChordSheet, Accidentals, Medley, OrpheusSet, Song } from './types';
 import type { KeyMode } from './key';
 
 import { AppError } from './errors';
@@ -83,7 +83,13 @@ export function parseSet(raw: unknown): OrpheusSet {
       if (medley) medleys[id] = medley;
     }
   }
-  return { version, accidentals, a4, songs, community, medleys, ...(later.length ? { later } : {}) };
+  const chords: Record<string, ChordSheet> = {};
+  if (value.chords && typeof value.chords === 'object') {
+    for (const [id, entry] of Object.entries(value.chords as Record<string, Partial<ChordSheet> | null>)) {
+      if (entry && typeof entry.text === 'string') chords[id] = { text: entry.text, tonic: typeof entry.tonic === 'number' ? entry.tonic : null };
+    }
+  }
+  return { version, accidentals, a4, songs, community, medleys, ...(Object.keys(chords).length ? { chords } : {}), ...(later.length ? { later } : {}) };
 }
 
 export function normalizeMedley(raw: unknown): Medley | null {
@@ -192,6 +198,33 @@ export async function saveLyrics(id: string, text: string): Promise<string> {
     saveSavedSet({ ...saved, songs: saved.songs.map((song) => (song.id === id ? { ...song, lyrics: text } : song)) });
   }
   return text;
+}
+
+/** Saves guitar chords typed on the song page; empty text removes them. */
+export async function saveChords(id: string, text: string, tonic: number | null): Promise<void> {
+  if (!navigator.onLine) throw new AppError('C-OFFLINE', 'You need to be online to save chords.');
+  let response: Response;
+  try {
+    response = await fetch('/api/chords', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, text, tonic }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw new AppError('C-NET', 'Could not reach the server. Your chords were not saved.');
+  }
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: unknown };
+    throw new AppError(`C-${response.status}`, typeof body.error === 'string' ? body.error : 'Could not save the chords.');
+  }
+  const saved = readSavedSet();
+  if (saved) {
+    const chords = { ...saved.chords };
+    if (text.trim()) chords[id] = { text, tonic };
+    else delete chords[id];
+    saveSavedSet({ ...saved, chords });
+  }
 }
 
 export async function loadSet(): Promise<{ set: OrpheusSet; offline: boolean; error?: string }> {

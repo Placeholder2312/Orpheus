@@ -46,6 +46,12 @@ export interface Medley {
   };
 }
 
+/** Guitar chords for one song, and the key (0-11) they were typed in. */
+export interface ChordSheet {
+  text: string;
+  tonic: number | null;
+}
+
 export interface OrpheusSet {
   version: number;
   accidentals: Accidentals;
@@ -58,4 +64,6 @@ export interface OrpheusSet {
   community?: Song[];
   /** Keyed by the linked song ids joined with "+". */
   medleys?: Record<string, Medley>;
+  /** Guitar chords by song id. */
+  chords?: Record<string, ChordSheet>;
 }

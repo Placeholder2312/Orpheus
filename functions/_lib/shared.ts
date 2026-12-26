@@ -164,3 +164,17 @@ export async function readMedleys(env: Env): Promise<Record<string, StoredMedley
     return {};
   }
 }
+
+/** Guitar chords typed on the song page, kept apart from the set like lyric edits. `tonic` is the key they were typed in. */
+export type ChordSheets = Record<string, { text: string; tonic: number | null }>;
+
+export const CHORDS_KEY = 'chords.json';
+
+export async function readChords(env: Env): Promise<ChordSheets> {
+  try {
+    const parsed = JSON.parse((await env.STORE.get(CHORDS_KEY)) ?? '{}') as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as ChordSheets) : {};
+  } catch {
+    return {};
+  }
+}
