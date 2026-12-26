@@ -43,13 +43,10 @@ async function handleNavigation(request) {
   const cache = await caches.open(SHELL_CACHE);
   const saved = (await cache.match('/index.html')) || (await cache.match('/'));
   if (saved) return saved;
-  try {
-    const response = await fetch(request, { signal: AbortSignal.timeout(8000) });
-    if (response.ok) await cache.put('/index.html', response.clone());
-    return response;
-  } catch {
-    return Response.error();
-  }
+  // Nothing saved yet: a plain load, no timeout, so a slow first visit still finishes.
+  const response = await fetch(request);
+  if (response.ok) await cache.put('/index.html', response.clone());
+  return response;
 }
 
 self.addEventListener('fetch', (event) => {
