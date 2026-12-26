@@ -23,7 +23,7 @@ describe('chords', () => {
     expect(chordSteps(null, 2, 3)).toBe(3);
   });
   it('lays chords into bars, per verse', () => {
-    const verses = barsOf(parseChords('[C:0.5]a [G:2]b\n\n[F]c'));
+    const verses = barsOf(parseChords('[C:0.5]a [G:2]b\n\n[F]c')).map((v) => v.bars);
     expect(verses).toHaveLength(2);
     expect(verses[0].map((bar) => bar.map((s) => `${s.name}${s.size}${s.held ? 'h' : ''}`).join(' '))).toEqual(['C0.5 G0.5', 'G1h', 'G0.5h']);
   });
@@ -53,5 +53,10 @@ describe('strumming pattern', () => {
     expect(lines[0][1].strum).toBeUndefined();
     expect(chordsText(lines)).toBe('{D.DU.UDU}[D]Hello [A]world');
     expect(chordsText(moveLines(lines, 2, false))).toBe('{D.DU.UDU}[E]Hello [B]world');
+  });
+  it('names parts of the song', () => {
+    const lines = parseChords('#Verse\n[C]a b\n#Chorus\n[G]c');
+    expect(chordsText(lines)).toBe('#Verse\n[C]a b\n#Chorus\n[G]c');
+    expect(barsOf(lines).map((v) => v.label)).toEqual(['Verse', 'Chorus']);
   });
 });

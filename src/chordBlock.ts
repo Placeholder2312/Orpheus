@@ -64,6 +64,8 @@ function strumChip(strum: string): string {
   return `<span class="chip strum-chip" role="img" aria-label="Strum: ${label}">${[...strum].map((s) => GLYPH[s]).join('')}</span>`;
 }
 
+const PARTS = ['Intro', 'Verse', 'Pre-chorus', 'Chorus', 'Bridge', 'Solo', 'Outro'];
+
 const COUNT = ['1', '&', '2', '&', '3', '&', '4', '&'];
 
 /** Eight half-beats with an arrow on each stroke; `edit` makes every cell a button. */
@@ -97,7 +99,9 @@ export function chordViewHtml(lines: Line[]): string {
     .join('');
   const words = lines
     .map((line) =>
-      line.length
+      line[0]?.label
+        ? `<div class="part-name">${esc(line[0].label)}</div>`
+        : line.length
         ? `<div class="words-line">${line.map((word) => `<span class="word"><span class="chips">${word.strum && word.strum !== current ? ((current = word.strum), current === main && !seen++ ? '' : strumChip(word.strum)) : ''}${word.chords.map((c) => chip(c, colour)).join('')}</span><span>${esc(word.text) || '&nbsp;'}</span></span>`).join('')}</div>`
         : '<div class="verse-gap"></div>',
     )
@@ -105,7 +109,7 @@ export function chordViewHtml(lines: Line[]): string {
   const bars = barsOf(lines)
     .map(
       (verse) =>
-        `<div class="bar-grid">${verse
+        `${verse.label ? `<div class="part-name">${esc(verse.label)}</div>` : ''}<div class="bar-grid">${verse.bars
           .map(
             (bar) =>
               `<div class="bar">${bar.map((slot) => `<span class="slot hue-${colour.get(slot.name) ?? 0}${slot.held ? ' held' : ''}" style="flex-grow:${slot.size};flex-basis:0">${esc(slot.name)}</span>`).join('')}${bar.reduce((sum, s) => sum + s.size, 0) < 1 ? `<span style="flex-grow:${1 - bar.reduce((sum, s) => sum + s.size, 0)};flex-basis:0"></span>` : ''}</div>`,
@@ -152,6 +156,7 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
     if (!lines.length) lines = parseChords(song.lyrics);
     const extra = (): Line => [{ text: '', chords: [] }];
     let picked: Word | null = null;
+    let naming: number | null = null;
     const choice = { root: key ? ROOTS[accidentals][key.tonic] : 'C', type: key?.mode === 'minor' ? 'm' : '', bars: 1 };
 
     el.innerHTML = `${heading}<p class="label">Tap a word, then a chord${key ? ` · ${esc(keyLabel(key, accidentals))}` : ''}</p>
@@ -173,12 +178,17 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
       const button = (word: Word, l: number, w: number): string =>
         `<button type="button" class="word${word === picked ? ' picked' : ''}" data-at="${l}:${w}"><span class="chips">${word.chords.map((c) => chip(c, colour)).join('')}</span><span>${esc(word.text) || '♪'}</span></button>`;
       place.innerHTML = `<button type="button" class="btn small-btn" data-extra="start">${icon(icons.plus, 14)} <span>Intro</span></button>
-        ${lines.map((line, l) => (line.length ? `<div class="words-line">${line.map((word, w) => button(word, l, w)).join('')}${line[line.length - 1].text ? `<button type="button" class="word more" data-after="${l}" aria-label="Add a chord after this line">${icon(icons.plus, 14)}</button>` : ''}</div>` : '<div class="verse-gap"></div>')).join('')}
+        ${lines.map((line, l) => (line[0]?.label ? `<button type="button" class="part-btn" data-part-edit="${l}">${esc(line[0].label)}</button>` : line.length ? `${l === 0 || !lines[l - 1].length ? `<button type="button" class="part-add" data-part-add="${l}">${icon(icons.plus, 14)} <span>Name this part</span></button>` : ''}<div class="words-line">${line.map((word, w) => button(word, l, w)).join('')}${line[line.length - 1].text ? `<button type="button" class="word more" data-after="${l}" aria-label="Add a chord after this line">${icon(icons.plus, 14)}</button>` : ''}</div>` : '<div class="verse-gap"></div>')).join('')}
         <button type="button" class="btn small-btn" data-extra="end">${icon(icons.plus, 14)} <span>Instrumental</span></button>`;
     }
 
     function drawPicker(): void {
-      picker.hidden = !picked;
+      picker.hidden = !picked && naming === null;
+      if (naming !== null) {
+        picker.innerHTML = `<div class="picker-head"><strong>Which part is this?</strong><button type="button" class="btn small-btn" data-done>Cancel</button></div>
+          <div class="picker-row">${PARTS.map((n) => `<button type="button" data-part="${n}">${n}</button>`).join('')}${lines[naming]?.[0]?.label ? '<button type="button" data-part="">Remove name</button>' : ''}</div>`;
+        return;
+      }
       if (!picked) return;
       const used = [...colours(lines).keys()];
       const toggle = (kind: 'root' | 'type' | 'bars', value: string, label: string): string =>
@@ -190,9 +200,6 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
         <div class="picker-grid roots">${ROOTS[accidentals].map((r) => toggle('root', r, r)).join('')}</div>
         <div class="picker-grid types">${TYPES.map((t) => toggle('type', t, TYPE_LABEL[t])).join('')}</div>
         <div class="picker-grid lengths">${LENGTHS.map((n) => toggle('bars', String(n), `${barsLabel(n)} bar${n > 1 ? 's' : ''}`)).join('')}</div>
-        <p class="label">Strumming from this word</p>
-        <div class="picker-row">${STRUM_PRESETS.map((p) => `<button type="button" data-spreset="${p.steps}" aria-pressed="${picked?.strum === p.steps}">${p.name}</button>`).join('')}<button type="button" data-spreset="" aria-pressed="${!picked?.strum}">None</button></div>
-        ${picked?.strum ? strumHtml(picked.strum, true) : ''}
         <button type="button" class="primary" data-add>${icon(icons.plus, 18)} <span>Add ${esc(name)}</span></button>`;
     }
 
@@ -216,7 +223,7 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
         next = steps.every((x) => x === '.') ? '' : steps.join('');
       }
       if (holder) delete holder.strum;
-      const first = lines.flat().find((word) => word.text || word.chords.length);
+      const first = lines.flat().find((word) => word.text || word.chords.length || word.label);
       if (next && first) first.strum = next;
       draw();
     });
@@ -230,8 +237,12 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
     place.addEventListener('click', (event) => {
       const target = (event.target as Element).closest('button');
       if (!target) return;
-      const { at, after, extra: end } = target.dataset;
-      if (at) {
+      const { at, after, extra: end, partAdd, partEdit } = target.dataset;
+      if (partAdd !== undefined || partEdit !== undefined) {
+        naming = Number(partAdd ?? partEdit);
+        picked = null;
+      } else if (at) {
+        naming = null;
         const [l, w] = at.split(':').map(Number);
         picked = lines[l][w];
       } else if (after) {
@@ -248,8 +259,20 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
 
     picker.addEventListener('click', (event) => {
       const target = (event.target as Element).closest('button');
-      if (!target || !picked) return;
+      if (!target) return;
       const data = target.dataset;
+      if (naming !== null) {
+        if (data.part !== undefined) {
+          const label = lines[naming]?.[0]?.label;
+          if (!data.part) lines.splice(naming, 1);
+          else if (label) lines[naming][0].label = data.part;
+          else lines.splice(naming, 0, [{ text: '', chords: [], label: data.part }]);
+        }
+        naming = null;
+        draw();
+        return;
+      }
+      if (!picked) return;
       if (data.root !== undefined) choice.root = data.root;
       else if (data.type !== undefined) choice.type = data.type;
       else if (data.bars !== undefined) choice.bars = Number(data.bars);
@@ -273,8 +296,8 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
     save.addEventListener('click', () => {
       // Instrumental spots left without a chord are dropped.
       const kept = lines
-        .filter((line) => !line.length || line.some((word) => word.text || word.chords.length))
-        .map((line) => line.filter((word) => word.text || word.chords.length));
+        .filter((line) => !line.length || line.some((word) => word.text || word.chords.length || word.label))
+        .map((line) => line.filter((word) => word.text || word.chords.length || word.label));
       const value = hasChords(kept) ? chordsText(kept) : '';
       save.disabled = true;
       error.hidden = true;

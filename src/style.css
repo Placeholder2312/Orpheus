@@ -3508,3 +3508,33 @@ textarea::placeholder {
 .picker .picker-row {
   flex-wrap: wrap;
 }
+
+.part-name {
+  margin: 14px 0 6px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.part-btn,
+.part-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  margin: 8px 0 4px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+}
+.part-add {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--muted);
+  font-weight: 500;
+}

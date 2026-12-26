@@ -12,6 +12,8 @@ export interface Word {
   chords: Chord[];
   /** Strumming pattern from this word on. */
   strum?: string;
+  /** A line that only names the next part of the song: "#Chorus". */
+  label?: string;
 }
 /** A line of words; an empty line separates verses. */
 export type Line = Word[];
@@ -20,6 +22,8 @@ export const LENGTHS = [0.5, 1, 2, 4] as const;
 const MARKER = /\[([^\]\s:]+)(?::(\d+(?:\.\d+)?))?\]/g;
 
 function parseLine(line: string): Line {
+  const part = /^#\s*(.+)$/.exec(line.trim());
+  if (part) return [{ text: '', chords: [], label: part[1].trim() }];
   const words: Line = [];
   let waiting: Chord[] = [];
   let strum = '';
@@ -87,7 +91,7 @@ export function parseChords(text: string): Line[] {
 
 export function chordsText(lines: Line[]): string {
   return lines
-    .map((line) => line.map((word) => (word.strum ? `{${word.strum}}` : '') + word.chords.map((c) => `[${c.name}${c.bars === 1 ? '' : `:${c.bars}`}]`).join('') + word.text).join(' '))
+    .map((line) => line.map((word) => (word.label ? `#${word.label}` : '') + (word.strum ? `{${word.strum}}` : '') + word.chords.map((c) => `[${c.name}${c.bars === 1 ? '' : `:${c.bars}`}]`).join('') + word.text).join(' '))
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .replace(/^\n+|\n+$/g, '');
@@ -111,18 +115,29 @@ export interface Slot {
 }
 
 /** Each verse as a list of 4-bar rows' bars: chords fill bars one after another, split where they cross one. */
-export function barsOf(lines: Line[]): Slot[][][] {
-  const verses: Slot[][][] = [];
+export interface Part {
+  label: string;
+  bars: Slot[][];
+}
+export function barsOf(lines: Line[]): Part[] {
+  const verses: Part[] = [];
+  let label = '';
   let bars: Slot[][] = [];
   let free = 0;
   const close = (): void => {
-    if (bars.length) verses.push(bars);
+    if (bars.length) verses.push({ label, bars });
+    if (bars.length) label = '';
     bars = [];
     free = 0;
   };
   for (const line of lines) {
     if (!line.length) {
       close();
+      continue;
+    }
+    if (line[0]?.label) {
+      close();
+      label = line[0].label;
       continue;
     }
     for (const word of line) {
