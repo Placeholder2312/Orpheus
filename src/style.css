@@ -1022,6 +1022,10 @@ h3 {
   min-width: 0;
 }
 
+.mix-row + .mix-row {
+  margin-top: 8px;
+}
+
 .mix-label {
   flex: 0 0 52px;
   font-size: 13px;
@@ -1271,6 +1275,7 @@ textarea {
 }
 
 .check-field input {
+  margin: 0;
   width: 22px;
   min-width: 22px;
   min-height: 22px;
@@ -2156,6 +2161,12 @@ textarea {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+/* Five actions in four columns: Edit takes its own row so nothing is left alone on the next. */
+.admin-page .song-toolbar [data-action='edit'] {
+  grid-column: 1 / -1;
+  flex-direction: row;
+}
+
 .editor-step {
   display: flex;
   flex-direction: column;
@@ -3008,7 +3019,7 @@ textarea::placeholder {
   justify-content: space-between;
   gap: 12px;
   min-height: 44px;
-  margin: 14px 4px 0;
+  margin: 14px 0 0;
 }
 
 .home-sync .offline-status {
@@ -3032,7 +3043,7 @@ textarea::placeholder {
   margin-top: 24px;
 }
 .home-community > summary {
-  padding: 0 4px;
+  padding: 0;
   border-top: 1px solid var(--border);
   color: var(--text);
   font-size: 16px;
