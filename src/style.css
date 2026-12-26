@@ -3131,3 +3131,100 @@ textarea::placeholder {
 .practice-warn p {
   margin: 0;
 }
+
+/* ---------- Guitar mode ---------- */
+.home-tool[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.home-chords {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  margin-top: 20px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.home-chords span {
+  flex: 1;
+}
+
+/* Kept on one line each, so a chord stays over its word; long lines scroll sideways. */
+.chords {
+  overflow-x: auto;
+  margin: 8px 0;
+  font: 14px/1.6 ui-monospace, Menlo, Consolas, monospace;
+  white-space: pre;
+}
+
+.chords b {
+  color: var(--accent);
+}
+
+.chords-edit {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  white-space: pre;
+}
+
+.chord-block + .chord-block {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.chord-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.sheet-jumps {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin: 12px 0;
+}
+
+.sheet-jumps button {
+  flex: none;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 14px;
+}
+
+.sheet-song {
+  margin-top: 12px;
+  scroll-margin-top: 12px;
+}
+
+.sheet-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.sheet-key {
+  flex: none;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.sheet-break {
+  margin: 20px 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  text-transform: uppercase;
+}

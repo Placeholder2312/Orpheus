@@ -1,5 +1,7 @@
 import { allSongs, fetchAudioBytes, loadSet, saveLyrics } from './data';
 import { drawWaveform } from './waveform';
+import { mountChordBlock } from './chordBlock';
+import { isGuitarMode } from './guitar';
 import { shiftKey } from './key';
 import { formatTime } from './layout';
 import {
@@ -99,6 +101,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let lastTimeUpdate = 0;
   let lastSavedAt = 0;
   let startPosition = 0;
+  let sheets: OrpheusSet['chords'] = {};
+  let chordMoves: ((shift: number) => void)[] = [];
   const pitchHref = `/pitch?song=${encodeURIComponent(songId)}`;
   const rootTone = new RootTone();
   let tonePointer: number | null = null;
@@ -294,6 +298,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const up = document.getElementById('shift-up') as HTMLButtonElement | null;
     if (down) down.disabled = !key || shift <= MIN_SHIFT;
     if (up) up.disabled = !key || shift >= MAX_SHIFT;
+    moveChords();
     updateRootToneButton();
     syncSongKeys();
   }
@@ -611,6 +616,24 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     syncShiftUi();
   }
 
+  /** Guitar mode: one block of chords per song on this page. */
+  function mountChordCard(): void {
+    chordMoves = [];
+    const card = document.getElementById('chords-card');
+    if (!card || !song) return;
+    const songs = medley ? medley.chain : [song];
+    chordMoves = songs.map((item) => {
+      const block = card.appendChild(document.createElement('div'));
+      block.className = 'chord-block';
+      return mountChordBlock(block, { song: item, entry: sheets?.[item.id], accidentals, title: medley ? item.title || 'Untitled' : undefined });
+    });
+    moveChords();
+  }
+
+  function moveChords(): void {
+    chordMoves.forEach((move, i) => move(medley ? shiftFor(i) : shift));
+  }
+
   function renderSong(): void {
     if (!alive || !song) return;
     const total = song.duration > 0 ? song.duration : 0;
@@ -655,8 +678,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           <div id="player-notice" class="warning-line" role="status" hidden></div>
         </section>
         ${medley ? medleyMoreHtml(medley, `/song/${encodeURIComponent(songId)}?single=1`) : ''}
+        ${isGuitarMode() ? '<section class="card lyrics-card" id="chords-card"></section>' : ''}
         ${medley ? medleyLyricsHtml(medley) : lyricsCardHtml(song.lyrics)}
       </main>`;
+    mountChordCard();
 
     bindLyricsEdit();
     const playButton = document.getElementById('play-button');
@@ -904,6 +929,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const { set } = await loadSet();
     if (!alive) return;
     accidentals = set.accidentals;
+    sheets = set.chords;
     a4 = set.a4;
     const found = allSongs(set).find((item) => item.id === songId);
     if (!found) {

@@ -63,6 +63,8 @@ function render(): void {
       // keep raw id
     }
     cleanup = lazyMount(() => import('./practiceView').then((m) => () => m.mountPractice(root, id)));
+  } else if (path === '/chords' || path === '/chords/') {
+    cleanup = lazyMount(() => import('./chordsView').then((m) => () => m.mountChords(root)));
   } else if (path === '/pitch' || path === '/pitch/') {
     cleanup = lazyMount(() => import('./pitchView').then((m) => () => m.mountPitch(root)));
   } else {

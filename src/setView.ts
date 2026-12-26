@@ -11,6 +11,7 @@ import {
 } from './data';
 import { BOX_GAP, formatTime, layoutSet, type SetView } from './layout';
 import { keyLabel, songKey, songKeyLabel } from './music';
+import { isGuitarMode, setGuitarMode } from './guitar';
 import { isLearnt } from './practiceGuide';
 import { practiceItems } from './practiceItems';
 import { errorMessage, esc, icon, icons, topBar } from './ui';
@@ -424,6 +425,7 @@ export function mountSet(root: HTMLElement): () => void {
             <p class="muted small">${set.songs.length} song${set.songs.length === 1 ? '' : 's'}${offline ? ' · offline copy' : ''}</p>
           </div>
           <div class="home-tools">
+            ${set.songs.length ? `<button type="button" class="home-tool" id="guitar-toggle" aria-pressed="${isGuitarMode()}" aria-label="Guitar mode" title="Guitar mode">${icon(icons.guitar, 18)}</button>` : ''}
             ${set.songs.length ? '<button type="button" class="home-tool" id="view-toggle"></button>' : ''}
             <a class="home-tool" href="/admin" data-nav aria-label="Admin" title="Admin">${icon(icons.admin, 18)}</a>
           </div>
@@ -432,6 +434,7 @@ export function mountSet(root: HTMLElement): () => void {
         <div class="strip-wrap">
           ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}${tapes}${breakMarks}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
         </div>
+        ${set.songs.length ? `<a class="home-chords" id="chord-sheet-link" href="/chords" data-nav ${isGuitarMode() ? '' : 'hidden'}>${icon(icons.guitar, 18)} <span>Chord sheet</span>${icon(icons.forward, 18)}</a>` : ''}
         ${set.songs.length ? practiceHero + performTile : ''}
         <div class="home-sync">
           <div class="offline-status" id="offline-status" role="status" hidden></div>
@@ -453,6 +456,13 @@ export function mountSet(root: HTMLElement): () => void {
       void handleSync();
     });
     document.getElementById('view-toggle')?.addEventListener('click', toggleView);
+    document.getElementById('guitar-toggle')?.addEventListener('click', (event) => {
+      const on = !isGuitarMode();
+      setGuitarMode(on);
+      (event.currentTarget as HTMLElement).setAttribute('aria-pressed', String(on));
+      const link = document.getElementById('chord-sheet-link');
+      if (link) link.hidden = !on;
+    });
     fitStrip();
     resizeObserver?.disconnect();
     const stripEl = document.getElementById('set-strip');
