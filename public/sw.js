@@ -3,11 +3,21 @@ const SHELL_CACHE = 'orpheus-shell-v11';
 const PRECACHE = [];
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
+// A page that came through a redirect cannot be shown to a browser as a page, so copy it without the redirect.
+async function plain(response) {
+  if (!response.redirected) return response;
+  return new Response(await response.blob(), { status: 200, headers: response.headers });
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(SHELL_CACHE);
-      await cache.addAll(CORE);
+      // The page is fetched fresh and saved without its redirect, so it can be shown as a page later.
+      const page = await fetch('/', { cache: 'reload' });
+      if (!page.ok) throw new Error('page');
+      await cache.put('/index.html', await plain(page));
+      await cache.addAll(CORE.filter((path) => path !== '/' && path !== '/index.html'));
       // All or nothing: a half-saved app would fail offline, so a failed install is tried again later.
       await cache.addAll(PRECACHE);
       await self.skipWaiting();
@@ -38,18 +48,15 @@ self.addEventListener('activate', (event) => {
 });
 
 async function handleNavigation(request) {
-  try {
-    // A dead connection can hang instead of failing, so give up quickly and use the saved page.
-    const response = await fetch(request, { signal: AbortSignal.timeout(3000) });
-    if (response.ok) {
-      const cache = await caches.open(SHELL_CACHE);
-      await cache.put('/index.html', response.clone());
-    }
-    return response;
-  } catch {
-    const cache = await caches.open(SHELL_CACHE);
-    return (await cache.match('/index.html')) || (await cache.match('/')) || Response.error();
-  }
+  // Open from the phone straight away. A new version saves its own page together with its own files
+  // when it installs, so the two always match.
+  const cache = await caches.open(SHELL_CACHE);
+  const saved = await cache.match('/index.html');
+  if (saved) return plain(saved);
+  // Nothing saved yet: a plain load, no timeout, so a slow first visit still finishes.
+  const response = await fetch(request);
+  if (response.ok) await cache.put('/index.html', await plain(response.clone()));
+  return response;
 }
 
 self.addEventListener('fetch', (event) => {
