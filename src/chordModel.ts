@@ -1,0 +1,130 @@
+// Chords sit on words and last a number of bars; the Words and Bars views are both drawn from this.
+// Stored as one text per song: "[D]First line [A:0.5]of the song", a blank line between verses.
+import { isChordLine, isChordName, moveChord } from './guitar';
+
+export interface Chord {
+  name: string;
+  /** Length in bars. */
+  bars: number;
+}
+export interface Word {
+  text: string;
+  chords: Chord[];
+}
+/** A line of words; an empty line separates verses. */
+export type Line = Word[];
+
+export const LENGTHS = [0.5, 1, 2, 4] as const;
+const MARKER = /\[([^\]\s:]+)(?::(\d+(?:\.\d+)?))?\]/g;
+
+function parseLine(line: string): Line {
+  const words: Line = [];
+  let waiting: Chord[] = [];
+  for (const piece of line.split(/\s+/).filter(Boolean)) {
+    const text = piece.replace(MARKER, (all, name: string, bars?: string) => {
+      if (!isChordName(name)) return all; // "[Chorus]" is a word
+      waiting.push({ name, bars: Number(bars) || 1 });
+      return '';
+    });
+    if (text) {
+      words.push({ text, chords: waiting });
+      waiting = [];
+    }
+  }
+  // Chords after the last word, or a line with no words at all (an intro).
+  if (waiting.length) words.push({ text: '', chords: waiting });
+  return words;
+}
+
+/** Chords typed on their own line above the words (the first guitar mode) move onto the word below them. */
+function fromChordLines(lines: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].includes('[') || !isChordLine(lines[i])) {
+      out.push(lines[i]);
+      continue;
+    }
+    const chords = [...lines[i].matchAll(/[^\s|,\-–]+/g)].filter((m) => isChordName(m[0]));
+    const under = lines[i + 1];
+    if (under === undefined || !under.trim() || isChordLine(under)) {
+      out.push(chords.map((m) => `[${m[0]}]`).join(' '));
+      continue;
+    }
+    const starts = [...under.matchAll(/\S+/g)].map((m) => ({ from: m.index, to: m.index + m[0].length, text: `${m[0]}`, marks: '' }));
+    let after = '';
+    for (const chord of chords) {
+      const word = starts.find((w) => chord.index < w.to);
+      if (word) word.marks += `[${chord[0]}]`;
+      else after += ` [${chord[0]}]`;
+    }
+    out.push(starts.map((w) => w.marks + w.text).join(' ') + after);
+    i++;
+  }
+  return out;
+}
+
+export function parseChords(text: string): Line[] {
+  return fromChordLines(text.replace(/\r\n?/g, '\n').split('\n')).map(parseLine);
+}
+
+export function chordsText(lines: Line[]): string {
+  return lines
+    .map((line) => line.map((word) => word.chords.map((c) => `[${c.name}${c.bars === 1 ? '' : `:${c.bars}`}]`).join('') + word.text).join(' '))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/^\n+|\n+$/g, '');
+}
+
+export function moveLines(lines: Line[], steps: number, flats: boolean): Line[] {
+  if (((steps % 12) + 12) % 12 === 0) return lines;
+  return lines.map((line) => line.map((word) => ({ text: word.text, chords: word.chords.map((c) => ({ ...c, name: moveChord(c.name, steps, flats) })) })));
+}
+
+export function hasChords(lines: Line[]): boolean {
+  return lines.some((line) => line.some((word) => word.chords.length > 0));
+}
+
+export interface Slot {
+  name: string;
+  /** Share of the bar, 0 to 1. */
+  size: number;
+  /** True when the chord carries on from the bar before. */
+  held: boolean;
+}
+
+/** Each verse as a list of 4-bar rows' bars: chords fill bars one after another, split where they cross one. */
+export function barsOf(lines: Line[]): Slot[][][] {
+  const verses: Slot[][][] = [];
+  let bars: Slot[][] = [];
+  let free = 0;
+  const close = (): void => {
+    if (bars.length) verses.push(bars);
+    bars = [];
+    free = 0;
+  };
+  for (const line of lines) {
+    if (!line.length) {
+      close();
+      continue;
+    }
+    for (const word of line) {
+      for (const chord of word.chords) {
+        let left = chord.bars;
+        let held = false;
+        while (left > 0) {
+          if (free === 0) {
+            bars.push([]);
+            free = 1;
+          }
+          const size = Math.min(free, left);
+          bars[bars.length - 1].push({ name: chord.name, size, held });
+          free -= size;
+          left -= size;
+          held = true;
+        }
+      }
+    }
+  }
+  close();
+  return verses;
+}

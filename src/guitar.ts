@@ -27,37 +27,26 @@ const TOKEN = /[^\s|,\-–]+/g;
 
 export function isChordLine(line: string): boolean {
   const words = (line.match(TOKEN) ?? []).filter((word) => !FILLER.test(word));
-  return words.length > 0 && words.every((word) => CHORD.test(word));
+  return words.length > 0 && words.every(isChordName);
 }
 
-function moveNotes(chord: string, steps: number, flats: boolean): string {
+export function isChordName(word: string): boolean {
+  return CHORD.test(word);
+}
+
+export function moveChord(chord: string, steps: number, flats = false): string {
   return chord.replace(/(^\(?|\/)([A-G])([#b]?)/g, (_all, before: string, letter: string, sign: string) => {
     const from = SHARPS.indexOf(letter) + (sign === '#' ? 1 : sign === 'b' ? -1 : 0);
     return before + (flats ? FLATS : SHARPS)[(((from + steps) % 12) + 12) % 12];
   });
 }
 
-/** Moves every chord by `steps` semitones, keeping each one over the same word where there is room. */
-export function transposeChords(text: string, steps: number, flats = false): string {
-  if (((steps % 12) + 12) % 12 === 0) return text;
-  return text
-    .split('\n')
-    .map((line) => {
-      if (!isChordLine(line)) return line;
-      let out = '';
-      let used = 0;
-      for (const match of line.matchAll(TOKEN)) {
-        const word = match[0];
-        const gap = line.slice(used, match.index);
-        // Absorb the earlier chords' change in length into the spaces before this one.
-        const drift = out.length - used;
-        const space = /^ +$/.test(gap) ? ' '.repeat(Math.max(1, gap.length - drift)) : gap;
-        out += space + (CHORD.test(word) && !FILLER.test(word) ? moveNotes(word, steps, flats) : word);
-        used = match.index + word.length;
-      }
-      return out + line.slice(used);
-    })
-    .join('\n');
+/** Root pitch class and type of a chord name ("F#m7/C#" is 6 and "m7"). */
+export function chordRoot(name: string): { pc: number; type: string } | null {
+  const match = /^\(?([A-G])([#b]?)([^/)]*)/.exec(name);
+  if (!match) return null;
+  const pc = (SHARPS.indexOf(match[1]) + (match[2] === '#' ? 1 : match[2] === 'b' ? -1 : 0) + 12) % 12;
+  return { pc, type: match[3] };
 }
 
 /** Semitones from the key chords were typed in to the key being played now. */

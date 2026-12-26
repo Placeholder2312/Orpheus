@@ -3156,23 +3156,6 @@ textarea::placeholder {
   flex: 1;
 }
 
-/* Kept on one line each, so a chord stays over its word; long lines scroll sideways. */
-.chords {
-  overflow-x: auto;
-  margin: 8px 0;
-  font: 14px/1.6 ui-monospace, Menlo, Consolas, monospace;
-  white-space: pre;
-}
-
-.chords b {
-  color: var(--accent);
-}
-
-.chords-edit {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  white-space: pre;
-}
-
 .chord-block + .chord-block {
   margin-top: 20px;
   padding-top: 16px;
@@ -3227,4 +3210,239 @@ textarea::placeholder {
   font-weight: 700;
   text-align: center;
   text-transform: uppercase;
+}
+
+.sheet-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chord-switch {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.chord-switch button {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 14px;
+}
+
+.chord-switch button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+:root[data-chords='bars'] .view-words,
+:root:not([data-chords='bars']) .view-bars {
+  display: none;
+}
+
+/* Each chord keeps its colour in diagrams, blocks and bars. */
+.hue-0 { --hue: #d6ff4a; }
+.hue-1 { --hue: #6fd3ff; }
+.hue-2 { --hue: #ffb86b; }
+.hue-3 { --hue: #ff8fb1; }
+.hue-4 { --hue: #b9a2ff; }
+.hue-5 { --hue: #5fe3b0; }
+
+.shapes {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin: 10px 0 14px;
+}
+
+.shape {
+  flex: none;
+  width: 86px;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  text-align: center;
+}
+
+.shape figcaption {
+  color: var(--hue);
+  font-weight: 800;
+}
+
+.diagram {
+  width: 100%;
+  height: auto;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.diagram .nut { stroke: var(--text); stroke-width: 3; }
+.diagram .dot { fill: var(--hue); stroke: none; }
+.diagram .open { stroke: var(--hue); stroke-width: 1.5; }
+.diagram text { fill: var(--muted); stroke: none; font-size: 10px; }
+
+.words-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px 6px;
+  margin-bottom: 8px;
+}
+
+.verse-gap {
+  height: 14px;
+}
+
+.word {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.chips {
+  display: flex;
+  gap: 4px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--hue);
+  color: #10120a;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.chip small {
+  font-size: 11px;
+}
+
+.bar-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 14px;
+}
+
+.bar {
+  display: flex;
+  gap: 2px;
+  min-height: 52px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--hue);
+  color: #10120a;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+/* The same chord still ringing from the bar before. */
+.slot.held {
+  background: color-mix(in srgb, var(--hue) 22%, transparent);
+  color: var(--hue);
+}
+
+.place button.word {
+  min-height: 44px;
+  justify-content: flex-end;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+  font-weight: 500;
+}
+
+.place button.word.picked {
+  border-color: var(--accent);
+  background: var(--panel-2);
+}
+
+.place button.word.more {
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+
+/* Stays in reach at the bottom of the screen while words are tapped. */
+.picker {
+  position: sticky;
+  bottom: 8px;
+  z-index: 5;
+  display: grid;
+  gap: 8px;
+  max-height: 60vh;
+  overflow-y: auto;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+  background: var(--bg);
+}
+
+.picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.picker-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+}
+
+.picker-row button {
+  flex: none;
+  min-height: 40px;
+  padding: 0 12px;
+}
+
+.picker-grid {
+  display: grid;
+  gap: 4px;
+}
+
+.picker-grid.roots { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.picker-grid.types { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.picker-grid.lengths { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.picker-grid button {
+  min-height: 40px;
+  padding: 0;
+  font-size: 14px;
+}
+
+.picker-grid button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
 }
