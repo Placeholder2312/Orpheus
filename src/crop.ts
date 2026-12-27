@@ -51,5 +51,6 @@ export function playLength(song: Song): number {
 export function clampCrop(start: number, end: number, duration: number): Crop | null {
   const s = Math.max(0, Math.min(start, duration - MIN_LENGTH));
   const e = Math.max(s + MIN_LENGTH, Math.min(end, duration));
-  return s < 0.05 && e > duration - 0.05 ? null : { start: s, end: e };
+  const tidy = (n: number): number => Math.round(n * 100) / 100;
+  return s < 0.05 && e > duration - 0.05 ? null : { start: tidy(s), end: tidy(e) };
 }
