@@ -1,46 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { barsOf, chordsText, moveLines, parseChords } from './chordModel';
-import { shapeFor, TYPES } from './chordShapes';
-import { chordSteps, isChordLine, moveChord } from './guitar';
+import { chordsText, moveBars, parseChords, segmentsOf, withMeter } from './chordModel';
+import { chordSteps, isChordName, moveChord } from './guitar';
 
 describe('chords', () => {
-  it('tells chord lines from lyric lines', () => {
-    for (const line of ['C  G  Am  F', 'Intro: Dm7 | G/B (x2)', 'F#m - Bbmaj7 - Asus4 - Cadd9']) expect(isChordLine(line)).toBe(true);
-    for (const line of ['Am I the one', 'Dil ko', 'A day in the life', '', 'Verse:']) expect(isChordLine(line)).toBe(false);
+  it('knows chord names', () => {
+    for (const name of ['C', 'Dm7', 'G/B', 'F#m', 'Bbmaj7', 'Asus4', 'Cadd9']) expect(isChordName(name)).toBe(true);
+    for (const word of ['.', 'Dil', 'H', '']) expect(isChordName(word)).toBe(false);
   });
-  it('keeps chords on their words, with lengths', () => {
-    const text = '[D][A:0.5]\n\n[Chorus] first [G:2]line [A]';
-    expect(chordsText(parseChords(text))).toBe(text);
-    expect(parseChords(text)[2][0]).toEqual({ text: '[Chorus]', chords: [] });
+  it('stores bars of beats and drops empty bars at the end', () => {
+    const text = '|D . Bm .|. . . .|G . . .';
+    expect(chordsText(parseChords(`${text}|. . . .`))).toBe(text);
+    expect(parseChords('[D]old words')).toEqual([]);
   });
-  it('reads chords typed above the words', () => {
-    expect(chordsText(parseChords('D        A\nFirst line of it\nBm  G'))).toBe('[D]First [A]line of it\n[Bm][G]');
+  it('shows one chord per bar, and changes on their beat', () => {
+    const shown = segmentsOf(parseChords('|D . Bm .|. . . .|. . G G')).map((bar) => bar.map((s) => `${s.name}:${s.beats}${s.held ? 'h' : ''}`).join(' '));
+    expect(shown).toEqual(['D:2 Bm:2', 'Bm:4h', 'Bm:2h G:2']);
   });
-  it('moves chords to another key', () => {
-    expect(chordsText(moveLines(parseChords('[C]a [G/B]b'), 2, false))).toBe('[D]a [A/C#]b');
+  it('changes meter and key', () => {
+    expect(withMeter(parseChords('|C . . G'), 3)).toEqual([['C', '', '']]);
+    expect(chordsText(moveBars(parseChords('|C . G/B .'), 2, false))).toBe('|D . A/C# .');
     expect(moveChord('C', 1, true)).toBe('Db');
     expect(chordSteps(0, 2, -1)).toBe(1);
     expect(chordSteps(null, 2, 3)).toBe(3);
-  });
-  it('lays chords into bars, per verse', () => {
-    const verses = barsOf(parseChords('[C:0.5]a [G:2]b\n\n[F]c'));
-    expect(verses).toHaveLength(2);
-    expect(verses[0].map((bar) => bar.map((s) => `${s.name}${s.size}${s.held ? 'h' : ''}`).join(' '))).toEqual(['C0.5 G0.5', 'G1h', 'G0.5h']);
-  });
-  it('draws only shapes whose notes belong to the chord', () => {
-    const tones: Record<string, number[]> = { '': [0, 4, 7], m: [0, 3, 7], '7': [0, 4, 7, 10], m7: [0, 3, 7, 10], maj7: [0, 4, 7, 11], sus2: [0, 2, 7], sus4: [0, 5, 7], add9: [0, 2, 4, 7], dim: [0, 3, 6] };
-    const open = [4, 9, 2, 7, 11, 4];
-    const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-    for (const type of TYPES) {
-      names.forEach((root, pc) => {
-        const shape = shapeFor(root + type);
-        expect(shape, root + type).not.toBeNull();
-        const notes = shape!.flatMap((fret, s) => (fret < 0 ? [] : [(open[s] + fret - pc + 12) % 12]));
-        for (const note of notes) expect(tones[type], `${root}${type} ${shape}`).toContain(note);
-        expect(notes, root + type).toContain(0);
-        // The third (or its replacement) is what names the chord.
-        expect(notes, root + type).toContain(tones[type][1]);
-      });
-    }
   });
 });
