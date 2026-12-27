@@ -1,6 +1,6 @@
 import { allSongs, fetchAudioBytes, loadSet, saveLyrics } from './data';
 import { drawWaveform } from './waveform';
-import { mountChordBlock } from './chordBlock';
+import { bindViewSwitch, mountChordBlock, viewSwitchHtml } from './chordBlock';
 import { isGuitarMode } from './guitar';
 import { shiftKey } from './key';
 import { formatTime } from './layout';
@@ -622,6 +622,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const card = document.getElementById('chords-card');
     if (!card || !song) return;
     const songs = medley ? medley.chain : [song];
+    card.innerHTML = viewSwitchHtml();
+    bindViewSwitch(card);
     chordMoves = songs.map((item) => {
       const block = card.appendChild(document.createElement('div'));
       block.className = 'chord-block';
