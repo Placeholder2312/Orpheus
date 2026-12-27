@@ -601,8 +601,10 @@ h3 {
   margin-top: 1px;
 }
 
-.analysis-spinner .icon {
+.analysis-spinner .icon,
+.spin .icon {
   animation: analysis-spin 0.9s linear infinite;
+  will-change: transform;
 }
 
 .analysis-result {
@@ -639,7 +641,8 @@ h3 {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .analysis-spinner .icon {
+  .analysis-spinner .icon,
+  .spin .icon {
     animation: none;
   }
 }
