@@ -1,3 +1,4 @@
+import { onKeys } from './keys';
 import { fetchAudioBytes, isSongAudioCached, loadSet } from './data';
 import { formatTime } from './layout';
 import { readMix, volumeToGain } from './mix';
@@ -584,9 +585,15 @@ export function mountPerform(root: HTMLElement): () => void {
   }
 
   void start();
+  const removeKeys = onKeys({
+    Space: () => {
+      if (phase === 'live') void togglePlay();
+    },
+  });
 
   return () => {
     alive = false;
+    removeKeys();
     clearTimers();
     player?.destroy();
     staged?.player.destroy();

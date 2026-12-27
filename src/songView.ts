@@ -1,3 +1,4 @@
+import { onKeys } from './keys';
 import { allSongs, fetchAudioBytes, loadSet, saveLyrics } from './data';
 import { drawWaveform } from './waveform';
 import { mountChordBlock } from './chordBlock';
@@ -983,11 +984,17 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (medley) markLoading(medley.id, false); // leaving normally is not a crash
   };
   window.addEventListener('pagehide', onPageHide);
+  const jump = (seconds: number): void => {
+    if (!player || player.isBusy || !player.duration) return;
+    player.seek(Math.max(0, Math.min(player.duration, player.currentTime() + seconds)));
+  };
+  const removeKeys = onKeys({ Space: togglePlayback, ArrowLeft: () => jump(-5), ArrowRight: () => jump(5) });
   void load();
 
   return () => {
     onPageHide();
     window.removeEventListener('pagehide', onPageHide);
+    removeKeys();
     alive = false;
     document.removeEventListener('visibilitychange', onVisibility);
     if (song && player) storePosition(song.id, player.currentTime(), player.duration || song.duration);
