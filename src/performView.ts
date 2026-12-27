@@ -57,6 +57,8 @@ function writeSettings(settings: Settings): void {
 type Phase = 'loading' | 'ready' | 'live' | 'interlude' | 'done';
 
 /** The final performance: every song in the set, one after another, on one calm screen. */
+const FADE = 0.8;
+
 export function mountPerform(root: HTMLElement): () => void {
   let alive = true;
   let phase: Phase = 'loading';
@@ -444,7 +446,14 @@ export function mountPerform(root: HTMLElement): () => void {
         if (cur) cur.textContent = formatTime(Math.max(0, time - from));
         paintRibbon(length > 0 ? Math.max(0, time - from) / length : 0);
         paintLeft(time);
-        // a trimmed song stops where it was cut
+        // a trimmed song fades out over its last moments, then stops where it was cut
+        if (crop && crop.end - time < FADE) {
+          const scale = Math.max(0, (crop.end - time) / FADE);
+          if (scale < faded - 0.02 || scale === 0) {
+            faded = scale;
+            setLevels(created, song, scale);
+          }
+        }
         if (crop && time >= crop.end - 0.05 && !cutDone) {
           cutDone = true;
           songEnded();
@@ -453,18 +462,24 @@ export function mountPerform(root: HTMLElement): () => void {
       onError: (message) => showNotice(message),
       onNotice: (message) => showNotice(message),
     });
-    const mix = readMix(song.id);
-    const parts = partsOf(song);
-    const onlyVocals = parts.length === 1 && parts[0] === 'vocals';
-    created.setVolume('vocals', settings.guide || onlyVocals ? volumeToGain(mix.vocals) : 0);
-    created.setVolume('guitar', volumeToGain(mix.guitar));
-    created.setVolume('track', volumeToGain(mix.track));
+    setLevels(created, song, 1);
     created.setShift(baseShift(song));
     return created;
   }
 
+  /** The song's mix, scaled down to fade out where a trim cuts it. */
+  function setLevels(target: TrackPlayer, song: Song, scale: number): void {
+    const mix = readMix(song.id);
+    const parts = partsOf(song);
+    const onlyVocals = parts.length === 1 && parts[0] === 'vocals';
+    target.setVolume('vocals', settings.guide || onlyVocals ? volumeToGain(mix.vocals) * scale : 0);
+    target.setVolume('guitar', volumeToGain(mix.guitar) * scale);
+    target.setVolume('track', volumeToGain(mix.track) * scale);
+  }
+
   let staged: { index: number; player: TrackPlayer } | null = null;
   let cutDone = false;
+  let faded = 1;
 
   function startSong(i: number): void {
     onBreak = false;
@@ -480,6 +495,7 @@ export function mountPerform(root: HTMLElement): () => void {
     staged = null;
     player = ready ?? makePlayer(song);
     cutDone = false;
+    faded = 1;
     const crop = readCrop(song);
     if (crop && crop.start > 0) player.seek(crop.start);
     void player.toggle(loaders(song));
