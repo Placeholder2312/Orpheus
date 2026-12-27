@@ -45,6 +45,7 @@ export function icon(node: IconNode, size = 20): string {
   svg.setAttribute('width', String(size));
   svg.setAttribute('height', String(size));
   svg.setAttribute('aria-hidden', 'true');
+  if (node === icons.loader) svg.classList.add('spinner');
   svg.classList.add('icon');
   return svg.outerHTML;
 }

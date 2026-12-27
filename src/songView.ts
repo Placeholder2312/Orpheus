@@ -450,10 +450,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const playText = document.getElementById('play-text');
     const status = document.getElementById('player-status');
     if (button) button.disabled = state === 'loading';
-    if (playIcon) {
-      playIcon.innerHTML = icon(state === 'loading' ? icons.loader : state === 'playing' ? icons.pause : icons.play, 24);
-      playIcon.classList.toggle('spin', state === 'loading');
-    }
+    if (playIcon) playIcon.innerHTML = icon(state === 'loading' ? icons.loader : state === 'playing' ? icons.pause : icons.play, 24);
     if (playText) playText.textContent = state === 'loading' ? 'Loading…' : state === 'playing' ? 'Pause' : 'Play';
     if (status) {
       status.textContent = stateLabel(state);

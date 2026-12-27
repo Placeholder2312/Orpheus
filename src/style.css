@@ -601,9 +601,8 @@ h3 {
   margin-top: 1px;
 }
 
-.analysis-spinner .icon,
-.spin .icon {
-  animation: analysis-spin 0.9s linear infinite;
+.spinner {
+  animation: spin 0.8s linear infinite;
   will-change: transform;
 }
 
@@ -634,16 +633,15 @@ h3 {
   padding: 6px 12px;
 }
 
-@keyframes analysis-spin {
+@keyframes spin {
   to {
     transform: rotate(360deg);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .analysis-spinner .icon,
-  .spin .icon {
-    animation: none;
+  .spinner {
+    animation-duration: 2.4s;
   }
 }
 
