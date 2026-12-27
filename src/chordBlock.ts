@@ -1,10 +1,11 @@
 // One song's chords: strumming, finger diagrams and a bar grid split where the chord changes.
 // Edited by tapping a beat.
-import { chordsText, METERS, moveSheet, parseChords, segmentsOf, songChords, STRUM_PRESETS, withMeter, type Bar, type Sheet } from './chordModel';
+import { capoHtml, clampCapo, phoneCapo, setPhoneCapo } from './capo';
+import { atCapo, chordsText, METERS, moveSheet, parseChords, segmentsOf, songChords, STRUM_PRESETS, withMeter, type Bar, type Sheet } from './chordModel';
 import { diagramSvg, TYPES } from './chordShapes';
 import { saveChords } from './data';
 import { errorMessage } from './errors';
-import { chordSteps } from './guitar';
+import { chordSteps, moveChord } from './guitar';
 import { keyLabel, songKey } from './music';
 import type { Accidentals, ChordSheet, Song } from './types';
 import { esc, icon, icons } from './ui';
@@ -13,9 +14,6 @@ const ROOTS = { sharp: ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A
 const TYPE_LABEL: Record<string, string> = { '': 'major', m: 'm', '7': '7', m7: 'm7', maj7: 'maj7', sus2: 'sus2', sus4: 'sus4', add9: 'add9', dim: 'dim' };
 const PARTS = ['Intro', 'Verse', 'Pre-chorus', 'Chorus', 'Bridge', 'Solo', 'Outro'];
 const COUNT = ['1', '&', '2', '&', '3', '&', '4', '&'];
-
-/** Each chord keeps one colour through the song, in its diagram and its bars. */
-const colours = (sheet: Sheet): Map<string, number> => new Map(songChords(sheet).map((name, i) => [name, i % 6]));
 
 /** Eight half-beats with an arrow on each stroke; `edit` makes every cell a button. */
 export function strumHtml(strum: string, edit = false): string {
@@ -27,6 +25,44 @@ export function strumHtml(strum: string, edit = false): string {
     })
     .join('');
   return `<div class="strum${edit ? ' editing' : ''}" role="img" aria-label="Strumming pattern">${cells}</div>`;
+}
+
+// Extras stay hidden until this phone switches them on. One choice for every song; CSS does the hiding.
+const EXTRAS = { diagrams: 'Diagrams', strum: 'Strumming' } as const;
+type Extra = keyof typeof EXTRAS;
+
+function extraOn(extra: Extra): boolean {
+  try {
+    return localStorage.getItem(`orpheus.show.${extra}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function extrasHtml(): string {
+  return `<div class="chord-extras" role="group" aria-label="Also show">${(Object.keys(EXTRAS) as Extra[])
+    .map((extra) => {
+      const on = extraOn(extra);
+      document.documentElement.toggleAttribute(`data-${extra}`, on);
+      return `<button type="button" data-extra="${extra}" aria-pressed="${on}">${EXTRAS[extra]}</button>`;
+    })
+    .join('')}</div>`;
+}
+
+export function bindExtras(root: ParentNode): void {
+  root.querySelectorAll<HTMLButtonElement>('.chord-extras [data-extra]').forEach((button) =>
+    button.addEventListener('click', () => {
+      const extra = button.dataset.extra as Extra;
+      const on = !document.documentElement.hasAttribute(`data-${extra}`);
+      try {
+        localStorage.setItem(`orpheus.show.${extra}`, on ? '1' : '0');
+      } catch {
+        // the choice just will not be remembered
+      }
+      document.documentElement.toggleAttribute(`data-${extra}`, on);
+      document.querySelectorAll(`.chord-extras [data-extra="${extra}"]`).forEach((b) => b.setAttribute('aria-pressed', String(on)));
+    }),
+  );
 }
 
 /** Bars in part order: a heading where a part is named, then its grid. `bar` draws one bar's insides. */
@@ -43,11 +79,10 @@ function partsHtml(bars: Bar[], heading: (bar: Bar, index: number) => string, ba
 }
 
 export function chordViewHtml(sheet: Sheet): string {
-  const colour = colours(sheet);
   const shapes = songChords(sheet)
     .map((name) => ({ name, svg: diagramSvg(name) }))
     .filter((d) => d.svg)
-    .map((d) => `<figure class="shape hue-${colour.get(d.name)}"><figcaption>${esc(d.name)}</figcaption>${d.svg}</figure>`)
+    .map((d) => `<figure class="shape"><figcaption>${esc(d.name)}</figcaption>${d.svg}</figure>`)
     .join('');
   const segments = segmentsOf(sheet.bars);
   const grid = partsHtml(
@@ -56,10 +91,10 @@ export function chordViewHtml(sheet: Sheet): string {
     (i) => ({
       // A name too long for its beats gives the bar a whole row.
       wide: segments[i].some((s) => s.name.length > 2 * s.beats),
-      html: segments[i].map((s) => `<span class="seg hue-${colour.get(s.name) ?? 0}${s.held ? ' held' : ''}" style="grid-column:span ${s.beats}">${esc(s.name)}</span>`).join(''),
+      html: segments[i].map((s) => `<span class="seg${s.held ? ' held' : ''}" style="grid-column:span ${s.beats}">${esc(s.name)}</span>`).join(''),
     }),
   );
-  return `${sheet.strum ? `<div class="strum-main"><span class="label">Strumming</span>${strumHtml(sheet.strum)}</div>` : ''}${shapes ? `<span class="label">Chords in song</span><div class="shapes">${shapes}</div>` : ''}${grid}`;
+  return `${sheet.strum ? `<div class="strum-main"><span class="label">Strumming</span>${strumHtml(sheet.strum)}</div>` : ''}${shapes ? `<div class="shapes">${shapes}</div>` : ''}${grid}`;
 }
 
 export interface ChordBlockOptions {
@@ -79,36 +114,50 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
   let editing = false;
 
   const heading = title ? `<h2 class="chord-title">${esc(title)}</h2>` : '';
-  const sheetAt = (by: number): Sheet => moveSheet(parseChords(entry?.text ?? ''), entry ? chordSteps(entry.tonic, song.tonic, by) : 0, flats);
+  const written = (): Sheet => parseChords(entry?.text ?? '');
+  const keySteps = (by: number): number => (entry ? chordSteps(entry.tonic, song.tonic, by) : 0);
 
   function show(): void {
     editing = false;
-    const sheet = sheetAt(shift);
-    const view = chordViewHtml(sheet);
-    el.innerHTML = `${heading}${view || '<p class="muted small">No chords yet.</p>'}
-      <div class="lyrics-head"><button type="button" class="lyrics-edit-btn" data-chords="edit">${icon(icons.edit, 14)} <span>${view ? 'Edit chords' : 'Add chords'}</span></button></div>`;
+    const saved = written();
+    const capo = phoneCapo(song.id, saved.capo);
+    const view = chordViewHtml(atCapo(saved, capo, keySteps(shift), flats));
+    el.innerHTML = `${heading}${view ? capoHtml(capo) + view : '<p class="muted small">No chords yet.</p>'}
+      <div class="lyrics-head">${view ? extrasHtml() : ''}<button type="button" class="lyrics-edit-btn" data-chords="edit">${icon(icons.edit, 14)} <span>${view ? 'Edit chords' : 'Add chords'}</span></button></div>`;
     el.querySelector('[data-chords="edit"]')?.addEventListener('click', edit);
+    bindExtras(el);
+    el.querySelectorAll<HTMLButtonElement>('[data-capo]').forEach((button) =>
+      button.addEventListener('click', () => {
+        const next = clampCapo(capo + Number(button.dataset.capo));
+        setPhoneCapo(song.id, next === saved.capo ? null : next);
+        show();
+      }),
+    );
   }
 
   function edit(): void {
     editing = true;
     const key = songKey(song);
-    // Edit in the set's key, whatever is being tried with Lower / Higher.
-    const sheet = sheetAt(0);
+    // Edit the shapes for the written capo in the set's key, whatever is being tried while playing.
+    const sheet = moveSheet(written(), keySteps(0), flats);
     let beats = sheet.bars[0]?.beats.length ?? 4;
     const emptyBar = (): Bar => ({ label: '', beats: Array.from({ length: beats }, () => '') });
     while (sheet.bars.length < 8) sheet.bars.push(emptyBar());
     let picked: { bar: number; beat: number } | null = null;
     let naming: number | null = null;
     let listOpen = false;
-    const choice = { root: key ? ROOTS[accidentals][key.tonic] : 'C', type: key?.mode === 'minor' ? 'm' : '' };
+    let allTypes = false;
+    const choice = { root: key ? moveChord(ROOTS[accidentals][key.tonic], -sheet.capo, flats) : 'C', type: key?.mode === 'minor' ? 'm' : '' };
 
-    el.innerHTML = `${heading}<p class="label">Tap the beat where a chord starts${key ? ` · ${esc(keyLabel(key, accidentals))}` : ''}</p>
-      <div class="main-strum"></div>
-      <div class="song-chords"></div>
-      <div class="meters" role="group" aria-label="Beats in a bar">${METERS.map((n) => `<button type="button" data-meter="${n}">${n} beats</button>`).join('')}</div>
+    el.innerHTML = `${heading}<p class="label">Pick your capo, then tap where each chord starts.</p>
+      <div class="capo-slot"></div>
       <div class="place"></div>
       <button type="button" class="btn small-btn" data-more>${icon(icons.plus, 14)} <span>4 bars</span></button>
+      <details class="list-add options"><summary>${icon(icons.plus, 14)} <span>More options</span></summary>
+        <div class="meters" role="group" aria-label="Beats in a bar">${METERS.map((n) => `<button type="button" data-meter="${n}">${n} beats</button>`).join('')}</div>
+        <div class="main-strum"></div>
+        <div class="song-chords"></div>
+      </details>
       <div class="picker" hidden></div>
       <div class="error" role="alert" hidden></div>
       <div class="lyrics-actions">
@@ -126,9 +175,14 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
       `<button type="button" data-${data}="${value}" aria-pressed="${on}">${label}</button>`;
     const chordButtons = (data: 's' | ''): string =>
       `<div class="picker-grid roots">${ROOTS[accidentals].map((r) => toggle(`${data}root`, r, r, choice.root === r)).join('')}</div>
-       <div class="picker-grid types">${TYPES.map((t) => toggle(`${data}type`, t, TYPE_LABEL[t], choice.type === t)).join('')}</div>`;
+       <div class="picker-grid types">${TYPES.filter((t) => allTypes || ['', 'm', '7', choice.type].includes(t))
+         .map((t) => toggle(`${data}type`, t, TYPE_LABEL[t], choice.type === t))
+         .join('')}${allTypes ? '' : '<button type="button" data-alltypes>more…</button>'}</div>`;
+
+    const capoSlot = el.querySelector('.capo-slot') as HTMLElement;
 
     function draw(): void {
+      capoSlot.innerHTML = capoHtml(sheet.capo);
       mainSlot.innerHTML = `<p class="label">Main strumming</p>
         <div class="picker-row">${STRUM_PRESETS.map((p) => toggle('main', p.steps, p.name, sheet.strum === p.steps)).join('')}${toggle('main', '', 'None', !sheet.strum)}</div>
         ${sheet.strum ? strumHtml(sheet.strum, true) : ''}`;
@@ -141,14 +195,13 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
         listOpen = (event.target as HTMLDetailsElement).open;
       });
       el.querySelectorAll<HTMLButtonElement>('[data-meter]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.meter) === beats)));
-      const colour = colours(sheet);
       place.innerHTML = partsHtml(
         sheet.bars,
         (bar, i) => `<button type="button" class="part-btn" data-part-edit="${i}">${esc(bar.label)}</button>`,
         (b) => ({
           wide: sheet.bars[b].beats.some((name) => name.length > 3),
           html: sheet.bars[b].beats
-            .map((name, i) => `<button type="button" class="seg hue-${colour.get(name) ?? 0}${name ? '' : ' empty'}${picked?.bar === b && picked.beat === i ? ' picked' : ''}" data-at="${b}:${i}" aria-label="Bar ${b + 1} beat ${i + 1}${name ? `, ${esc(name)}` : ''}">${esc(name)}</button>`)
+            .map((name, i) => `<button type="button" class="seg${name ? '' : ' empty'}${picked?.bar === b && picked.beat === i ? ' picked' : ''}" data-at="${b}:${i}" aria-label="Bar ${b + 1} beat ${i + 1}${name ? `, ${esc(name)}` : ''}">${esc(name)}</button>`)
             .join(''),
         }),
       );
@@ -178,7 +231,11 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
       const target = (event.target as Element).closest('button');
       if (!target || !editing) return;
       const d = target.dataset;
-      if (d.main !== undefined) sheet.strum = d.main;
+      if (d.capo !== undefined) {
+        sheet.capo = clampCapo(sheet.capo + Number(d.capo));
+        if (key) choice.root = moveChord(ROOTS[accidentals][key.tonic], -sheet.capo, flats);
+      } else if (d.alltypes !== undefined) allTypes = true;
+      else if (d.main !== undefined) sheet.strum = d.main;
       else if (d.step !== undefined) {
         const steps = [...sheet.strum];
         const i = Number(d.step);
@@ -229,6 +286,7 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
       saveChords(song.id, value, song.tonic).then(
         () => {
           entry = value ? { text: value, tonic: song.tonic } : undefined;
+          setPhoneCapo(song.id, null);
           show();
         },
         (caught: unknown) => {

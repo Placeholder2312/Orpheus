@@ -3212,13 +3212,60 @@ textarea::placeholder {
   text-transform: uppercase;
 }
 
-/* Each chord keeps its colour in diagrams, blocks and bars. */
-.hue-0 { --hue: #d6ff4a; }
-.hue-1 { --hue: #6fd3ff; }
-.hue-2 { --hue: #ffb86b; }
-.hue-3 { --hue: #ff8fb1; }
-.hue-4 { --hue: #b9a2ff; }
-.hue-5 { --hue: #5fe3b0; }
+.capo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.capo .label {
+  flex: 1;
+  margin: 0;
+}
+
+.capo button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+}
+
+.capo output {
+  min-width: 48px;
+  text-align: center;
+  font-weight: 800;
+}
+
+.chord-extras {
+  display: flex;
+  gap: 6px;
+  margin-right: auto;
+}
+
+.chord-extras button {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.chord-extras button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+:root:not([data-diagrams]) .shapes,
+:root:not([data-strum]) .strum-main {
+  display: none;
+}
+
+.options {
+  display: block;
+  margin-top: 8px;
+}
 
 .shapes {
   display: flex;
@@ -3237,7 +3284,7 @@ textarea::placeholder {
 }
 
 .shape figcaption {
-  color: var(--hue);
+  color: var(--text);
   font-weight: 800;
 }
 
@@ -3250,8 +3297,8 @@ textarea::placeholder {
 }
 
 .diagram .nut { stroke: var(--text); stroke-width: 3; }
-.diagram .dot { fill: var(--hue); stroke: none; }
-.diagram .open { stroke: var(--hue); stroke-width: 1.5; }
+.diagram .dot { fill: var(--text); stroke: none; }
+.diagram .open { stroke: var(--text); stroke-width: 1.5; }
 .diagram text { fill: var(--muted); stroke: none; font-size: 10px; }
 
 /* Two bars per row; each bar is divided into its beats. */
@@ -3290,8 +3337,8 @@ textarea::placeholder {
   padding: 0 4px;
   border: 0;
   border-radius: 6px;
-  background: var(--hue);
-  color: #10120a;
+  background: var(--panel-2);
+  color: var(--text);
   font-size: 14px;
   font-weight: 800;
   white-space: nowrap;
@@ -3299,8 +3346,7 @@ textarea::placeholder {
 
 /* The same chord still ringing from the bar before. */
 .bar .seg.held {
-  background: color-mix(in srgb, var(--hue) 22%, var(--panel));
-  color: var(--hue);
+  color: var(--muted);
 }
 
 .bar button.seg {
@@ -3309,13 +3355,8 @@ textarea::placeholder {
   font-size: 12px;
 }
 
-.bar button.seg.empty {
-  background: var(--panel-2);
-}
-
 .bar button.seg.picked {
-  background: var(--accent);
-  color: var(--accent-text);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .meters {
@@ -3331,10 +3372,10 @@ textarea::placeholder {
 }
 
 .meters button[aria-pressed='true'],
-.picker-row button[aria-pressed='true'] {
+.picker-row button[aria-pressed='true'],
+.picker-grid button[aria-pressed='true'] {
   border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--panel-2);
 }
 
 /* Stays in reach at the bottom of the screen while beats are tapped. */
@@ -3349,7 +3390,7 @@ textarea::placeholder {
   margin-top: 10px;
   padding: 12px 0 0;
   border: 0;
-  border-top: 2px solid var(--accent);
+  border-top: 2px solid var(--border);
   border-radius: 0;
   background: var(--panel);
 }
@@ -3388,12 +3429,6 @@ textarea::placeholder {
   font-size: 14px;
 }
 
-.picker-grid button[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-text);
-}
-
 .strum {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
@@ -3411,7 +3446,7 @@ textarea::placeholder {
   border: 0;
   border-radius: 6px;
   background: var(--panel-2);
-  color: var(--accent);
+  color: var(--text);
 }
 .strum-cell.off {
   background: transparent;
@@ -3448,7 +3483,7 @@ textarea::placeholder {
 
 .part-name {
   margin: 14px 0 6px;
-  color: var(--accent);
+  color: var(--muted);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -3463,7 +3498,7 @@ textarea::placeholder {
   border: 0;
   border-radius: 8px;
   background: var(--panel-2);
-  color: var(--accent);
+  color: var(--text);
   font-size: 14px;
   font-weight: 700;
 }

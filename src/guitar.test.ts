@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chordsText, moveSheet, parseChords, segmentsOf, songChords, withMeter } from './chordModel';
+import { atCapo, chordsText, moveSheet, parseChords, segmentsOf, songChords, withMeter } from './chordModel';
 import { shapeFor, TYPES } from './chordShapes';
 import { chordSteps, isChordLine, moveChord } from './guitar';
 
@@ -22,6 +22,12 @@ describe('chords', () => {
     const old = '@Am F\n#Verse\n{D.DU.UDU}[D:2]First [Bm:0.5]of [A:0.5]the [G]song';
     expect(chordsText(parseChords(old))).toBe('@Am F\n{D.DU.UDU}\n#Verse\n|D . . .|. . . .|Bm . A .|G . . .');
     expect(chordsText(parseChords('D        A\nFirst line of it'))).toBe('|D . . .|A . . .');
+  });
+  it('moves shapes when the capo moves', () => {
+    const sheet = parseChords('^2\n|Am . G .|F . E .');
+    expect(chordsText(sheet)).toBe('^2\n|Am . G .|F . E .');
+    expect(chordsText(atCapo(sheet, 3, 0, false))).toBe('^3\n|G#m . F# .|E . D# .');
+    expect(chordsText(atCapo(sheet, 0, 0, false))).toBe('|Bm . A .|G . F# .');
   });
   it('changes meter and key', () => {
     expect(withMeter(parseChords('|C . . G').bars, 3)[0].beats).toEqual(['C', '', '']);

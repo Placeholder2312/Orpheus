@@ -6,7 +6,7 @@ import type { Sheet } from './chordModel';
 const MARK = /\[([^\]\s:]+)(?::(\d+(?:\.\d+)?))?\]|\{([DU.]{8})\}/g;
 
 export function fromWords(text: string): Sheet {
-  const sheet: Sheet = { list: [], strum: '', bars: [] };
+  const sheet: Sheet = { capo: 0, list: [], strum: '', bars: [] };
   let label = '';
   let used = 4; // beats filled in the last bar
   for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
