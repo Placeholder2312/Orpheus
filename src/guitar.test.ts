@@ -10,8 +10,8 @@ describe('chords', () => {
     for (const line of ['C  G  Am  F', 'Intro: Dm7 | G/B (x2)', 'F#m - Bbmaj7 - Asus4 - Cadd9']) expect(isChordLine(line)).toBe(true);
     for (const line of ['Am I the one', 'Dil ko', 'A day in the life', '', 'Verse:']) expect(isChordLine(line)).toBe(false);
   });
-  it('round-trips the chord list, strumming, parts and bars', () => {
-    const text = '@D Bm\n{D.DU.UDU}\n#Verse\n|D . Bm .|. . . .\n#Chorus\n|G . . .';
+  it('round-trips strumming, parts and bars', () => {
+    const text = '{D.DU.UDU}\n#Verse\n|D . Bm .|. . . .\n#Chorus\n|G . . .';
     expect(chordsText(parseChords(`${text}|. . . .`))).toBe(text);
     expect(songChords(parseChords(text))).toEqual(['D', 'Bm', 'G']);
   });
@@ -19,8 +19,8 @@ describe('chords', () => {
     expect(shown('|D . Bm .|. . . .|. . G G')).toEqual(['D:2 Bm:2', 'Bm:4h', 'Bm:2h G:2']);
   });
   it('turns chords saved on words into bars', () => {
-    const old = '@Am F\n#Verse\n{D.DU.UDU}[D:2]First [Bm:0.5]of [A:0.5]the [G]song';
-    expect(chordsText(parseChords(old))).toBe('@Am F\n{D.DU.UDU}\n#Verse\n|D . . .|. . . .|Bm . A .|G . . .');
+    const old = '#Verse\n{D.DU.UDU}[D:2]First [Bm:0.5]of [A:0.5]the [G]song';
+    expect(chordsText(parseChords(old))).toBe('{D.DU.UDU}\n#Verse\n|D . . .|. . . .|Bm . A .|G . . .');
     expect(chordsText(parseChords('D        A\nFirst line of it'))).toBe('|D . . .|A . . .');
   });
   it('moves shapes when the capo moves', () => {
@@ -29,9 +29,13 @@ describe('chords', () => {
     expect(chordsText(atCapo(sheet, 3, 0, false))).toBe('^3\n|G#m . F# .|E . D# .');
     expect(chordsText(atCapo(sheet, 0, 0, false))).toBe('|Bm . A .|G . F# .');
   });
+  it('turns a chord list on its own into bars', () => {
+    expect(chordsText(parseChords('@Am F'))).toBe('|Am . . .|F . . .');
+    expect(chordsText(parseChords('@Am F\n|C . . .'))).toBe('|C . . .');
+  });
   it('changes meter and key', () => {
     expect(withMeter(parseChords('|C . . G').bars, 3)[0].beats).toEqual(['C', '', '']);
-    expect(chordsText(moveSheet(parseChords('@C\n|C . G/B .'), 2, false))).toBe('@D\n|D . A/C# .');
+    expect(chordsText(moveSheet(parseChords('|C . G/B .'), 2, false))).toBe('|D . A/C# .');
     expect(moveChord('C', 1, true)).toBe('Db');
     expect(chordSteps(0, 2, -1)).toBe(1);
     expect(chordSteps(null, 2, 3)).toBe(3);

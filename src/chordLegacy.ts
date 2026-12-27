@@ -1,18 +1,19 @@
 // Reads chords saved by the earlier words editor ("[D]First [A:0.5]word", ":n" = bars, or chords
 // typed on the line above the words) and lays them into 4-beat bars.
 import { isChordLine, isChordName } from './guitar';
-import type { Sheet } from './chordModel';
+import { withListed, type Sheet } from './chordModel';
 
 const MARK = /\[([^\]\s:]+)(?::(\d+(?:\.\d+)?))?\]|\{([DU.]{8})\}/g;
 
 export function fromWords(text: string): Sheet {
-  const sheet: Sheet = { capo: 0, list: [], strum: '', bars: [] };
+  const sheet: Sheet = { capo: 0, strum: '', bars: [] };
+  let listed: string[] = [];
   let label = '';
   let used = 4; // beats filled in the last bar
   for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
     const line = raw.trim();
     if (!line) used = 4;
-    else if (line.startsWith('@')) sheet.list = line.slice(1).split(/\s+/).filter(isChordName);
+    else if (line.startsWith('@')) listed = line.slice(1).split(/\s+/).filter(isChordName);
     else if (line.startsWith('#')) {
       label = line.slice(1).trim();
       used = 4;
@@ -42,5 +43,5 @@ export function fromWords(text: string): Sheet {
       }
     }
   }
-  return sheet;
+  return withListed(sheet, listed);
 }

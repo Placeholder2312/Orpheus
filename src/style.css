@@ -3372,7 +3372,6 @@ textarea::placeholder {
 }
 
 .meters button[aria-pressed='true'],
-.picker-row button[aria-pressed='true'],
 .picker-grid button[aria-pressed='true'] {
   border-color: var(--accent);
   background: var(--panel-2);
@@ -3517,7 +3516,4 @@ textarea::placeholder {
 }
 .list-add[open] > summary {
   margin-bottom: 8px;
-}
-.song-chords {
-  margin: 8px 0 16px;
 }

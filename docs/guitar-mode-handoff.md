@@ -14,15 +14,15 @@ Preview: https://guitar-mode.orpheus-live.pages.dev
 - Switch: guitar icon beside view/Admin on Home. Off by default, per phone (`localStorage` `orpheus.guitar`).
 - `/chords` chord sheet (`src/chordsView.ts`): set order, breaks, extra songs, jump chips, screen kept awake.
 - One view (`src/chordBlock.ts`), owner's choice of "best of both": main strumming, finger diagrams
-  ("Chords in song"), then a Moises-style grid: a box per bar split into beats, named parts, chord on
+  (from the placed chords), then a Moises-style grid: a box per bar split into beats, named parts, chord on
   beat 1 and on each beat where it changes. No Words view, view switch or length picker.
 - Editing: tap a beat, pick type then root; 3, 4 or 6 beats per bar; "Name a part here"; "4 bars".
 - Capo (`src/capo.ts`): the sheet stores the capo its shapes are written for (`^2`). The Capo control
   moves the shapes so the sound stays the same; the choice is per phone, per song.
 - Owner wants the guitarist's view simple: capo and grid only by default; Diagrams and Strumming are
-  per-phone switches; editor extras sit under "More options".
+  per-phone switches; one set of chord buttons at a time; editor extras sit under "More options".
 - Owner wants neutral colours in the chord views (no per-chord colours).
-- Model (`src/chordModel.ts`): `^capo`, `@list`, `{strum}`, `#Part`, `|D . . .|Bm . G .`. Chords saved by the
+- Model (`src/chordModel.ts`): `^capo`, `{strum}`, `#Part`, `|D . . .|Bm . G .`. Chords saved by the
   earlier words editor are converted on read (`src/chordLegacy.ts`); only the first strumming pattern
   is kept. Not synced to playback: no tempo or first-beat time yet.
 - Finger shapes (`src/chordShapes.ts`): hand-written tables, tested so every note belongs to the chord.

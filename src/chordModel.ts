@@ -1,7 +1,6 @@
 // A song's chords: bars of beats (a beat holds a chord name where the chord changes, else ''),
-// part names, the chord list and the main strumming pattern. Stored as one text:
+// part names and the main strumming pattern. Stored as one text:
 //   ^2               the capo the chord shapes are written for
-//   @Am F C          the chords in the song
 //   {D.DU.UDU}       strumming: eight half-beats of D (down), U (up) or . (rest)
 //   #Verse           names the part that starts at the next bar
 //   |D . . .|Bm . G .
@@ -14,7 +13,6 @@ export interface Bar {
 }
 export interface Sheet {
   capo: number;
-  list: string[];
   strum: string;
   bars: Bar[];
 }
@@ -39,10 +37,11 @@ export function parseChords(text: string): Sheet {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   // Text saved by the earlier words-and-bars editor is turned into bars.
   if (!lines.every((l) => !l || /^[@#]/.test(l) || CAPO_LINE.test(l) || STRUM_LINE.test(l) || isBarLine(l))) return fromWords(text);
-  const sheet: Sheet = { capo: 0, list: [], strum: '', bars: [] };
+  const sheet: Sheet = { capo: 0, strum: '', bars: [] };
   let label = '';
+  let listed: string[] = [];
   for (const line of lines) {
-    if (line.startsWith('@')) sheet.list = line.slice(1).split(/\s+/).filter(isChordName);
+    if (line.startsWith('@')) listed = line.slice(1).split(/\s+/).filter(isChordName);
     else if (line.startsWith('^')) sheet.capo = Number(CAPO_LINE.exec(line)?.[1] ?? 0);
     else if (line.startsWith('#')) label = line.slice(1).trim();
     else if (line.startsWith('{')) sheet.strum = STRUM_LINE.exec(line)?.[1] ?? '';
@@ -53,14 +52,20 @@ export function parseChords(text: string): Sheet {
       }
     }
   }
+  return withListed(sheet, listed);
+}
+
+/** Songs saved with only a chord list (an earlier editor) get one bar per listed chord. */
+export function withListed(sheet: Sheet, listed: string[]): Sheet {
+  if (!sheet.bars.length) sheet.bars = listed.map((name) => ({ label: '', beats: [name, '', '', ''] }));
   return sheet;
 }
 
 /** Empty, unnamed bars at the end are dropped. A sheet with nothing on it is an empty text. */
-export function chordsText({ capo, list, strum, bars }: Sheet): string {
+export function chordsText({ capo, strum, bars }: Sheet): string {
   let end = bars.length;
   while (end && !bars[end - 1].beats.some(Boolean) && !bars[end - 1].label) end--;
-  const lines = [list.length ? `@${list.join(' ')}` : '', strum ? `{${strum}}` : ''];
+  const lines = [strum ? `{${strum}}` : ''];
   let row = '';
   for (const bar of bars.slice(0, end)) {
     if (bar.label) {
@@ -76,7 +81,7 @@ export function chordsText({ capo, list, strum, bars }: Sheet): string {
 export function moveSheet(sheet: Sheet, steps: number, flats: boolean): Sheet {
   if (((steps % 12) + 12) % 12 === 0) return sheet;
   const move = (name: string): string => (name ? moveChord(name, steps, flats) : '');
-  return { ...sheet, list: sheet.list.map(move), bars: sheet.bars.map((bar) => ({ ...bar, beats: bar.beats.map(move) })) };
+  return { ...sheet, bars: sheet.bars.map((bar) => ({ ...bar, beats: bar.beats.map(move) })) };
 }
 
 /** The shapes to play with the capo on `capo` so they sound `steps` semitones above what was written. */
@@ -89,9 +94,9 @@ export function withMeter(bars: Bar[], beats: number): Bar[] {
   return bars.map((bar) => ({ ...bar, beats: Array.from({ length: beats }, (_, i) => bar.beats[i] ?? '') }));
 }
 
-/** The chords to draw diagrams for: the listed ones, then any others placed in the bars. */
-export function songChords({ list, bars }: Sheet): string[] {
-  return [...new Set([...list, ...bars.flatMap((bar) => bar.beats.filter(Boolean))])];
+/** The chords to draw diagrams for, in the order they appear. */
+export function songChords({ bars }: Sheet): string[] {
+  return [...new Set(bars.flatMap((bar) => bar.beats.filter(Boolean)))];
 }
 
 export interface Segment {

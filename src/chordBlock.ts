@@ -142,21 +142,19 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
     const sheet = moveSheet(written(), keySteps(0), flats);
     let beats = sheet.bars[0]?.beats.length ?? 4;
     const emptyBar = (): Bar => ({ label: '', beats: Array.from({ length: beats }, () => '') });
-    while (sheet.bars.length < 8) sheet.bars.push(emptyBar());
+    while (sheet.bars.length < 4) sheet.bars.push(emptyBar());
     let picked: { bar: number; beat: number } | null = null;
     let naming: number | null = null;
-    let listOpen = false;
     let allTypes = false;
     const choice = { root: key ? moveChord(ROOTS[accidentals][key.tonic], -sheet.capo, flats) : 'C', type: key?.mode === 'minor' ? 'm' : '' };
 
-    el.innerHTML = `${heading}<p class="label">Pick your capo, then tap where each chord starts.</p>
+    el.innerHTML = `${heading}<p class="label">Tap a box to add a chord.</p>
       <div class="capo-slot"></div>
       <div class="place"></div>
       <button type="button" class="btn small-btn" data-more>${icon(icons.plus, 14)} <span>4 bars</span></button>
       <details class="list-add options"><summary>${icon(icons.plus, 14)} <span>More options</span></summary>
         <div class="meters" role="group" aria-label="Beats in a bar">${METERS.map((n) => `<button type="button" data-meter="${n}">${n} beats</button>`).join('')}</div>
         <div class="main-strum"></div>
-        <div class="song-chords"></div>
       </details>
       <div class="picker" hidden></div>
       <div class="error" role="alert" hidden></div>
@@ -165,7 +163,6 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
         <button type="button" class="btn" data-chords="cancel">Cancel</button>
       </div>`;
     const mainSlot = el.querySelector('.main-strum') as HTMLElement;
-    const listSlot = el.querySelector('.song-chords') as HTMLElement;
     const place = el.querySelector('.place') as HTMLElement;
     const picker = el.querySelector('.picker') as HTMLElement;
     const save = el.querySelector('[data-chords="save"]') as HTMLButtonElement;
@@ -173,10 +170,10 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
 
     const toggle = (data: string, value: string, label: string, on: boolean): string =>
       `<button type="button" data-${data}="${value}" aria-pressed="${on}">${label}</button>`;
-    const chordButtons = (data: 's' | ''): string =>
-      `<div class="picker-grid roots">${ROOTS[accidentals].map((r) => toggle(`${data}root`, r, r, choice.root === r)).join('')}</div>
+    const chordButtons = (): string =>
+      `<div class="picker-grid roots">${ROOTS[accidentals].map((r) => toggle('root', r, r, choice.root === r)).join('')}</div>
        <div class="picker-grid types">${TYPES.filter((t) => allTypes || ['', 'm', '7', choice.type].includes(t))
-         .map((t) => toggle(`${data}type`, t, TYPE_LABEL[t], choice.type === t))
+         .map((t) => toggle('type', t, TYPE_LABEL[t], choice.type === t))
          .join('')}${allTypes ? '' : '<button type="button" data-alltypes>more…</button>'}</div>`;
 
     const capoSlot = el.querySelector('.capo-slot') as HTMLElement;
@@ -186,14 +183,6 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
       mainSlot.innerHTML = `<p class="label">Main strumming</p>
         <div class="picker-row">${STRUM_PRESETS.map((p) => toggle('main', p.steps, p.name, sheet.strum === p.steps)).join('')}${toggle('main', '', 'None', !sheet.strum)}</div>
         ${sheet.strum ? strumHtml(sheet.strum, true) : ''}`;
-      listSlot.innerHTML = `<p class="label">Chords in song</p>
-        ${sheet.list.length ? `<div class="picker-row">${sheet.list.map((n, i) => `<button type="button" class="on-word" data-sdel="${i}" aria-label="Remove ${esc(n)}">${esc(n)} ${icon(icons.close, 14)}</button>`).join('')}</div>` : ''}
-        <details class="list-add"${listOpen ? ' open' : ''}><summary>${icon(icons.plus, 14)} <span>Add a chord</span></summary>
-        ${chordButtons('s')}
-        <button type="button" class="primary" data-sadd>${icon(icons.plus, 18)} <span>Add ${esc(choice.root + choice.type)}</span></button></details>`;
-      listSlot.querySelector('details')?.addEventListener('toggle', (event) => {
-        listOpen = (event.target as HTMLDetailsElement).open;
-      });
       el.querySelectorAll<HTMLButtonElement>('[data-meter]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.meter) === beats)));
       place.innerHTML = partsHtml(
         sheet.bars,
@@ -212,10 +201,8 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
         return;
       }
       if (!picked) return;
-      const used = songChords(sheet);
       picker.innerHTML = `<div class="picker-head"><strong>Bar ${picked.bar + 1}, beat ${picked.beat + 1}</strong><button type="button" class="btn small-btn" data-done>Done</button></div>
-        ${used.length ? `<div class="picker-row">${used.map((u) => `<button type="button" data-use="${esc(u)}">${esc(u)}</button>`).join('')}</div>` : ''}
-        ${chordButtons('')}
+        ${chordButtons()}
         <div class="picker-row"><button type="button" data-clear>${icon(icons.close, 14)} Clear beat</button><button type="button" data-name>${icon(icons.plus, 14)} Name a part here</button></div>`;
     }
 
@@ -241,13 +228,7 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
         const i = Number(d.step);
         steps[i] = steps[i] === '.' ? 'D' : steps[i] === 'D' ? 'U' : '.';
         sheet.strum = steps.every((x) => x === '.') ? '' : steps.join('');
-      } else if (d.sroot !== undefined) choice.root = d.sroot;
-      else if (d.stype !== undefined) choice.type = d.stype;
-      else if (d.sadd !== undefined) {
-        const name = choice.root + choice.type;
-        if (!sheet.list.includes(name)) sheet.list.push(name);
-      } else if (d.sdel !== undefined) sheet.list.splice(Number(d.sdel), 1);
-      else if (d.meter !== undefined) {
+      } else if (d.meter !== undefined) {
         beats = Number(d.meter);
         sheet.bars = withMeter(sheet.bars, beats);
         picked = null;
@@ -269,8 +250,7 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
       else if (d.root !== undefined) {
         choice.root = d.root;
         put(d.root + choice.type);
-      } else if (d.use !== undefined) put(d.use);
-      else if (d.clear !== undefined && picked) sheet.bars[picked.bar].beats[picked.beat] = '';
+      } else if (d.clear !== undefined && picked) sheet.bars[picked.bar].beats[picked.beat] = '';
       else if (d.done !== undefined) {
         picked = null;
         naming = null;
