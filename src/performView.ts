@@ -1,4 +1,6 @@
+import { clampCrop, playLength, readCrop, writeCrop } from './crop';
 import { onKeys } from './keys';
+import { mountTrim } from './trimView';
 import { fetchAudioBytes, isSongAudioCached, loadSet } from './data';
 import { formatTime } from './layout';
 import { readMix, volumeToGain } from './mix';
@@ -75,7 +77,7 @@ export function mountPerform(root: HTMLElement): () => void {
   const tone = new RootTone();
   const wake = new WakeLockHolder();
 
-  const total = (): number => songs.reduce((sum, song) => sum + (song.duration || 0), 0);
+  const total = (): number => songs.reduce((sum, song) => sum + playLength(song), 0);
   const a4 = (): number => set?.a4 ?? 440;
 
   function performanceKey(song: Song) {
@@ -99,7 +101,7 @@ export function mountPerform(root: HTMLElement): () => void {
     const all = total() || songs.length;
     return `<div class="ribbon" id="ribbon" aria-hidden="true">${songs
       .map((song, i) => {
-        const weight = total() ? Math.max(song.duration || 0, all * 0.02) : 1;
+        const weight = total() ? Math.max(playLength(song), all * 0.02) : 1;
         const linked = i > 0 && songs[i - 1].transition;
         const afterBreak = i > 0 && songs[i - 1].breakAfter === true;
         const state = i < current ? 'done' : i === current ? 'now' : '';
@@ -140,12 +142,21 @@ export function mountPerform(root: HTMLElement): () => void {
     root.innerHTML = `<main class="page stage stage-ready">
       <a class="stage-back" href="/" data-nav>${icon(icons.back, 18)}<span>Goon 2027</span></a>
       <h1 class="stage-h1">Performance</h1>
-      <p class="muted">${songs.length} song${songs.length === 1 ? '' : 's'} · ${formatTime(total())}. The songs play one after another, in this order.</p>
+      <p class="muted" id="ready-meta">${songs.length} song${songs.length === 1 ? '' : 's'} · ${formatTime(total())}. The songs play one after another, in this order.</p>
       ${ribbonHtml(-1)}
       ${songs.length > 1 ? stepper('Pause between all songs', 'data-usual="1"') : ''}
       <ol class="stage-list">${rows}</ol>
       <p class="muted small" id="stage-saved"></p>
       <button type="button" class="primary play-btn" id="begin">${icon(icons.play, 22)} <span>Begin the show</span></button>
+      <details class="stage-trim">
+        <summary>Advanced: trim songs</summary>
+        <p class="muted small">Choose where each song starts and stops in the show. The recording itself is not changed.</p>
+        <ol class="trim-list">${songs
+          .map(
+            (song, i) => `<li><details class="trim-song" data-song="${i}"><summary><span class="stage-name">${esc(song.title || 'Untitled')}</span><span class="trim-badge muted small"></span></summary><div class="trim-host"></div></details></li>`,
+          )
+          .join('')}</ol>
+      </details>
       <details class="stage-settings">
         <summary>Settings</summary>
         <label class="check-field"><input type="checkbox" id="opt-guide" ${settings.guide ? 'checked' : ''}><span>Also play the singer's voice</span></label>
@@ -185,6 +196,39 @@ export function mountPerform(root: HTMLElement): () => void {
       );
     });
     refreshGapLabels();
+    const stops = new Map<Element, () => void>();
+    const badge = (item: Element, song: Song): void => {
+      const crop = readCrop(song);
+      const el = item.querySelector('.trim-badge');
+      if (el) el.textContent = crop ? `${formatTime(Math.round(crop.start))} to ${formatTime(Math.round(crop.end))}` : formatTime(Math.round(song.duration || 0));
+    };
+    document.querySelectorAll<HTMLDetailsElement>('.trim-song').forEach((item) => {
+      const song = songs[Number(item.dataset.song)];
+      badge(item, song);
+      item.addEventListener('toggle', () => {
+        const host = item.querySelector('.trim-host') as HTMLElement;
+        if (!item.open) {
+          stops.get(item)?.();
+          stops.delete(item);
+          return;
+        }
+        const first = partsOf(song)[0];
+        const key = first ? partKey(song, first) : '';
+        if (!key) {
+          host.innerHTML = '<p class="error">This song has no audio to trim.</p>';
+          return;
+        }
+        stops.set(
+          item,
+          mountTrim(host, song.title || 'this song', readCrop(song), () => fetchAudioBytes(key), (crop) => {
+            writeCrop(song.id, crop);
+            badge(item, song);
+            const meta = document.getElementById('ready-meta');
+            if (meta) meta.textContent = `${songs.length} song${songs.length === 1 ? '' : 's'} · ${formatTime(total())}. The songs play one after another, in this order.`;
+          }),
+        );
+      });
+    });
     document.getElementById('begin')?.addEventListener('click', () => {
       void tone.prime().catch(() => {});
       showStartedAt = Date.now();
@@ -234,7 +278,7 @@ export function mountPerform(root: HTMLElement): () => void {
       <section class="stage-now">
         <p class="stage-count muted">${index + 1} of ${songs.length}</p>
         <h1 class="stage-title">${esc(song.title || 'Untitled')}</h1>
-        <div class="stage-keyline"><span class="stage-key">${esc(keyText(song) || 'No key')}</span><span class="stage-time"><span id="st-cur">0:00</span> / ${formatTime(song.duration || 0)}</span></div>
+        <div class="stage-keyline"><span class="stage-key">${esc(keyText(song) || 'No key')}</span><span class="stage-time"><span id="st-cur">0:00</span> / ${formatTime(playLength(song))}</span></div>
         <p class="stage-notice" id="stage-notice" hidden></p>
       </section>
       ${settings.lyrics ? `<section class="stage-lyrics" id="stage-lyrics" tabindex="0">${lyrics ? lyricsBodyHtml(lyrics) : '<p class="muted">No lyrics for this song.</p>'}</section>` : '<div class="stage-lyrics-off"></div>'}
@@ -337,9 +381,9 @@ export function mountPerform(root: HTMLElement): () => void {
     if (!el) return;
     let left = 0;
     songs.forEach((song, i) => {
-      if (i > index) left += song.duration || 0;
-      else if (i === index && phase === 'live') left += Math.max(0, (song.duration || 0) - currentSeconds);
-      else if (i === index) left += song.duration || 0;
+      if (i > index) left += playLength(song);
+      else if (i === index && phase === 'live') left += Math.max(0, playLength(song) - (currentSeconds - (readCrop(song)?.start ?? 0)));
+      else if (i === index) left += playLength(song);
     });
     el.textContent = `${formatTime(left)} left in the show`;
   }
@@ -393,11 +437,18 @@ export function mountPerform(root: HTMLElement): () => void {
       },
       onTime: (time, duration) => {
         if (!alive || player !== created) return;
-        const length = duration || song.duration || 0;
+        const crop = readCrop(song);
+        const from = crop?.start ?? 0;
+        const length = crop ? crop.end - crop.start : duration || song.duration || 0;
         const cur = document.getElementById('st-cur');
-        if (cur) cur.textContent = formatTime(time);
-        paintRibbon(length > 0 ? time / length : 0);
+        if (cur) cur.textContent = formatTime(Math.max(0, time - from));
+        paintRibbon(length > 0 ? Math.max(0, time - from) / length : 0);
         paintLeft(time);
+        // a trimmed song stops where it was cut
+        if (crop && time >= crop.end - 0.05 && !cutDone) {
+          cutDone = true;
+          songEnded();
+        }
       },
       onError: (message) => showNotice(message),
       onNotice: (message) => showNotice(message),
@@ -413,6 +464,7 @@ export function mountPerform(root: HTMLElement): () => void {
   }
 
   let staged: { index: number; player: TrackPlayer } | null = null;
+  let cutDone = false;
 
   function startSong(i: number): void {
     onBreak = false;
@@ -427,6 +479,9 @@ export function mountPerform(root: HTMLElement): () => void {
     if (staged && staged !== (ready ? staged : null)) staged.player.destroy();
     staged = null;
     player = ready ?? makePlayer(song);
+    cutDone = false;
+    const crop = readCrop(song);
+    if (crop && crop.start > 0) player.seek(crop.start);
     void player.toggle(loaders(song));
     setMediaMetadata(song);
     // Warm the next song so the change is quick, without decoding it yet.
