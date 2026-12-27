@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barsOf, chordsText, moveLines, parseChords } from './chordModel';
+import { barsOf, chordsText, moveLines, parseChords, songChords } from './chordModel';
 import { shapeFor, TYPES } from './chordShapes';
 import { chordSteps, isChordLine, moveChord } from './guitar';
 
@@ -58,5 +58,16 @@ describe('strumming pattern', () => {
     const lines = parseChords('#Verse\n[C]a b\n#Chorus\n[G]c');
     expect(chordsText(lines)).toBe('#Verse\n[C]a b\n#Chorus\n[G]c');
     expect(barsOf(lines).map((v) => v.label)).toEqual(['Verse', 'Chorus']);
+  });
+});
+
+describe('chords in song', () => {
+  it('is a list line that stays out of the words and bars', () => {
+    const text = '@Am F C G\n#Verse\n[Am]hi';
+    const lines = parseChords(text);
+    expect(songChords(lines)).toEqual(['Am', 'F', 'C', 'G']);
+    expect(chordsText(lines)).toBe(text);
+    expect(songChords(moveLines(lines, 2, false))).toEqual(['Bm', 'G', 'D', 'A']);
+    expect(barsOf(lines)).toHaveLength(1);
   });
 });

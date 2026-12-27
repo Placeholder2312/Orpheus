@@ -14,6 +14,8 @@ export interface Word {
   strum?: string;
   /** A line that only names the next part of the song: "#Chorus". */
   label?: string;
+  /** A line that lists the chords of the whole song: "@Am F C G". */
+  list?: boolean;
 }
 /** A line of words; an empty line separates verses. */
 export type Line = Word[];
@@ -22,6 +24,8 @@ export const LENGTHS = [0.5, 1, 2, 4] as const;
 const MARKER = /\[([^\]\s:]+)(?::(\d+(?:\.\d+)?))?\]/g;
 
 function parseLine(line: string): Line {
+  const set = /^@\s*(.+)$/.exec(line.trim());
+  if (set) return [{ text: '', chords: set[1].split(/\s+/).filter(isChordName).map((name) => ({ name, bars: 1 })), list: true }];
   const part = /^#\s*(.+)$/.exec(line.trim());
   if (part) return [{ text: '', chords: [], label: part[1].trim() }];
   const words: Line = [];
@@ -91,7 +95,7 @@ export function parseChords(text: string): Line[] {
 
 export function chordsText(lines: Line[]): string {
   return lines
-    .map((line) => line.map((word) => (word.label ? `#${word.label}` : '') + (word.strum ? `{${word.strum}}` : '') + word.chords.map((c) => `[${c.name}${c.bars === 1 ? '' : `:${c.bars}`}]`).join('') + word.text).join(' '))
+    .map((line) => line.map((word) => word.list ? `@${word.chords.map((c) => c.name).join(' ')}` : (word.label ? `#${word.label}` : '') + (word.strum ? `{${word.strum}}` : '') + word.chords.map((c) => `[${c.name}${c.bars === 1 ? '' : `:${c.bars}`}]`).join('') + word.text).join(' '))
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .replace(/^\n+|\n+$/g, '');
@@ -100,6 +104,11 @@ export function chordsText(lines: Line[]): string {
 export function moveLines(lines: Line[], steps: number, flats: boolean): Line[] {
   if (((steps % 12) + 12) % 12 === 0) return lines;
   return lines.map((line) => line.map((word) => ({ ...word, chords: word.chords.map((c) => ({ ...c, name: moveChord(c.name, steps, flats) })) })));
+}
+
+/** The chords listed for the whole song, in the order they were added. */
+export function songChords(lines: Line[]): string[] {
+  return lines.flat().find((word) => word.list)?.chords.map((c) => c.name) ?? [];
 }
 
 export function hasChords(lines: Line[]): boolean {
@@ -135,6 +144,7 @@ export function barsOf(lines: Line[]): Part[] {
       close();
       continue;
     }
+    if (line[0]?.list) continue;
     if (line[0]?.label) {
       close();
       label = line[0].label;

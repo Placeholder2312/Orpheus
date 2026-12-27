@@ -1,5 +1,5 @@
 // One song's chords: drawn as blocks over the words or as a bar grid, placed by tapping words.
-import { barsOf, chordsText, hasChords, LENGTHS, moveLines, parseChords, STRUM_PRESETS, type Chord, type Line, type Word } from './chordModel';
+import { barsOf, chordsText, hasChords, LENGTHS, moveLines, parseChords, songChords, STRUM_PRESETS, type Chord, type Line, type Word } from './chordModel';
 import { diagramSvg, TYPES } from './chordShapes';
 import { saveChords } from './data';
 import { errorMessage } from './errors';
@@ -92,14 +92,17 @@ export function chordViewHtml(lines: Line[]): string {
   let current = '';
   let seen = 0;
   const colour = colours(lines);
-  const shapes = [...colour.keys()]
+  const listed = songChords(lines);
+  const shapes = (listed.length ? listed : [...colour.keys()])
     .map((name) => ({ name, svg: diagramSvg(name) }))
     .filter((d) => d.svg)
     .map((d) => `<figure class="shape hue-${colour.get(d.name)}"><figcaption>${esc(d.name)}</figcaption>${d.svg}</figure>`)
     .join('');
   const words = lines
     .map((line) =>
-      line[0]?.label
+      line[0]?.list
+        ? ''
+        : line[0]?.label
         ? `<div class="part-name">${esc(line[0].label)}</div>`
         : line.length
         ? `<div class="words-line">${line.map((word) => `<span class="word"><span class="chips">${word.strum && word.strum !== current ? ((current = word.strum), current === main && !seen++ ? '' : strumChip(word.strum)) : ''}${word.chords.map((c) => chip(c, colour)).join('')}</span><span>${esc(word.text) || '&nbsp;'}</span></span>`).join('')}</div>`
@@ -117,7 +120,7 @@ export function chordViewHtml(lines: Line[]): string {
           .join('')}</div>`,
     )
     .join('');
-  return `${main ? `<div class="strum-main"><span class="label">Strumming</span>${strumHtml(main)}</div>` : ''}${shapes ? `<div class="shapes">${shapes}</div>` : ''}<div class="view-words">${words}</div><div class="view-bars">${bars}</div>`;
+  return `${main ? `<div class="strum-main"><span class="label">Strumming</span>${strumHtml(main)}</div>` : ''}${shapes ? `${listed.length ? '<span class="label">Chords in song</span>' : ''}<div class="shapes">${shapes}</div>` : ''}<div class="view-words">${words}</div><div class="view-bars">${bars}</div>`;
 }
 
 export interface ChordBlockOptions {
@@ -160,6 +163,7 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
     const choice = { root: key ? ROOTS[accidentals][key.tonic] : 'C', type: key?.mode === 'minor' ? 'm' : '', bars: 1 };
 
     el.innerHTML = `${heading}<p class="label">Tap a word, then a chord${key ? ` · ${esc(keyLabel(key, accidentals))}` : ''}</p>
+      <div class="song-chords"></div>
       <div class="main-strum"></div>
       <div class="place"></div>
       <div class="picker" hidden></div>
@@ -178,7 +182,7 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
       const button = (word: Word, l: number, w: number): string =>
         `<button type="button" class="word${word === picked ? ' picked' : ''}" data-at="${l}:${w}"><span class="chips">${word.chords.map((c) => chip(c, colour)).join('')}</span><span>${esc(word.text) || '♪'}</span></button>`;
       place.innerHTML = `<button type="button" class="btn small-btn" data-extra="start">${icon(icons.plus, 14)} <span>Intro</span></button>
-        ${lines.map((line, l) => (line[0]?.label ? `<button type="button" class="part-btn" data-part-edit="${l}">${esc(line[0].label)}</button>` : line.length ? `${l === 0 || !lines[l - 1].length ? `<button type="button" class="part-add" data-part-add="${l}">${icon(icons.plus, 14)} <span>Name this part</span></button>` : ''}<div class="words-line">${line.map((word, w) => button(word, l, w)).join('')}${line[line.length - 1].text ? `<button type="button" class="word more" data-after="${l}" aria-label="Add a chord after this line">${icon(icons.plus, 14)}</button>` : ''}</div>` : '<div class="verse-gap"></div>')).join('')}
+        ${lines.map((line, l) => (line[0]?.list ? '' : line[0]?.label ? `<button type="button" class="part-btn" data-part-edit="${l}">${esc(line[0].label)}</button>` : line.length ? `${l === 0 || !lines[l - 1].length || lines[l - 1][0]?.list ? `<button type="button" class="part-add" data-part-add="${l}">${icon(icons.plus, 14)} <span>Name this part</span></button>` : ''}<div class="words-line">${line.map((word, w) => button(word, l, w)).join('')}${line[line.length - 1].text ? `<button type="button" class="word more" data-after="${l}" aria-label="Add a chord after this line">${icon(icons.plus, 14)}</button>` : ''}</div>` : '<div class="verse-gap"></div>')).join('')}
         <button type="button" class="btn small-btn" data-extra="end">${icon(icons.plus, 14)} <span>Instrumental</span></button>`;
     }
 
@@ -202,6 +206,43 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
         <div class="picker-grid lengths">${LENGTHS.map((n) => toggle('bars', String(n), `${barsLabel(n)} bar${n > 1 ? 's' : ''}`)).join('')}</div>
         <button type="button" class="primary" data-add>${icon(icons.plus, 18)} <span>Add ${esc(name)}</span></button>`;
     }
+
+    let listOpen = false;
+    const listSlot = el.querySelector('.song-chords') as HTMLElement;
+    const drawList = (): void => {
+      const names = songChords(lines);
+      const toggle = (kind: 'root' | 'type', value: string, label: string): string =>
+        `<button type="button" data-s${kind}="${value}" aria-pressed="${choice[kind] === value}">${label}</button>`;
+      listSlot.innerHTML = `<p class="label">Chords in song</p>
+        ${names.length ? `<div class="picker-row">${names.map((n, i) => `<button type="button" class="on-word" data-sdel="${i}" aria-label="Remove ${esc(n)}">${esc(n)} ${icon(icons.close, 14)}</button>`).join('')}</div>` : ''}
+        <details class="list-add"${listOpen ? ' open' : ''}><summary>${icon(icons.plus, 14)} <span>Add a chord</span></summary>
+        <div class="picker-grid roots">${ROOTS[accidentals].map((r) => toggle('root', r, r)).join('')}</div>
+        <div class="picker-grid types">${TYPES.map((t) => toggle('type', t, TYPE_LABEL[t])).join('')}</div>
+        <button type="button" class="primary" data-sadd>${icon(icons.plus, 18)} <span>Add ${esc(choice.root + choice.type)}</span></button></details>`;
+      listSlot.querySelector('details')?.addEventListener('toggle', (event) => {
+        listOpen = (event.target as HTMLDetailsElement).open;
+      });
+    };
+    listSlot.addEventListener('click', (event) => {
+      const target = (event.target as Element).closest('button');
+      if (!target) return;
+      const d = target.dataset;
+      const names = songChords(lines);
+      if (d.sroot !== undefined || d.stype !== undefined || d.sadd !== undefined) listOpen = true;
+      if (d.sroot !== undefined) choice.root = d.sroot;
+      else if (d.stype !== undefined) choice.type = d.stype;
+      else if (d.sadd !== undefined) {
+        listOpen = true;
+        const name = choice.root + choice.type;
+        if (!names.includes(name)) names.push(name);
+      } else if (d.sdel !== undefined) names.splice(Number(d.sdel), 1);
+      else return;
+      for (let i = lines.length - 1; i >= 0; i--) if (lines[i][0]?.list) lines.splice(i, 1);
+      if (names.length) lines.unshift([{ text: '', chords: names.map((name) => ({ name, bars: 1 })), list: true }]);
+      naming = null;
+      picked = null;
+      draw();
+    });
 
     const mainSlot = el.querySelector('.main-strum') as HTMLElement;
     const drawMain = (): void => {
@@ -230,6 +271,7 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
 
     const draw = (): void => {
       drawMain();
+      drawList();
       drawWords();
       drawPicker();
     };

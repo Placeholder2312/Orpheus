@@ -3538,3 +3538,22 @@ textarea::placeholder {
 .chord-switch button {
   min-height: 40px;
 }
+
+.list-add > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 14px;
+  cursor: pointer;
+}
+.list-add[open] > summary {
+  margin-bottom: 8px;
+}
+.song-chords {
+  margin: 8px 0 16px;
+}
