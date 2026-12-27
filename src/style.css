@@ -3189,6 +3189,7 @@ textarea::placeholder {
 }
 
 .sheet-head {
+  margin-bottom: 4px;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -3216,7 +3217,7 @@ textarea::placeholder {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
+  margin: 8px 0 12px;
 }
 
 .capo .label {
@@ -3269,8 +3270,8 @@ textarea::placeholder {
 
 .shapes {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
   margin: 10px 0 14px;
 }
 
@@ -3328,18 +3329,25 @@ textarea::placeholder {
   flex-basis: 100%;
 }
 
+/* On a phone each bar gets a row while editing, so every beat is easy to tap. */
+@media (max-width: 600px) {
+  .place .bar {
+    flex-basis: 100%;
+  }
+}
+
 .bar .seg {
   display: flex;
   align-items: center;
   min-width: 0;
   min-height: 48px;
   overflow: hidden;
-  padding: 0 4px;
+  padding: 0 2px 0 4px;
   border: 0;
   border-radius: 6px;
   background: var(--panel-2);
   color: var(--text);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -3352,7 +3360,7 @@ textarea::placeholder {
 .bar button.seg {
   justify-content: center;
   padding: 0;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .bar button.seg.picked {
@@ -3465,16 +3473,21 @@ textarea::placeholder {
 .strum-main {
   margin: 0 0 12px;
 }
-.strum-main .label {
-  display: block;
-  margin: 0 0 6px;
-}
 .strum-cell {
   min-width: 0;
 }
 .main-strum {
-  margin: 8px 0 16px;
+  margin: 16px 0;
 }
+.main-strum .label {
+  display: block;
+  margin: 0 0 8px;
+}
+
+.page h1 + .chord-extras {
+  margin-top: 10px;
+}
+
 .main-strum .picker-row,
 .picker .picker-row {
   flex-wrap: wrap;

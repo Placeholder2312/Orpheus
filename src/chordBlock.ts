@@ -94,7 +94,7 @@ export function chordViewHtml(sheet: Sheet): string {
       html: segments[i].map((s) => `<span class="seg${s.held ? ' held' : ''}" style="grid-column:span ${s.beats}">${esc(s.name)}</span>`).join(''),
     }),
   );
-  return `${sheet.strum ? `<div class="strum-main"><span class="label">Strumming</span>${strumHtml(sheet.strum)}</div>` : ''}${shapes ? `<div class="shapes">${shapes}</div>` : ''}${grid}`;
+  return `${sheet.strum ? `<div class="strum-main">${strumHtml(sheet.strum)}</div>` : ''}${shapes ? `<div class="shapes">${shapes}</div>` : ''}${grid}`;
 }
 
 export interface ChordBlockOptions {
@@ -188,7 +188,7 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
         sheet.bars,
         (bar, i) => `<button type="button" class="part-btn" data-part-edit="${i}">${esc(bar.label)}</button>`,
         (b) => ({
-          wide: sheet.bars[b].beats.some((name) => name.length > 3),
+          wide: false,
           html: sheet.bars[b].beats
             .map((name, i) => `<button type="button" class="seg${name ? '' : ' empty'}${picked?.bar === b && picked.beat === i ? ' picked' : ''}" data-at="${b}:${i}" aria-label="Bar ${b + 1} beat ${i + 1}${name ? `, ${esc(name)}` : ''}">${esc(name)}</button>`)
             .join(''),
