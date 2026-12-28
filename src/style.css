@@ -3332,6 +3332,11 @@ textarea::placeholder {
   flex-basis: 100%;
 }
 
+/* Keep an odd final bar centred instead of leaving it against one side. */
+.chord-grid > .bar:last-child:nth-child(odd) {
+  margin-inline: auto;
+}
+
 /* On a phone each bar gets a row while editing, so every beat is easy to tap. */
 @media (max-width: 600px) {
   .place .bar {
@@ -3341,11 +3346,14 @@ textarea::placeholder {
 
 .bar .seg {
   display: flex;
+  display: flex;
   align-items: center;
+  justify-content: center;
   min-width: 0;
   min-height: 48px;
   overflow: hidden;
-  padding: 0 2px 0 4px;
+  padding: 0 2px;
+  text-align: center;
   border: 0;
   border-radius: 6px;
   background: var(--panel-2);
