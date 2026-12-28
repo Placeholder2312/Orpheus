@@ -1,31 +1,65 @@
-# Orpheus
+<div align="center">
 
-Rehearsal backing tracks and set management for singers. Live at [orpheus-live.pages.dev](https://orpheus-live.pages.dev).
+# 🎵 Orpheus
 
-## Pages
+**A rehearsal room that fits in your pocket.**
 
-| Path | What it's for |
+Backing tracks, practice, chords and the whole show, on a singer’s phone.
+
+[**Open the app →**](https://orpheus-live.pages.dev)
+
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)
+![Cloudflare Pages](https://img.shields.io/badge/Cloudflare_Pages-F38020?logo=cloudflare&logoColor=white)
+![Offline ready](https://img.shields.io/badge/offline-ready-d6ff5f)
+
+</div>
+
+---
+
+## ✨ What’s impressive
+
+### 🧠 AI that runs on the phone
+The audio processing happens in the browser, with no AI server behind it.
+
+- **Vocal separation** with Meta’s HTDemucs model, downloaded once and kept on the phone
+- **Beat and bar detection** with Beat This!, so the chord sheet can follow the music
+- **Chord listening** with the BTC model, which hears each song at three pitches and averages the answers
+
+### 🎤 Practice that listens back
+Learn to start each song on the right note, then sing it through and see your pitch against the song’s. Any octave counts.
+
+### 🎸 Guitar mode
+A chord sheet for the whole set, with finger diagrams, capo settings and a line that moves with the music.
+
+### 🎚️ Built for the show
+- Performance mode plays the set in order on one calm screen
+- Linked songs play as one medley
+- Trim where a song starts and stops without touching the recording
+
+### 📴 Bad venue Wi-Fi? Fine.
+Save the set once and it keeps working offline.
+
+## 🗺️ Pages
+
+| Path | What it’s for |
 | --- | --- |
-| `/` | The set: every song with its key, length and singers. Save it for offline use. |
-| `/song/<id>` | One song |
-| `/practice` | Practise singing |
-| `/pitch` | Pitch tool |
+| `/` | The set |
+| `/song/<id>` | One song and its lyrics |
+| `/practice` | Practice |
+| `/pitch` | Live note reader |
 | `/chords` | Chord sheets |
 | `/perform` | Performance mode |
-| `/add` | Add a song |
+| `/add` | Add a song from your phone |
 | `/admin` | Manage the set (password required) |
 
-## Offline
-
-Once songs are saved, the app keeps working without a connection and shows that it is using your saved set. Saving changes needs a connection.
-
-## Development
+## 🛠️ Development
 
 ```sh
 npm install
-npm run dev     # Vite dev server (front end only, no API)
+npm run dev     # front end only, no API
 npm test
 npm run build
 ```
 
-Built with TypeScript and Vite, hosted on Cloudflare Pages with Pages Functions and Workers KV. See [SETUP.md](SETUP.md) for deployment and running the API locally.
+Hosted on Cloudflare Pages with Pages Functions and Workers KV. See [SETUP.md](SETUP.md) for deployment and running the API locally.
