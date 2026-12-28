@@ -635,7 +635,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     });
     moveChords();
     if (!medley) {
-      follow = mountFollow(card, { songId: song.id, time: () => player?.currentTime() ?? 0, playing: () => !!player?.isPlaying });
+      follow = mountFollow(card, { songId: song.id, time: () => player?.currentTime() ?? 0, playing: () => !!player?.isPlaying, seek: (t) => player?.seek(t) });
       if (beatAudio) follow.audio(beatAudio);
     }
   }

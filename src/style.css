@@ -40,6 +40,7 @@ body {
 }
 
 body {
+  overflow-x: clip; /* hidden would make the body a scroll box and stop sticky bars sticking */
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -232,7 +233,7 @@ h3 {
 #app {
   width: 100%;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip; /* hidden would stop anything inside from sticking to the top */
 }
 
 .topbar {
@@ -3695,4 +3696,43 @@ textarea::placeholder {
   background: var(--accent);
   box-shadow: 0 0 0 1px var(--bg);
   pointer-events: none;
+}
+
+/* The chord strip: bars scroll past a playhead on the left, like a tab reader. */
+.chord-strip {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  height: 52px;
+  margin-bottom: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.strip-track {
+  display: flex;
+  height: 100%;
+  will-change: transform;
+}
+
+.strip-cell {
+  flex: 0 0 72px;
+  min-width: 0;
+  padding: 0 4px;
+  border: 0;
+  border-right: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+}
+
+.strip-cell.now {
+  background: var(--accent);
+  color: var(--accent-text);
 }

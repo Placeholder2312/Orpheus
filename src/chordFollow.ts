@@ -12,11 +12,12 @@ interface Options {
   songId: string;
   time: () => number;
   playing: () => boolean;
+  seek: (time: number) => void;
 }
 
 const WORKING = 'Working on the bars…';
 
-export function mountFollow(card: HTMLElement, { songId, time, playing }: Options): Follow {
+export function mountFollow(card: HTMLElement, { songId, time, playing, seek }: Options): Follow {
   let grid = readGrid(songId);
   let buffer: AudioBuffer | null = null;
   let status = '';
@@ -34,12 +35,49 @@ export function mountFollow(card: HTMLElement, { songId, time, playing }: Option
     <button type="button" data-f="again">Detect again</button>`;
   card.prepend(row);
 
+  // The strip at the top of the page: one cell per bar, scrolling past a fixed playhead on the left.
+  const CELL = 72;
+  const strip = document.createElement('div');
+  strip.className = 'chord-strip';
+  strip.hidden = true;
+  strip.innerHTML = '<div class="strip-track"></div>';
+  const track = strip.firstElementChild as HTMLElement;
+  (card.closest('.page') ?? card).prepend(strip);
+  let cells: HTMLElement[] = [];
+  let signature = '';
+  let shown = -1;
+  let offset = -1;
+
   const bars = (): HTMLElement[] => [...card.querySelectorAll<HTMLElement>('.chord-grid .bar')];
   const meter = (): number => {
     return Number(/meter-(\d)/.exec(card.querySelector('.chord-grid')?.className ?? '')?.[1] ?? 0);
   };
 
+  const barName = (bar: HTMLElement): string => {
+    const names = [...bar.querySelectorAll<HTMLElement>('.seg')].filter((seg) => !seg.classList.contains('held')).map((seg) => seg.textContent?.trim() ?? '').filter(Boolean);
+    return names.join(' ') || bar.querySelector('.seg')?.textContent?.trim() || '';
+  };
+
+  function paintStrip(): void {
+    const list = bars();
+    const names = list.map(barName);
+    const next = names.join('|');
+    strip.hidden = !list.length || !grid;
+    if (next === signature) return;
+    signature = next;
+    track.innerHTML = names.map((n, i) => `<button type="button" class="strip-cell" data-bar="${i}" aria-label="Bar ${i + 1}${n ? `, ${esc(n)}` : ''}">${esc(n)}</button>`).join('');
+    cells = [...track.children] as HTMLElement[];
+    shown = -1;
+  }
+
+  function barTime(i: number): number | null {
+    const m = meter();
+    if (!grid || !m) return null;
+    return grid.bars?.[i] ?? grid.start + (i * m * 60) / grid.bpm;
+  }
+
   function paintRow(): void {
+    paintStrip();
     row.hidden = !meter();
     const working = status === WORKING;
     const html = working
@@ -96,6 +134,12 @@ export function mountFollow(card: HTMLElement, { songId, time, playing }: Option
     }, 200);
   }
 
+  strip.addEventListener('click', (event) => {
+    const at = (event.target as HTMLElement).closest<HTMLElement>('[data-bar]')?.dataset.bar;
+    const t = at === undefined ? null : barTime(Number(at));
+    if (t !== null) seek(Math.max(0, t));
+  });
+
   row.addEventListener('click', (event) => {
     const action = (event.target as HTMLElement).closest<HTMLElement>('[data-f]')?.dataset.f;
     if (action === 'again') {
@@ -130,6 +174,23 @@ export function mountFollow(card: HTMLElement, { songId, time, playing }: Option
       const m = meter();
       const spot = grid && m ? barAt(grid, m, now) : null;
       const el = spot ? (bars()[spot.bar] ?? null) : null;
+      if (spot && cells.length) {
+        const x = Math.round(Math.min(spot.bar + spot.at, cells.length) * CELL);
+        if (x !== offset) {
+          offset = x;
+          track.style.transform = `translate3d(${-x}px,0,0)`;
+        }
+        if (spot.bar !== shown) {
+          cells[shown]?.classList.remove('now');
+          cells[spot.bar]?.classList.add('now');
+          shown = spot.bar;
+        }
+      } else if (cells.length && shown >= 0) {
+        cells[shown]?.classList.remove('now');
+        shown = -1;
+        offset = 0;
+        track.style.transform = '';
+      }
       if (!el || !spot) return mark(null);
       if (el !== current) {
         mark(el);
@@ -148,6 +209,7 @@ export function mountFollow(card: HTMLElement, { songId, time, playing }: Option
       window.removeEventListener('wheel', hold);
       window.removeEventListener('touchmove', hold);
       row.remove();
+      strip.remove();
     },
   };
 }
