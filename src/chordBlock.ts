@@ -162,6 +162,8 @@ export interface ChordBlockOptions {
   title?: string;
   /** The chords now on screen, for the strip that follows the song. */
   onShow?: (sheet: Sheet | null) => void;
+  /** Detects the song's chords; without it there is no Auto fill. */
+  detect?: () => Promise<void>;
 }
 
 export interface ChordBlock {
@@ -176,11 +178,12 @@ export function mountChordBlock(
   el: HTMLElement,
   options: ChordBlockOptions,
 ): ChordBlock {
-  const { song, accidentals, title, onShow } = options;
+  const { song, accidentals, title, onShow, detect } = options;
   const flats = accidentals === "flat";
   let entry = options.entry;
   let shift = 0;
   let editing = false;
+  let detecting = false;
 
   const heading = title ? `<h2 class="chord-title">${esc(title)}</h2>` : "";
   const recorded = song.audioTonic ?? song.tonic;
@@ -198,15 +201,14 @@ export function mountChordBlock(
       ? '<p class="muted small">Heard from the song. Edit to correct and save.</p>'
       : "";
     el.innerHTML = `${heading}${view ? note + capoHtml(capo) + view : '<p class="muted small">No chords yet.</p>'}
-      <div class="lyrics-head">${view ? extrasHtml() : ""}${title ? "" : `<button type="button" class="lyrics-edit-btn" data-chords="auto">${icon(icons.listen, 14)} <span>Auto fill</span></button>`}<button type="button" class="lyrics-edit-btn" data-chords="edit">${icon(icons.edit, 14)} <span>${view ? "Edit chords" : "Add chords"}</span></button></div><p class="muted small" data-unheard role="status" hidden>Press Play once, then try again when it says “Chords ready”.</p>`;
+      <div class="lyrics-head">${view ? extrasHtml() : ""}${detect ? `<button type="button" class="lyrics-edit-btn" data-chords="auto"${detecting ? " disabled" : ""}>${icon(detecting ? icons.loader : icons.listen, 14)} <span>Auto fill</span></button>` : ""}<button type="button" class="lyrics-edit-btn" data-chords="edit">${icon(icons.edit, 14)} <span>${view ? "Edit chords" : "Add chords"}</span></button></div>`;
     el.querySelector('[data-chords="edit"]')?.addEventListener("click", () =>
       edit(),
     );
-    el.querySelector('[data-chords="auto"]')?.addEventListener("click", () => {
-      const found = heardSheet(song.id, flats);
-      if (found) edit(found);
-      else (el.querySelector("[data-unheard]") as HTMLElement).hidden = false;
-    });
+    el.querySelector('[data-chords="auto"]')?.addEventListener(
+      "click",
+      () => void autoFill(),
+    );
     bindExtras(el);
     el.querySelectorAll<HTMLButtonElement>("[data-capo]").forEach((button) =>
       button.addEventListener("click", () => {
@@ -216,6 +218,25 @@ export function mountChordBlock(
       }),
     );
     onShow?.(view ? shown : null);
+  }
+
+  /** Opens the editor with the song's chords, detecting them first if that has not been done. */
+  async function autoFill(): Promise<void> {
+    let found = heardSheet(song.id, flats);
+    if (!found && detect) {
+      detecting = true;
+      show();
+      try {
+        await detect();
+      } finally {
+        detecting = false;
+      }
+      // the guitarist may have moved on, or started typing, while it listened
+      if (!el.isConnected || editing) return;
+      found = heardSheet(song.id, flats);
+      show();
+    }
+    if (found) edit(found);
   }
 
   /** `filled` puts the chords heard in the song into the editor; nothing is kept until Save. */

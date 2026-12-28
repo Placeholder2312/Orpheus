@@ -37,7 +37,7 @@ Not tried on a real phone or against the live Cloudflare storage.
 ## Following the song (added 28 Dec 2026)
 - Beat and bars: `src/beats.ts`, `src/beatModel.ts` (Beat This small, `public/models/beat-small.onnx`).
 - Chords: BTC model (`public/models/btc-majmin.onnx`, MIT), `src/chordListen.ts`, run in `src/chordWorker.ts`.
-  Major and minor only. Runs once per song on the phone; kept in `localStorage` (`orpheus.heard`, `orpheus.grids`).
+  Major and minor only. Runs only when asked (Auto fill, or Detect again), once per song; kept in `localStorage` (`orpheus.heard`, `orpheus.grids`).
 - Where the beat model finds no bars (seen on a lone guitar), `src/chordBeats.ts` finds beats from note
   onsets and puts bar lines where the chords change.
 - Heard chords show until chords are saved; they are never saved by themselves. "Auto fill"

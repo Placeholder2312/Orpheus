@@ -21,7 +21,7 @@ import {
   storeShift,
   baseShift,
 } from './music';
-import { TrackPlayer, type PlayerState } from './player';
+import { TrackPlayer, type PlayerLoad, type PlayerState } from './player';
 import { defaultMix, readMix, volumeToGain, writeMix, type MixLevels } from './mix';
 import { PART_LABEL, PART_ORDER, partKey, type PartKind } from './parts';
 import { RootTone, rootFrequency, rootNoteName } from './tone';
@@ -479,10 +479,6 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       errorEl.hidden = true;
       errorEl.textContent = '';
     }
-    const keyOf = (kind: PartKind): (() => Promise<ArrayBuffer>) | null => {
-      const key = song ? partKey(song, kind) : '';
-      return key ? () => fetchAudioBytes(key) : null;
-    };
     if (medley) {
       const current = player;
       if (!current.duration) markLoading(medley.id, true);
@@ -490,7 +486,15 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       void current.toggle(medleyLoaders(playing, () => current.setPlan(medleyPlan(playing))));
       return;
     }
-    void player.toggle({ vocals: keyOf('vocals'), guitar: keyOf('guitar'), track: keyOf('track') });
+    void player.toggle(songLoaders());
+  }
+
+  function songLoaders(): PlayerLoad {
+    const keyOf = (kind: PartKind): (() => Promise<ArrayBuffer>) | null => {
+      const key = song ? partKey(song, kind) : '';
+      return key ? () => fetchAudioBytes(key) : null;
+    };
+    return { vocals: keyOf('vocals'), guitar: keyOf('guitar'), track: keyOf('track') };
   }
 
   function medleyLyricsHtml(current: MedleyState): string {
@@ -644,6 +648,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         entry: sheets?.[item.id],
         accidentals,
         title: medley ? item.title || 'Untitled' : undefined,
+        detect: medley ? undefined : async () => follow?.detect(),
         onShow: (sheet) => {
           shownSheet = sheet;
           follow?.sheet(sheet);
@@ -661,6 +666,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           chordBlocks.forEach((block) => block.refresh());
           shareAnalysis(song?.id ?? songId);
         },
+        load: async () => player?.preload(songLoaders()),
       });
       follow.sheet(shownSheet);
       if (beatAudio) follow.audio(...beatAudio);
