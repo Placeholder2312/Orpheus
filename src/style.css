@@ -3799,3 +3799,49 @@ textarea::placeholder {
   font-size: 14px;
   font-weight: 700;
 }
+
+/* Guitar mode: play, pause and seek stay in reach while reading the chords. */
+.float-player {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  z-index: 20;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 4px 12px 4px 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.float-player.on {
+  display: flex;
+}
+
+.float-play {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.float-seek {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px;
+}
+
+.float-time {
+  flex: 0 0 auto;
+  min-width: 36px;
+  text-align: right;
+}

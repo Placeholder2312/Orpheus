@@ -1,5 +1,5 @@
 // Guitar mode: finds a song's beat and chords, moves a line through the chord bars as it plays, and keeps the page on it.
-import { barAt, detectGrid, readGrid, startHere, writeGrid, type Grid } from './beats';
+import { barAt, barStart, detectGrid, readGrid, startHere, writeGrid, type Grid } from './beats';
 import { readHeard, writeHeard } from './chordHeard';
 import { METERS, type Sheet } from './chordModel';
 import { mountStrip } from './chordStrip';
@@ -141,6 +141,24 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed }: 
       await listen();
     }, 200);
   }
+
+  // Tap a chord in the grid to play from there.
+  card.addEventListener('click', (event) => {
+    const target = event.target as HTMLElement;
+    const bar = target.closest<HTMLElement>('.chord-grid .bar');
+    if (!grid || !bar || bar.closest('.place') || target.closest('button')) return;
+    const i = bars().indexOf(bar);
+    if (i < 0) return;
+    const m = meter();
+    const seg = target.closest<HTMLElement>('.seg');
+    let beat = 0;
+    for (const s of bar.querySelectorAll<HTMLElement>('.seg')) {
+      if (s === seg) break;
+      beat += Number(/span (\d+)/.exec(s.style.gridColumn)?.[1] ?? 1);
+    }
+    const from = barStart(grid, m, i);
+    seek(Math.max(0, from + (beat / m) * (barStart(grid, m, i + 1) - from)));
+  });
 
   row.addEventListener('click', (event) => {
     const action = (event.target as HTMLElement).closest<HTMLElement>('[data-f]')?.dataset.f;

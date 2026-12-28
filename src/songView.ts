@@ -4,6 +4,7 @@ import { drawWaveform } from './waveform';
 import { mountChordBlock, type ChordBlock } from './chordBlock';
 import type { Sheet } from './chordModel';
 import { mountFollow, type Follow } from './chordFollow';
+import { mountFloat, type Float } from './floatPlayer';
 import { isGuitarMode } from './guitar';
 import { shiftKey } from './key';
 import { formatTime } from './layout';
@@ -107,6 +108,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let sheets: OrpheusSet['chords'] = {};
   let chordBlocks: ChordBlock[] = [];
   let follow: Follow | null = null;
+  let mini: Float | null = null;
   let marks: { t: number }[] = [];
   let markNear = false;
   let shownSheet: Sheet | null = null;
@@ -453,6 +455,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (!alive || !player || !song) return;
     if (!state) return;
     if (state === 'loading' || state === 'playing') stopRootTone();
+    mini?.state(state === 'playing', state === 'loading');
     const button = document.getElementById('play-button') as HTMLButtonElement | null;
     const playIcon = document.getElementById('play-icon');
     const playText = document.getElementById('play-text');
@@ -722,6 +725,9 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const shiftUp = document.getElementById('shift-up');
     const rootButton = document.getElementById('root-tone-button') as HTMLButtonElement | null;
     if (!playButton || !seek || !player) return;
+    mini?.remove();
+    const playerCard = document.getElementById('seek');
+    mini = isGuitarMode() && playerCard ? mountFloat(playerCard, togglePlayback, (t) => player?.seek(t)) : null;
 
     playButton.addEventListener('click', togglePlayback);
     shiftDown?.addEventListener('click', () => applyShift(shift - 1));
@@ -954,6 +960,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         followSection(time);
         follow?.tick(time);
         nearMarker(time);
+        mini?.time(time, duration || song?.duration || 0);
         if (dragging) return;
         const seek = document.getElementById('seek') as HTMLInputElement | null;
         const current = document.getElementById('current-time');
@@ -1067,6 +1074,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
   return () => {
     follow?.dispose();
+    mini?.remove();
     onPageHide();
     window.removeEventListener('pagehide', onPageHide);
     removeKeys();
