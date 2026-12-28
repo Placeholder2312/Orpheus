@@ -2,6 +2,7 @@ import { onKeys } from './keys';
 import { allSongs, fetchAudioBytes, loadSet, saveLyrics } from './data';
 import { drawWaveform } from './waveform';
 import { mountChordBlock } from './chordBlock';
+import { mountFollow, type Follow } from './chordFollow';
 import { isGuitarMode } from './guitar';
 import { shiftKey } from './key';
 import { formatTime } from './layout';
@@ -104,6 +105,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let startPosition = 0;
   let sheets: OrpheusSet['chords'] = {};
   let chordMoves: ((shift: number) => void)[] = [];
+  let follow: Follow | null = null;
+  let beatAudio: AudioBuffer | null = null;
   const pitchHref = `/pitch?song=${encodeURIComponent(songId)}`;
   const rootTone = new RootTone();
   let tonePointer: number | null = null;
@@ -620,6 +623,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   /** Guitar mode: one block of chords per song on this page. */
   function mountChordCard(): void {
     chordMoves = [];
+    follow?.dispose();
+    follow = null;
     const card = document.getElementById('chords-card');
     if (!card || !song) return;
     const songs = medley ? medley.chain : [song];
@@ -629,6 +634,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       return mountChordBlock(block, { song: item, entry: sheets?.[item.id], accidentals, title: medley ? item.title || 'Untitled' : undefined });
     });
     moveChords();
+    if (!medley) {
+      follow = mountFollow(card, { songId: song.id, time: () => player?.currentTime() ?? 0, playing: () => !!player?.isPlaying });
+      if (beatAudio) follow.audio(beatAudio);
+    }
   }
 
   function moveChords(): void {
@@ -860,6 +869,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
   function createPlayer(): TrackPlayer {
     return new TrackPlayer({
+      onAudio: (buffer) => {
+        beatAudio = buffer;
+        follow?.audio(buffer);
+      },
       onWaveform: (peaks) => {
         wavePeaks = peaks;
         const seekEl = document.getElementById('seek') as HTMLInputElement | null;
@@ -881,6 +894,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         if (!alive) return;
         paintWave(time, duration || song?.duration || 0);
         followSection(time);
+        follow?.tick(time);
         if (dragging) return;
         const seek = document.getElementById('seek') as HTMLInputElement | null;
         const current = document.getElementById('current-time');
@@ -992,6 +1006,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   void load();
 
   return () => {
+    follow?.dispose();
     onPageHide();
     window.removeEventListener('pagehide', onPageHide);
     removeKeys();

@@ -1,0 +1,164 @@
+// Finds the tempo and where each bar starts, so the chord page can follow the music.
+// A song is saved as {bpm, start}: `start` is the time of the first beat of the first bar.
+export interface Grid {
+  bpm: number;
+  start: number;
+}
+
+const HOP_PER_SECOND = 100;
+type Audio = Pick<AudioBuffer, 'sampleRate' | 'length' | 'numberOfChannels' | 'getChannelData'>;
+
+/** One number per 10 ms saying how much new sound arrived (bass and treble counted separately). */
+function onsets(buffer: Audio): { env: Float32Array } {
+  const hop = Math.max(1, Math.round(buffer.sampleRate / HOP_PER_SECOND));
+  const frames = Math.floor(buffer.length / hop);
+  const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, c) => buffer.getChannelData(c));
+  const low = new Float32Array(frames);
+  const high = new Float32Array(frames);
+  const a = (2 * Math.PI * 150) / buffer.sampleRate;
+  let lp = 0;
+  let prev = 0;
+  for (let f = 0; f < frames; f++) {
+    let l = 0;
+    let h = 0;
+    for (let i = f * hop; i < (f + 1) * hop; i++) {
+      let x = 0;
+      for (const data of channels) x += data[i];
+      lp += a * (x - lp);
+      const d = x - prev;
+      prev = x;
+      l += lp * lp;
+      h += d * d;
+    }
+    low[f] = Math.sqrt(l / hop);
+    high[f] = Math.sqrt(h / hop);
+  }
+  const env = new Float32Array(frames);
+  for (const band of [low, high]) {
+    let mean = 0;
+    for (let f = 0; f < frames; f++) mean += band[f];
+    mean = mean / Math.max(1, frames) || 1;
+    for (let f = 1; f < frames; f++) env[f] += Math.max(0, Math.log1p(10 * (band[f] / mean)) - Math.log1p(10 * (band[f - 1] / mean)));
+  }
+  // Keep only what stands out from the last half second.
+  const flat = new Float32Array(frames);
+  let sum = 0;
+  for (let f = 0; f < frames; f++) {
+    sum += env[f];
+    if (f >= 50) sum -= env[f - 50];
+    flat[f] = Math.sqrt(Math.max(0, env[f] - sum / Math.min(f + 1, 50)));
+  }
+  return { env: flat };
+}
+
+/** How strongly the onsets line up with beats every `period` frames starting at `phase`. */
+function comb(env: Float32Array, period: number, phase: number): number {
+  let total = 0;
+  for (let x = phase; x < env.length - 1; x += period) {
+    const i = Math.round(x);
+    total += Math.max(env[i - 1] ?? 0, env[i] ?? 0, env[i + 1] ?? 0);
+  }
+  return total;
+}
+
+/** Tempo, then where the beats fall, then which beat starts a bar. Null when there is no clear pulse. */
+export function detectGrid(buffer: Audio, meter: number): Grid | null {
+  const { env } = onsets(buffer);
+  const n = env.length;
+  if (n < 600) return null;
+
+  // Tempo: the spacing whose beats land on the strongest onsets, favouring everyday tempos.
+  let period = 0;
+  let best = 0;
+  // Twenty seconds from the middle is enough, and a short stretch cannot drift out of step.
+  const from = Math.max(0, Math.min(n - 2000, Math.floor(n / 2) - 1000));
+  const middle = env.subarray(from, from + 2000);
+  for (let lag = 30; lag <= 120; lag *= 1.001) {
+    let top = 0;
+    for (let p = 0; p < lag; p += 1) top = Math.max(top, comb(middle, lag, p));
+    const bpm = (60 * HOP_PER_SECOND) / lag;
+    const prior = Math.exp(-0.5 * (Math.log2(bpm / 105) / 0.8) ** 2);
+    const score = (top / (middle.length / lag)) * prior;
+    if (score > best) {
+      best = score;
+      period = lag;
+    }
+  }
+  if (!period || best <= 0) return null;
+
+  // Fine tempo and where the beats fall.
+  let top = -1;
+  let tempo = period;
+  let phase = 0;
+  for (let t = period * 0.996; t <= period * 1.004; t += period * 0.00005) {
+    for (let p = 0; p < t; p += 1) {
+      const score = comb(env, t, p);
+      if (score > top) {
+        top = score;
+        tempo = t;
+        phase = p;
+      }
+    }
+  }
+  for (let p = phase - 1; p <= phase + 1; p += 0.25) {
+    const score = comb(env, tempo, p);
+    if (score > top) {
+      top = score;
+      phase = p;
+    }
+  }
+
+  // Which beat opens the bar: the one that is strongest most often.
+  const strength = new Float32Array(meter);
+  const count = new Float32Array(meter);
+  const at = (k: number): number => {
+    const i = Math.round(phase + k * tempo);
+    return Math.max(env[i - 1] ?? 0, env[i] ?? 0, env[i + 1] ?? 0);
+  };
+  const beats = Math.floor((n - 2 - phase) / tempo);
+  for (let k = 0; k < beats; k++) {
+    strength[k % meter] += at(k);
+    count[k % meter]++;
+  }
+  let down = 0;
+  for (let j = 1; j < meter; j++) if (strength[j] / count[j] > strength[down] / count[down]) down = j;
+
+  // Bar 1 is the first bar that really has music in it.
+  const bar = strength[down] / count[down];
+  let first = down;
+  while (first < beats && at(first) < 0.3 * bar) first += meter;
+  const seconds = (phase + first * tempo) / HOP_PER_SECOND;
+  return { bpm: Math.round(((60 * HOP_PER_SECOND) / tempo) * 1000) / 1000, start: Math.round(seconds * 100) / 100 };
+}
+
+const KEY = 'orpheus.grids';
+function readAll(): Record<string, Grid> {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, Grid>;
+  } catch {
+    return {};
+  }
+}
+export const readGrid = (id: string): Grid | null => readAll()[id] ?? null;
+export function writeGrid(id: string, grid: Grid | null): void {
+  try {
+    const all = readAll();
+    if (grid) all[id] = grid;
+    else delete all[id];
+    localStorage.setItem(KEY, JSON.stringify(all));
+  } catch {
+    // the beat just will not be remembered
+  }
+}
+
+/** Where the music is in the chords: which bar (0 is the first) and how far through it (0 to 1). Null before bar 1. */
+export function barAt(grid: Grid, meter: number, time: number): { bar: number; at: number } | null {
+  const bars = ((time - grid.start) * grid.bpm) / 60 / meter;
+  return bars < 0 ? null : { bar: Math.floor(bars), at: bars - Math.floor(bars) };
+}
+
+/** The beat nearest `time` on the grid, so a tap on "bar 1 starts here" lands exactly on a beat. */
+export function snapToBeat(grid: Grid, time: number): number {
+  const beat = 60 / grid.bpm;
+  return Math.max(0, Math.round((grid.start + Math.round((time - grid.start) / beat) * beat) * 100) / 100);
+}

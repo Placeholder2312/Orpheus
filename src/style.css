@@ -3643,3 +3643,53 @@ textarea::placeholder {
   margin-top: 8px;
   font-size: 14px;
 }
+
+/* Guitar mode: the bar being played, with a line that moves across it. */
+.follow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.follow-state {
+  flex: 1 1 auto;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.follow button {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.follow button:disabled {
+  opacity: 0.5;
+}
+
+.bar.now {
+  position: relative;
+  background: var(--accent);
+}
+
+.bar.now::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: calc(var(--p, 0) * 100%);
+  width: 3px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--bg);
+  pointer-events: none;
+}
