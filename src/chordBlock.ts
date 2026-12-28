@@ -266,11 +266,12 @@ export function mountChordBlock(
     let picked: { bar: number; beat: number } | null = null;
     let naming: number | null = null;
     let allTypes = false;
-    const choice = {
-      root: key
-        ? moveChord(ROOTS[accidentals][key.tonic], -sheet.capo, flats)
-        : "C",
-      type: key?.mode === "minor" ? "m" : "",
+    // What the picker shows: the picked beat's own chord.
+    const choice = { root: "", type: "" };
+    const chosen = (name: string): void => {
+      const [, root = "", type = ""] = /^([A-G][#b]?)(.*)$/.exec(name) ?? [];
+      choice.root = root;
+      choice.type = (TYPES as readonly string[]).includes(type) ? type : "";
     };
 
     el.innerHTML = `${heading}<p class="label">${filled ? "Filled from the song. Check, then Save." : "Tap a box to add a chord."}</p>
@@ -347,12 +348,11 @@ export function mountChordBlock(
         <div class="picker-row"><button type="button" data-clear>${icon(icons.close, 14)} Clear beat</button><button type="button" data-name>${icon(icons.plus, 14)} Name a part here</button></div>`;
     }
 
-    /** Puts a chord on the picked beat and moves on to the next bar, where the next chord usually goes. */
-    const put = (name: string): void => {
-      if (!picked) return;
-      sheet.bars[picked.bar].beats[picked.beat] = name;
+    /** Writes the picker's chord on the picked beat, which stays picked so root and type go in either order. */
+    const put = (): void => {
+      if (!picked || !choice.root) return;
+      sheet.bars[picked.bar].beats[picked.beat] = choice.root + choice.type;
       if (picked.bar + 1 === sheet.bars.length) sheet.bars.push(emptyBar());
-      picked = { bar: picked.bar + 1, beat: 0 };
     };
 
     el.onclick = (event) => {
@@ -361,12 +361,6 @@ export function mountChordBlock(
       const d = target.dataset;
       if (d.capo !== undefined) {
         sheet.capo = clampCapo(sheet.capo + Number(d.capo));
-        if (key)
-          choice.root = moveChord(
-            ROOTS[accidentals][key.tonic],
-            -sheet.capo,
-            flats,
-          );
       } else if (d.alltypes !== undefined) allTypes = true;
       else if (d.main !== undefined) sheet.strum = d.main;
       else if (d.step !== undefined) {
@@ -384,6 +378,7 @@ export function mountChordBlock(
         const [bar, beat] = d.at.split(":").map(Number);
         picked = { bar, beat };
         naming = null;
+        chosen(sheet.bars[bar].beats[beat]);
       } else if (d.partEdit !== undefined) {
         naming = Number(d.partEdit);
         picked = null;
@@ -393,13 +388,16 @@ export function mountChordBlock(
       } else if (d.part !== undefined && naming !== null) {
         sheet.bars[naming].label = d.part;
         naming = null;
-      } else if (d.type !== undefined) choice.type = d.type;
-      else if (d.root !== undefined) {
+      } else if (d.type !== undefined) {
+        choice.type = d.type;
+        put();
+      } else if (d.root !== undefined) {
         choice.root = d.root;
-        put(d.root + choice.type);
-      } else if (d.clear !== undefined && picked)
+        put();
+      } else if (d.clear !== undefined && picked) {
         sheet.bars[picked.bar].beats[picked.beat] = "";
-      else if (d.done !== undefined) {
+        chosen("");
+      } else if (d.done !== undefined) {
         picked = null;
         naming = null;
       } else return;
