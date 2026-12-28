@@ -3,6 +3,7 @@ import { barAt, barStart, detectGrid, readGrid, startHere, writeGrid, type Grid 
 import { readHeard, writeHeard } from './chordHeard';
 import { METERS, type Sheet } from './chordModel';
 import { mountStrip } from './chordStrip';
+import { stopAnalysis } from './analysisStop';
 import { esc, icon, icons } from './ui';
 
 export interface Follow {
@@ -32,6 +33,7 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed }: 
   let harmony: AudioBuffer[] = [];
   let shownSheet: Sheet | null = null;
   let gone = false;
+  let stopped = false;
   let status = '';
   let current: HTMLElement | null = null;
   let lastAt = -1;
@@ -43,7 +45,8 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed }: 
   row.hidden = true;
   row.innerHTML = `<span class="follow-state" role="status"></span>
     <button type="button" data-f="here">Bar 1 starts here</button>
-    <button type="button" data-f="again">Detect again</button>`;
+    <button type="button" data-f="again">Detect again</button>
+    <button type="button" data-f="stop">Stop</button>`;
   card.prepend(row);
 
   // The strip sits right above the play button.
@@ -64,7 +67,10 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed }: 
           : '';
     row.hidden = !html;
     row.querySelector('.follow-state')!.innerHTML = html;
-    row.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = working || (!grid && b.dataset.f === 'here')));
+    row.querySelectorAll('button').forEach((b) => {
+      b.hidden = b.dataset.f === 'stop' ? !working : false;
+      b.disabled = b.dataset.f !== 'stop' && (working || (!grid && b.dataset.f === 'here'));
+    });
   }
 
   function mark(el: HTMLElement | null): void {
@@ -78,7 +84,7 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed }: 
 
   /** Hears the chords once per recording; what was heard is remembered on this phone. */
   async function listen(): Promise<void> {
-    if (!harmony.length) return;
+    if (!harmony.length || stopped) return;
     const seconds = Math.max(...harmony.map((b) => b.duration));
     const known = readHeard(songId);
     if (grid && known && Math.abs(known.seconds - seconds) < 0.5) return;
@@ -92,6 +98,11 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed }: 
       result = null;
     }
     if (gone) return;
+    if (stopped) {
+      status = 'Stopped. Tap Detect again to retry.';
+      paintRow();
+      return;
+    }
     if (result) {
       writeHeard(songId, { seconds, heard: result.heard });
       // Where the beat model found no bars, the chord changes say where they are.
@@ -162,7 +173,11 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed }: 
 
   row.addEventListener('click', (event) => {
     const action = (event.target as HTMLElement).closest<HTMLElement>('[data-f]')?.dataset.f;
-    if (action === 'again') {
+    if (action === 'stop') {
+      stopped = true;
+      stopAnalysis();
+    } else if (action === 'again') {
+      stopped = false;
       writeGrid(songId, null);
       writeHeard(songId, null);
       grid = null;

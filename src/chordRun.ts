@@ -1,5 +1,6 @@
 // Asks the chord model about a song. Loaded only when guitar mode looks for a song's chords.
-import { RATE, type Heard } from './chordListen';
+import { track, untrack } from "./analysisStop";
+import { RATE, type Heard } from "./chordListen";
 
 export interface Listened {
   heard: Heard;
@@ -10,7 +11,11 @@ export interface Listened {
 /** The given recordings played together, as one mono signal at the model's rate. */
 async function mix(buffers: AudioBuffer[]): Promise<Float32Array> {
   const seconds = Math.max(...buffers.map((b) => b.duration));
-  const context = new OfflineAudioContext(1, Math.max(1, Math.ceil(seconds * RATE)), RATE);
+  const context = new OfflineAudioContext(
+    1,
+    Math.max(1, Math.ceil(seconds * RATE)),
+    RATE,
+  );
   const level = context.createGain();
   level.gain.value = 1 / buffers.length;
   level.connect(context.destination);
@@ -24,17 +29,25 @@ async function mix(buffers: AudioBuffer[]): Promise<Float32Array> {
 }
 
 /** Which chord plays when, or null when the model cannot run on this phone. */
-export async function hearChords(buffers: AudioBuffer[], meter: number): Promise<Listened | null> {
+export async function hearChords(
+  buffers: AudioBuffer[],
+  meter: number,
+): Promise<Listened | null> {
   try {
     const samples = await mix(buffers);
-    const worker = new Worker(new URL('./chordWorker.ts', import.meta.url), { type: 'module' });
+    const worker = new Worker(new URL("./chordWorker.ts", import.meta.url), {
+      type: "module",
+    });
     return await new Promise<Listened | null>((resolve) => {
       const done = (result: Listened | null): void => {
+        untrack(worker);
         worker.terminate();
         resolve(result);
       };
-      worker.onmessage = (event: MessageEvent<Listened | null>) => done(event.data);
+      worker.onmessage = (event: MessageEvent<Listened | null>) =>
+        done(event.data);
       worker.onerror = () => done(null);
+      track(worker, () => resolve(null));
       window.setTimeout(() => done(null), 300000);
       worker.postMessage({ audio: samples, meter }, [samples.buffer]);
     });
