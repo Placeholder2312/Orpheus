@@ -700,12 +700,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
             <span id="play-icon">${icon(icons.play, 24)}</span>
             <span id="play-text">Play</span>
           </button>
-          <canvas id="wave" class="wave" aria-hidden="true"></canvas>
+          <div class="wave-wrap"><canvas id="wave" class="wave" aria-hidden="true"></canvas>${medley ? '' : '<div id="marks" class="marks"></div>'}</div>
           <input id="seek" class="seek" type="range" min="0" max="${total}" step="0.01" value="${Math.min(startPosition, total)}" aria-label="Seek" />
-          ${medley ? '' : '<div id="marks" class="marks"></div>'}
           ${medley ? keyStripHtml(medley) : ''}
-          <div class="time-row muted small"><span id="current-time">${formatTime(startPosition)}</span><span id="total-time">${formatTime(total)}</span></div>
-          ${medley ? '' : `<button type="button" class="mark-btn" id="mark-button">${icon(icons.flag, 16)} <span>Add marker</span></button>`}
+          <div class="time-row muted small"><span id="current-time">${formatTime(startPosition)}</span>${medley ? '' : `<button type="button" class="mark-btn" id="mark-button" aria-label="Add marker">${icon(icons.flag, 16)}</button>`}<span id="total-time">${formatTime(total)}</span></div>
           <div id="player-status" class="muted small" role="status">Ready</div>
           <div id="player-error" class="error" role="alert" hidden></div>
           ${medley ? medleyControlsHtml(medley) : ''}
@@ -920,10 +918,11 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
   function nearMarker(time: number): void {
     const near = marks.some((m) => Math.abs(m.t - time) < 1.5);
-    const label = document.querySelector('#mark-button span');
-    if (near === markNear && label?.textContent) return;
+    const button = document.getElementById('mark-button');
+    if (near === markNear && button?.classList.contains('near') === near) return;
     markNear = near;
-    if (label) label.textContent = near ? 'Remove marker' : 'Add marker';
+    button?.classList.toggle('near', near);
+    button?.setAttribute('aria-label', near ? 'Remove marker' : 'Add marker');
   }
 
   function paintWave(time: number, duration: number): void {

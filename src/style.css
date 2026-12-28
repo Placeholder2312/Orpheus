@@ -896,6 +896,7 @@ h3 {
 
 .time-row {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   font-variant-numeric: tabular-nums;
 }
@@ -3755,22 +3756,31 @@ textarea::placeholder {
   content: attr(data-chord);
 }
 
-/* Markers: pins under the seek bar, and one button to add or remove. */
-.marks {
+/* Markers: pins drawn on the waveform, and a small flag button between the times. */
+.wave-wrap {
   position: relative;
-  height: 40px;
+  min-height: 28px;
+  margin: 14px 0 -6px;
+}
+
+.wave-wrap .wave {
+  margin: 0;
+}
+
+.marks {
+  position: absolute;
+  inset: 0;
 }
 
 .mark {
   position: absolute;
   top: 0;
-  width: 40px;
-  height: 40px;
-  margin-left: -20px;
+  width: 24px;
+  height: 100%;
+  margin-left: -12px;
   padding: 0;
   border: 0;
   background: transparent;
-  z-index: 1;
 }
 
 .mark::after {
@@ -3778,26 +3788,27 @@ textarea::placeholder {
   position: absolute;
   left: 50%;
   top: 0;
+  bottom: 0;
   width: 3px;
-  height: 16px;
   margin-left: -1px;
   border-radius: 2px;
-  background: var(--accent);
+  background: var(--text);
 }
 
 .mark-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  margin-top: 6px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel-2);
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 700;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: -8px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.mark-btn.near {
+  color: var(--accent);
 }
 
 /* Guitar mode: play, pause and seek stay in reach while reading the chords. */
