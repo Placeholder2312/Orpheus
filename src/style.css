@@ -3702,6 +3702,7 @@ textarea::placeholder {
 
 /* The chord strip: a box for each beat, grouped in bars; the beat being played stays on the left. */
 .chord-strip {
+  position: relative;
   flex: none;
   overflow: clip; /* nothing may scroll it; only the playing position moves it */
   border-radius: 8px;
@@ -3715,7 +3716,6 @@ textarea::placeholder {
   position: relative;
   display: flex;
   width: max-content;
-  transition: transform 0.12s linear;
   will-change: transform;
 }
 
@@ -3747,13 +3747,28 @@ textarea::placeholder {
   letter-spacing: -0.02em;
 }
 
-.strip-cell.now {
+.strip-head {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 3px;
   background: var(--text);
   color: var(--bg);
+  font-size: 17px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
 }
 
-.strip-cell.now:empty::after {
-  content: attr(data-chord);
+.strip-head.long {
+  font-size: 13px;
+  letter-spacing: -0.02em;
 }
 
 /* Markers: pins drawn on the waveform, and a small flag button between the times. */
