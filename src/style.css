@@ -3654,6 +3654,9 @@ textarea::placeholder {
 }
 
 .follow-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex: 1 1 auto;
   color: var(--muted);
   font-size: 14px;

@@ -1,6 +1,6 @@
 // Guitar mode: a line that moves through the chord bars as the song plays, and keeps the page on it.
 import { barAt, detectGrid, readGrid, startHere, writeGrid, type Grid } from './beats';
-import { esc } from './ui';
+import { esc, icon, icons } from './ui';
 
 export interface Follow {
   audio(buffer: AudioBuffer): void;
@@ -13,6 +13,8 @@ interface Options {
   time: () => number;
   playing: () => boolean;
 }
+
+const WORKING = 'Working on the bars…';
 
 export function mountFollow(card: HTMLElement, { songId, time, playing }: Options): Follow {
   let grid = readGrid(songId);
@@ -39,8 +41,15 @@ export function mountFollow(card: HTMLElement, { songId, time, playing }: Option
 
   function paintRow(): void {
     row.hidden = !meter();
-    const text = status || (grid ? `${Math.round(grid.bpm)} BPM` : '');
-    row.querySelector('.follow-state')!.innerHTML = esc(text);
+    const working = status === WORKING;
+    const html = working
+      ? `${icon(icons.loader, 14)} ${WORKING}`
+      : status
+        ? esc(status)
+        : grid
+          ? `${icon(icons.check, 14)} Bars ready · ${Math.round(grid.bpm)} BPM`
+          : '';
+    row.querySelector('.follow-state')!.innerHTML = html;
     row.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = !grid && b.dataset.f === 'here'));
   }
 
@@ -56,7 +65,7 @@ export function mountFollow(card: HTMLElement, { songId, time, playing }: Option
   function find(): void {
     const m = meter();
     if (!buffer || !m) return;
-    status = 'Finding the beat…';
+    status = WORKING;
     paintRow();
     window.clearTimeout(timer);
     const song = songId;
