@@ -298,20 +298,22 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (hint) hint.textContent = '';
   }
 
-  /** A mashup shows every song's key at once, in playing order; the one playing stands out. */
+  /** A mashup's keys in playing order, as one line. */
   function allKeysHtml(current: MedleyState): string {
-    const rows = current.chain.map((item, i) => {
-      const key = songKey(item);
-      const text = key ? keyLabel(shiftKey(key, shiftFor(i)), accidentals) : 'No key';
-      return `<li data-head="${i}"${i === section.song ? ' class="now" aria-current="true"' : ''}><span class="all-keys-song">${esc(item.title || 'Untitled')}</span><strong data-head-key="${i}">${esc(text)}</strong></li>`;
-    });
-    return `<ol class="all-keys">${rows.join('')}</ol>`;
+    return current.chain
+      .map((item, i) => {
+        const key = songKey(item);
+        return `<span>${esc(key ? keyLabel(shiftKey(key, shiftFor(i)), accidentals) : 'No key')}</span>`;
+      })
+      .join(' → ');
   }
 
   function syncShiftUi(): void {
     if (!alive || !song) return;
     const keyEl = document.getElementById('key-display');
     if (keyEl) keyEl.textContent = effectiveKeyText();
+    const allKeys = document.getElementById('all-keys');
+    if (allKeys && medley) allKeys.innerHTML = allKeysHtml(medley);
     const textEl = document.getElementById('shift-text');
     if (textEl) textEl.textContent = shiftText();
     const key = songKey(keySong() ?? song);
@@ -333,11 +335,6 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       const text = key ? keyLabel(shiftKey(key, shiftFor(i)), accidentals) : 'No key';
       if (label) label.textContent = text;
       texts.add(text);
-      const head = document.querySelector(`[data-head-key="${i}"]`);
-      if (head) head.textContent = text;
-      const row = document.querySelector(`[data-head="${i}"]`);
-      row?.classList.toggle('now', i === section.song);
-      row?.setAttribute('aria-current', String(i === section.song));
       const strip = document.querySelector(`[data-strip-key="${i}"]`);
       if (strip) strip.textContent = text;
       const seg = document.querySelector(`[data-seg="${i}"]`);
@@ -708,7 +705,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           ${medley ? `<p class="muted small">${medley.chain.length} songs played as one</p>` : ''}
           ${lowMemory ? '<div class="warning-line">This phone is low on memory, so these songs open one at a time. <button type="button" class="btn small-btn" id="medley-retry">Try together again</button></div>' : ''}
           <div class="muted small key-caption">${medley ? 'Your keys' : 'Your key'}</div>
-          ${medley ? allKeysHtml(medley) : `<div class="key-display" id="key-display">${esc(effectiveKeyText())}</div>`}
+          ${medley ? `<div class="all-keys" id="all-keys">${allKeysHtml(medley)}</div>` : `<div class="key-display" id="key-display">${esc(effectiveKeyText())}</div>`}
           <div class="shift-text" id="shift-text">${esc(shiftText())}</div>
           <div class="shift-row">
             <button type="button" class="shift-btn" id="shift-down" aria-label="Lower the key one semitone">${icon(icons.minus)} <span>Lower</span></button>
