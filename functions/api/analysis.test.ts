@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { onRequestPut } from './analysis';
+import { onRequestGet } from './set';
+
+function fakeEnv() {
+  const data: Record<string, string> = { 'set.json': JSON.stringify({ version: 1, accidentals: 'sharp', a4: 440, songs: [{ id: 'a', title: 'A' }] }) };
+  return { STORE: { get: async (key: string) => data[key] ?? null, put: async (key: string, value: string) => void (data[key] = value) } } as never;
+}
+const run = (fn: unknown, context: unknown) => (fn as (c: unknown) => Promise<Response>)(context);
+const put = (env: never, body: unknown) =>
+  run(onRequestPut, { env, request: new Request('https://x.test/api/analysis', { method: 'PUT', headers: { Origin: 'https://x.test' }, body: JSON.stringify(body) }) });
+
+describe('analysis', () => {
+  it('keeps the beat and heard chords for every device', async () => {
+    const env = fakeEnv();
+    const body = { id: 'a', grid: { bpm: 100, start: 1.5, bars: [1.5, 3.9] }, heard: { seconds: 200, heard: [[0, 'Am'], [2.4, 'F']] } };
+    expect((await put(env, body)).status).toBe(200);
+    const set = (await (await run(onRequestGet, { env })).json()) as { analysis: unknown };
+    expect(set.analysis).toEqual({ a: { grid: body.grid, heard: body.heard } });
+  });
+  it('refuses nonsense and unknown songs', async () => {
+    const env = fakeEnv();
+    expect((await put(env, { id: 'a', grid: { bpm: 'fast' } })).status).toBe(400);
+    expect((await put(env, { id: 'zzz', grid: { bpm: 100, start: 1 } })).status).toBe(404);
+  });
+});

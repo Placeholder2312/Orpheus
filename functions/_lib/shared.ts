@@ -173,6 +173,19 @@ export const CHORDS_KEY = 'chords.json';
 /** Points on a song that everyone sees: seconds from the start. */
 export type Markers = Record<string, { t: number }[]>;
 export const MARKERS_KEY = 'markers.json';
+
+/** What was worked out from a song's audio (the beat and the heard chords), kept so no device has to do it again. */
+export type Analysis = Record<string, { grid?: unknown; heard?: { seconds: number; heard: [number, string][] } }>;
+export const ANALYSIS_KEY = 'analysis.json';
+
+export async function readAnalysis(env: Env): Promise<Analysis> {
+  try {
+    const parsed = JSON.parse((await env.STORE.get(ANALYSIS_KEY)) ?? '{}') as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Analysis) : {};
+  } catch {
+    return {};
+  }
+}
 export const MAX_MARKERS = 60;
 
 export async function readMarkers(env: Env): Promise<Markers> {

@@ -1,5 +1,6 @@
 export type { KeyMode } from './key';
 
+import type { Grid } from './beats';
 import type { KeyMode } from './key';
 
 export type Accidentals = 'sharp' | 'flat';
@@ -68,4 +69,6 @@ export interface OrpheusSet {
   chords?: Record<string, ChordSheet>;
   /** Marked points on songs (seconds), shared by everyone. */
   markers?: Record<string, { t: number }[]>;
+  /** The beat and heard chords worked out from each song's audio, shared so each song is only analysed once. */
+  analysis?: Record<string, { grid?: Grid; heard?: { seconds: number; heard: [number, string][] } }>;
 }

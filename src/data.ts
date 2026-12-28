@@ -96,7 +96,8 @@ export function parseSet(raw: unknown): OrpheusSet {
       if (times.length) markers[id] = times.map((t) => ({ t }));
     }
   }
-  return { version, accidentals, a4, songs, community, medleys, ...(Object.keys(markers).length ? { markers } : {}), ...(Object.keys(chords).length ? { chords } : {}), ...(later.length ? { later } : {}) };
+  const analysis = value.analysis && typeof value.analysis === 'object' && !Array.isArray(value.analysis) ? (value.analysis as OrpheusSet['analysis']) : undefined;
+  return { version, accidentals, a4, songs, community, medleys, ...(analysis && Object.keys(analysis).length ? { analysis } : {}), ...(Object.keys(markers).length ? { markers } : {}), ...(Object.keys(chords).length ? { chords } : {}), ...(later.length ? { later } : {}) };
 }
 
 export function normalizeMedley(raw: unknown): Medley | null {

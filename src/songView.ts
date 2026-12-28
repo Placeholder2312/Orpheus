@@ -3,6 +3,7 @@ import { allSongs, fetchAudioBytes, loadSet, saveLyrics, saveMarkers } from './d
 import { drawWaveform } from './waveform';
 import { mountChordBlock, type ChordBlock } from './chordBlock';
 import type { Sheet } from './chordModel';
+import { seedAnalysis, shareAnalysis } from './analysisSync';
 import { mountFollow, type Follow } from './chordFollow';
 import { mountFloat, type Float } from './floatPlayer';
 import { isGuitarMode } from './guitar';
@@ -656,7 +657,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         time: () => player?.currentTime() ?? 0,
         playing: () => !!player?.isPlaying,
         seek: (t) => player?.seek(t),
-        changed: () => chordBlocks.forEach((block) => block.refresh()),
+        changed: () => {
+          chordBlocks.forEach((block) => block.refresh());
+          shareAnalysis(song?.id ?? songId);
+        },
       });
       follow.sheet(shownSheet);
       if (beatAudio) follow.audio(...beatAudio);
@@ -1011,6 +1015,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     accidentals = set.accidentals;
     sheets = set.chords;
     marks = set.markers?.[songId] ?? [];
+    seedAnalysis(set, songId);
     a4 = set.a4;
     const found = allSongs(set).find((item) => item.id === songId);
     if (!found) {
