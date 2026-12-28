@@ -115,7 +115,7 @@ export function mountStrip(
             const beats = list.map((chord, j) => {
               if (empty) {
                 playing = "";
-                return `<button type="button" class="strip-cell" data-beat="${n++}" data-chord="-" aria-label="Bar ${i + 1} beat ${j + 1}, no guitar">-</button>`;
+                return `<button type="button" class="strip-cell" data-beat="${n++}" data-chord="-" aria-label="Bar ${i + 1} beat ${j + 1}, no guitar">${j === 0 ? '-' : ''}</button>`;
               }
               const name = chord && chord !== playing ? chord : "";
               if (chord) playing = chord;
