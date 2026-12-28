@@ -1,8 +1,7 @@
 # Guitar mode: plan and handoff (27 Dec 2026)
 
 ## Where things stand
-Branch `guitar-mode`. **Not merged into `main`**: the owner (Harsh) tries it on the preview first and says when to merge.
-Preview: https://guitar-mode.orpheus-live.pages.dev
+Merged into `main` (live at https://orpheus-live.pages.dev).
 
 ## What was asked
 - A discreet switch on the home screen. It must not be in the singers' way.
@@ -24,7 +23,7 @@ Preview: https://guitar-mode.orpheus-live.pages.dev
 - Owner wants neutral colours in the chord views (no per-chord colours).
 - Model (`src/chordModel.ts`): `^capo`, `{strum}`, `#Part`, `|D . . .|Bm . G .`. Chords saved by the
   earlier words editor are converted on read (`src/chordLegacy.ts`); only the first strumming pattern
-  is kept. Not synced to playback: no tempo or first-beat time yet.
+  is kept.
 - Finger shapes (`src/chordShapes.ts`): hand-written tables, tested so every note belongs to the chord.
   A slash chord shows the shape without the bass note.
 - Storage: `PUT /api/chords` (`functions/api/chords.ts`), KV key `chords.json`, returned by `/api/set` as
@@ -35,14 +34,18 @@ Preview: https://guitar-mode.orpheus-live.pages.dev
 Type check, build, all tests; headless Chromium at 320 and 360 px with a mocked server.
 Not tried on a real phone or against the live Cloudflare storage.
 
-## Not built yet (agreed for later)
-Automatic detection and current-chord display (song page and Perform). Ideas discussed, none tested:
-- Chords: BTC model in ONNX, e.g. https://huggingface.co/ichinaski/chordwave-models (card says MIT).
-- Beats and bar starts: Beat This, https://huggingface.co/musetric/beat-this-onnx (MIT, about 190 MB).
-- Run once per song on the organiser's device, save the result online so phones only read it.
-- Fill the existing grid from detection, correctable by tapping; do not overwrite hand-entered chords.
-- Try the models on real MP3s and show the owner the accuracy before adding any UI.
-- Existing in-browser AI to copy from: `src/aiModel.ts`, `src/aiWorker.ts` (onnxruntime-web).
+## Following the song (added 28 Dec 2026)
+- Beat and bars: `src/beats.ts`, `src/beatModel.ts` (Beat This small, `public/models/beat-small.onnx`).
+- Chords: BTC model (`public/models/btc-majmin.onnx`, MIT), `src/chordListen.ts`, run in `src/chordWorker.ts`.
+  Major and minor only. Runs once per song on the phone; kept in `localStorage` (`orpheus.heard`, `orpheus.grids`).
+- Where the beat model finds no bars (seen on a lone guitar), `src/chordBeats.ts` finds beats from note
+  onsets and puts bar lines where the chords change.
+- Heard chords show until chords are saved; they are never saved by themselves. The editor offers
+  "Fill from the song" when saved chords exist.
+- Strip (`src/chordStrip.ts`): one box per beat, on the song page and in Perform (there only what is
+  already worked out, so nothing heavy runs mid-show). Songs played as a medley have no strip yet.
+- Tested in headless Chromium with a 20 s clip of the owner's (guitar and vocals stems: Em C D C B Em C,
+  matched) and five synthetic songs for the chord model. Not tried on a real phone.
 
 ## Owner's preferences
 Compact, uncramped, intuitive UI; human-made icons (Lucide); free hosting only; on long tasks commit and

@@ -3706,7 +3706,7 @@ textarea::placeholder {
   flex: none;
   margin-bottom: 8px;
   padding: 6px;
-  overflow: hidden;
+  overflow: clip; /* nothing may scroll it; only the playing position moves it */
   border-radius: 8px;
   background: var(--panel);
 }
