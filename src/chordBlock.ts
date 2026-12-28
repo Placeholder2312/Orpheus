@@ -136,8 +136,13 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): Ch
     const view = chordViewHtml(shown);
     const note = heard ? '<p class="muted small">Heard from the song. Edit to correct and save.</p>' : '';
     el.innerHTML = `${heading}${view ? note + capoHtml(capo) + view : '<p class="muted small">No chords yet.</p>'}
-      <div class="lyrics-head">${view ? extrasHtml() : ''}<button type="button" class="lyrics-edit-btn" data-chords="edit">${icon(icons.edit, 14)} <span>${view ? 'Edit chords' : 'Add chords'}</span></button></div>`;
-    el.querySelector('[data-chords="edit"]')?.addEventListener('click', edit);
+      <div class="lyrics-head">${view ? extrasHtml() : ''}${title ? '' : `<button type="button" class="lyrics-edit-btn" data-chords="auto">${icon(icons.listen, 14)} <span>Auto fill</span></button>`}<button type="button" class="lyrics-edit-btn" data-chords="edit">${icon(icons.edit, 14)} <span>${view ? 'Edit chords' : 'Add chords'}</span></button></div><p class="muted small" data-unheard role="status" hidden>Press Play once, then try again when it says “Chords ready”.</p>`;
+    el.querySelector('[data-chords="edit"]')?.addEventListener('click', () => edit());
+    el.querySelector('[data-chords="auto"]')?.addEventListener('click', () => {
+      const found = heardSheet(song.id, flats);
+      if (found) edit(found);
+      else (el.querySelector('[data-unheard]') as HTMLElement).hidden = false;
+    });
     bindExtras(el);
     el.querySelectorAll<HTMLButtonElement>('[data-capo]').forEach((button) =>
       button.addEventListener('click', () => {
@@ -149,12 +154,17 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): Ch
     onShow?.(view ? shown : null);
   }
 
-  function edit(): void {
+  /** `filled` puts the chords heard in the song into the editor; nothing is kept until Save. */
+  function edit(filled?: Sheet): void {
     editing = true;
     const key = songKey(song);
     // Edit the shapes for the written capo in the set's key, whatever is being tried while playing.
     const base = written();
     const sheet = moveSheet(base.sheet, keySteps(base.tonic, 0), flats);
+    if (filled) {
+      const bars = moveSheet(filled, keySteps(recorded, 0) - sheet.capo, flats).bars;
+      sheet.bars = bars.map((bar, i) => ({ ...bar, label: sheet.bars[i]?.label ?? '' }));
+    }
     let beats = sheet.bars[0]?.beats.length ?? 4;
     const emptyBar = (): Bar => ({ label: '', beats: Array.from({ length: beats }, () => '') });
     while (sheet.bars.length < 4) sheet.bars.push(emptyBar());
@@ -163,11 +173,7 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): Ch
     let allTypes = false;
     const choice = { root: key ? moveChord(ROOTS[accidentals][key.tonic], -sheet.capo, flats) : 'C', type: key?.mode === 'minor' ? 'm' : '' };
 
-    // Offered when saved chords hide what the recording says.
-    const heard = entry ? heardSheet(song.id, flats) : null;
-
-    el.innerHTML = `${heading}<p class="label">Tap a box to add a chord.</p>
-      ${heard ? `<button type="button" class="btn small-btn" data-fill>${icon(icons.listen, 14)} <span>Fill from the song</span></button>` : ''}
+    el.innerHTML = `${heading}<p class="label">${filled ? 'Filled from the song. Check, then Save.' : 'Tap a box to add a chord.'}</p>
       <div class="capo-slot"></div>
       <div class="place"></div>
       <button type="button" class="btn small-btn" data-more>${icon(icons.plus, 14)} <span>4 bars</span></button>
@@ -250,12 +256,6 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): Ch
       } else if (d.meter !== undefined) {
         beats = Number(d.meter);
         sheet.bars = withMeter(sheet.bars, beats);
-        picked = null;
-      } else if (d.fill !== undefined && heard) {
-        if (sheet.bars.some((b) => b.beats.some(Boolean)) && !confirm('Replace these chords with the ones heard in the song?')) return;
-        const filled = moveSheet(heard, keySteps(recorded, 0) - sheet.capo, flats).bars;
-        beats = filled[0].beats.length;
-        sheet.bars = filled.map((bar, i) => ({ ...bar, label: sheet.bars[i]?.label ?? '' }));
         picked = null;
       } else if (d.more !== undefined) for (let i = 0; i < 4; i++) sheet.bars.push(emptyBar());
       else if (d.at !== undefined) {
