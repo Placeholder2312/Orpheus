@@ -3295,15 +3295,48 @@ textarea::placeholder {
 .shape {
   flex: none;
   width: 86px;
+  min-height: 0;
   margin: 0;
   padding: 6px 4px;
-  border: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
   text-align: center;
 }
 
-.shape figcaption {
+.shape-name {
+  display: block;
   color: var(--text);
   font-weight: 800;
+}
+
+.shape[aria-expanded='true'],
+.shape[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+
+.shape-choices {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.shape-choices[hidden] {
+  display: none;
+}
+
+.shape-choices .label {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .diagram {

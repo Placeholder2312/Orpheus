@@ -1,6 +1,6 @@
 // Guitar mode's chord sheet: every song's chords in set order on one page.
 import { phoneCapo } from './capo';
-import { bindExtras, chordViewHtml, extrasHtml } from './chordBlock';
+import { bindExtras, bindShapes, chordViewHtml, extrasHtml } from './chordBlock';
 import { atCapo, parseChords } from './chordModel';
 import { loadSet } from './data';
 import { chordSteps } from './guitar';
@@ -23,7 +23,7 @@ export function mountChords(root: HTMLElement): () => void {
     const href = `/song/${encodeURIComponent(song.id)}`;
     const written = parseChords(entry?.text ?? '');
     const capo = phoneCapo(song.id, written.capo);
-    const view = entry ? chordViewHtml(atCapo(written, capo, chordSteps(entry.tonic, song.tonic, shift), flats)) : '';
+    const view = entry ? chordViewHtml(atCapo(written, capo, chordSteps(entry.tonic, song.tonic, shift), flats), song.id) : '';
     return `<section class="card sheet-song" id="c-${esc(song.id)}">
       <a class="sheet-head" href="${href}" data-nav><span class="chord-title">${esc(song.title || 'Untitled')}</span><span class="sheet-key">${esc(playing)}${view && capo ? ` · Capo ${capo}` : ''}</span></a>
       ${view || `<a class="muted small" href="${href}" data-nav>Add chords</a>`}
@@ -45,6 +45,7 @@ export function mountChords(root: HTMLElement): () => void {
       ${extras.length ? `<div class="sheet-break">Extra songs</div>${extras.map((song) => songHtml(set, song)).join('')}` : ''}
     </main>`;
     bindExtras(root);
+    root.querySelectorAll<HTMLElement>('.sheet-song').forEach((section) => bindShapes(section, section.id.slice(2)));
     root.querySelectorAll<HTMLButtonElement>('[data-jump]').forEach((button) =>
       button.addEventListener('click', () => document.getElementById(button.dataset.jump ?? '')?.scrollIntoView({ block: 'start' })),
     );

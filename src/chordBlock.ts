@@ -13,7 +13,8 @@ import {
   type Bar,
   type Sheet,
 } from "./chordModel";
-import { diagramSvg, TYPES } from "./chordShapes";
+import { diagramSvg, TYPES, voicings } from "./chordShapes";
+import { pickedShape, pickShape } from "./shapePicks";
 import { saveChords } from "./data";
 import { errorMessage } from "./errors";
 import { chordSteps, moveChord } from "./guitar";
@@ -127,13 +128,13 @@ function partsHtml(
   return bars.length ? `${out}</div>` : "";
 }
 
-export function chordViewHtml(sheet: Sheet): string {
+export function chordViewHtml(sheet: Sheet, songId: string): string {
   const shapes = songChords(sheet)
-    .map((name) => ({ name, svg: diagramSvg(name) }))
+    .map((name) => ({ name, svg: diagramSvg(name, pickedShape(songId, name)) }))
     .filter((d) => d.svg)
     .map(
       (d) =>
-        `<figure class="shape"><figcaption>${esc(d.name)}</figcaption>${d.svg}</figure>`,
+        `<button type="button" class="shape" data-shape="${esc(d.name)}" aria-expanded="false" title="Change the ${esc(d.name)} shape"><span class="shape-name">${esc(d.name)}</span>${d.svg}</button>`,
     )
     .join("");
   const segments = segmentsOf(sheet.bars);
@@ -151,7 +152,42 @@ export function chordViewHtml(sheet: Sheet): string {
             )
             .join(""),
   );
-  return `${sheet.strum ? `<div class="strum-main">${strumHtml(sheet.strum)}</div>` : ""}${shapes ? `<div class="shapes">${shapes}</div>` : ""}${grid}`;
+  return `${sheet.strum ? `<div class="strum-main">${strumHtml(sheet.strum)}</div>` : ""}${shapes ? `<div class="shapes">${shapes}<div class="shape-choices" hidden></div></div>` : ""}${grid}`;
+}
+
+/** Tap a diagram to see other places to hold that chord; the one chosen stays for this song. */
+export function bindShapes(root: ParentNode, songId: string): void {
+  const panel = root.querySelector<HTMLElement>(".shape-choices");
+  if (!panel) return;
+  const buttons = root.querySelectorAll<HTMLButtonElement>("[data-shape]");
+  let open = "";
+  const close = (): void => {
+    open = "";
+    panel.hidden = true;
+    buttons.forEach((b) => b.setAttribute("aria-expanded", "false"));
+  };
+  buttons.forEach((button) =>
+    button.addEventListener("click", () => {
+      const name = button.dataset.shape!;
+      const again = open === name;
+      close();
+      if (again) return;
+      open = name;
+      button.setAttribute("aria-expanded", "true");
+      const mine = String(pickedShape(songId, name));
+      const choices = voicings(name);
+      panel.innerHTML = `<p class="label">Pick your ${esc(name)}</p>${choices.map((shape, i) => `<button type="button" class="shape" data-voicing="${i}" aria-pressed="${String(shape) === mine}">${diagramSvg(name, shape)}</button>`).join("")}`;
+      panel.hidden = false;
+      panel.querySelectorAll<HTMLButtonElement>("[data-voicing]").forEach((choice) =>
+        choice.addEventListener("click", () => {
+          const shape = choices[Number(choice.dataset.voicing)];
+          pickShape(songId, name, shape);
+          button.querySelector("svg")!.outerHTML = diagramSvg(name, shape);
+          close();
+        }),
+      );
+    }),
+  );
 }
 
 export interface ChordBlockOptions {
@@ -196,7 +232,7 @@ export function mountChordBlock(
     const { sheet: saved, tonic, heard } = written();
     const capo = phoneCapo(song.id, saved.capo);
     const shown = atCapo(saved, capo, keySteps(tonic, shift), flats);
-    const view = chordViewHtml(shown);
+    const view = chordViewHtml(shown, song.id);
     const note = heard
       ? '<p class="muted small">Heard from the song. Edit to correct and save.</p>'
       : "";
@@ -210,6 +246,7 @@ export function mountChordBlock(
       () => void autoFill(),
     );
     bindExtras(el);
+    bindShapes(el, song.id);
     el.querySelectorAll<HTMLButtonElement>("[data-capo]").forEach((button) =>
       button.addEventListener("click", () => {
         const next = clampCapo(capo + Number(button.dataset.capo));

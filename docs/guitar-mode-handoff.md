@@ -47,6 +47,9 @@ Not tried on a real phone or against the live Cloudflare storage.
 - Tested in headless Chromium with a 20 s clip of the owner's (guitar and vocals stems: Em C D C B Em C,
   matched) and five synthetic songs for the chord model. Not tried on a real phone.
 
+- Chord shapes: tapping a diagram offers other positions (`voicings` in `src/chordShapes.ts`, worked out from the
+  chord's notes); the pick is kept per song on the phone (`orpheus.shapes`, `src/shapePicks.ts`).
+
 ## Owner's preferences
 Compact, uncramped, intuitive UI; human-made icons (Lucide); free hosting only; on long tasks commit and
 push in small batches; several agents work on this repo, so pull before editing.

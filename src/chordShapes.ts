@@ -44,8 +44,70 @@ export function shapeFor(name: string): Shape | null {
   return options[0] ?? null;
 }
 
-export function diagramSvg(name: string): string {
-  const shape = shapeFor(name);
+/** Notes of each type, in semitones above the root. */
+const NOTES: Record<string, number[]> = {
+  '': [0, 4, 7], m: [0, 3, 7], '7': [0, 4, 7, 10], m7: [0, 3, 7, 10], maj7: [0, 4, 7, 11],
+  sus2: [0, 2, 7], sus4: [0, 5, 7], add9: [0, 2, 4, 7], dim: [0, 3, 6],
+};
+/** Open strings, low E to high e, as pitch classes. */
+const STRINGS = [4, 9, 2, 7, 11, 4];
+
+/** How many fingers a shape takes; one finger can bar the lowest fret. */
+function fingers(shape: Shape): number {
+  const fretted = shape.filter((f) => f > 0);
+  if (!fretted.length) return 0;
+  const low = Math.min(...fretted);
+  const at = shape.flatMap((f, s) => (f === low ? [s] : []));
+  // a bar works when every string from its first to the highest one is pressed at or above it
+  const barred = at.length > 1 && shape.slice(at[0]).every((f) => f >= low);
+  return barred ? 1 + fretted.filter((f) => f > low).length : fretted.length;
+}
+
+/**
+ * The ways to hold a chord up the neck, lowest first, the usual shape among them. Each has the root in
+ * the bass, every note of the chord (a fifth may be left out of a four-note one), at least four strings,
+ * no gap between the strings played, and fits a hand: four fingers within four frets.
+ */
+export function voicings(name: string, most = 6): Shape[] {
+  const parsed = chordRoot(name);
+  const usual = shapeFor(name);
+  const notes = parsed && NOTES[parsed.type];
+  if (!parsed || !usual || !notes) return usual ? [usual] : [];
+  const tones = notes.map((n) => (parsed.pc + n) % 12);
+  const needed = tones.filter((_, i) => !(notes.length > 3 && notes[i] === 7));
+  const position = (shape: Shape): number => (shape.includes(0) ? 0 : Math.min(...shape.filter((f) => f > 0)));
+  const best = new Map<number, { shape: Shape; score: number }>();
+  for (let low = 1; low <= 10; low++) {
+    const choices = STRINGS.map((open) => [-1, 0, low, low + 1, low + 2, low + 3].filter((f) => f < 0 || (f === 0 ? low === 1 : true) && tones.includes((open + f) % 12)));
+    const walk = (shape: Shape): void => {
+      if (shape.length < 6) {
+        for (const f of choices[shape.length]) {
+          // once a string sounds, the ones above it sound too
+          if (f < 0 && shape.some((x) => x >= 0)) continue;
+          walk([...shape, f]);
+        }
+        return;
+      }
+      const bass = shape.findIndex((f) => f >= 0);
+      if (bass < 0 || bass > 2 || (STRINGS[bass] + shape[bass]) % 12 !== parsed.pc) return;
+      const held = fingers(shape);
+      if (held > 4) return;
+      const sounding = shape.flatMap((f, s) => (f < 0 ? [] : [(STRINGS[s] + f) % 12]));
+      if (needed.some((t) => !sounding.includes(t))) return;
+      const at = position(shape);
+      const score = sounding.length * 10 - held * 3 - Math.max(...shape) + (needed.length < tones.length && sounding.includes(tones[notes.indexOf(7)]) ? 2 : 0);
+      if (!best.has(at) || score > best.get(at)!.score) best.set(at, { shape, score });
+    };
+    walk([]);
+  }
+  best.set(position(usual), { shape: usual, score: Infinity });
+  const found = [...best].sort((a, b) => a[0] - b[0]).map(([, v]) => v.shape);
+  // too many to choose from: keep the lowest ones and the usual one
+  const kept = found.slice(0, most);
+  return kept.includes(usual) ? kept : [...kept.slice(0, most - 1), usual];
+}
+
+export function diagramSvg(name: string, shape = shapeFor(name)): string {
   if (!shape) return '';
   const pressed = shape.filter((f) => f > 0);
   const top = Math.max(...pressed, 0) <= 4 ? 1 : Math.min(...pressed);
