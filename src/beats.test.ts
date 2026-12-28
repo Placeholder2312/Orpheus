@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barAt, detectGrid, snapToBeat } from './beats';
+import { barAt, detectGrid, startHere } from './beats';
 
 /** A drum loop: a low thump on every beat (a heavier one on beat 1) and a click on the off-beats. */
 function loop(bpm: number, meter: number, intro: number, seconds = 60) {
@@ -36,5 +36,12 @@ describe('following', () => {
     expect(barAt(grid, 4, 10)).toEqual({ bar: 0, at: 0 });
     expect(barAt(grid, 4, 13)).toEqual({ bar: 1, at: 0.5 });
   });
-  it('snaps to the nearest beat', () => expect(snapToBeat(grid, 12.3)).toBe(12.5));
+  it('snaps to the nearest beat', () => expect(startHere(grid, 12.3).start).toBe(12.5));
+  it('follows bars of uneven length', () => {
+    const bars = { bpm: 100, start: 1, bars: [1, 3, 5.5, 8] };
+    expect(barAt(bars, 4, 0.5)).toBeNull();
+    expect(barAt(bars, 4, 4)).toEqual({ bar: 1, at: 0.4 });
+    expect(barAt(bars, 4, 6.75)).toEqual({ bar: 2, at: 0.5 });
+    expect(startHere(bars, 5.2)).toEqual({ bpm: 100, start: 5.5, bars: [5.5, 8] });
+  });
 });

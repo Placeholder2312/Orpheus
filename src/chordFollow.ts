@@ -1,5 +1,5 @@
 // Guitar mode: a line that moves through the chord bars as the song plays, and keeps the page on it.
-import { barAt, detectGrid, readGrid, snapToBeat, writeGrid, type Grid } from './beats';
+import { barAt, detectGrid, readGrid, startHere, writeGrid, type Grid } from './beats';
 import { esc } from './ui';
 
 export interface Follow {
@@ -59,12 +59,28 @@ export function mountFollow(card: HTMLElement, { songId, time, playing }: Option
     status = 'Finding the beat…';
     paintRow();
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => {
+    const song = songId;
+    timer = window.setTimeout(async () => {
+      let found: Grid | null = null;
       try {
-        grid = detectGrid(buffer!, m);
+        found = detectGrid(buffer!, m);
       } catch {
-        grid = null;
+        found = null;
       }
+      // The beat model follows the band through tempo changes and finds the bars itself. It has to agree with the quick method on the tempo.
+      try {
+        const { modelBeats } = await import('./beatRun');
+        const map = await modelBeats(buffer!);
+        if (map) {
+          const gap = map.beats.slice(1).map((b, i) => b - map.beats[i]).sort((x, y) => x - y)[Math.floor((map.beats.length - 1) / 2)];
+          const ratio = found ? 60 / gap / found.bpm : 1;
+          if ([1, 2, 0.5, 1.5, 2 / 3].some((r) => Math.abs(ratio / r - 1) < 0.08)) found = { bpm: Math.round((60 / gap) * 1000) / 1000, start: map.bars[0], bars: map.bars.map((t) => Math.round(t * 100) / 100) };
+        }
+      } catch {
+        // the quick method's answer stands
+      }
+      if (song !== songId) return;
+      grid = found;
       if (grid) writeGrid(songId, grid);
       status = grid ? '' : 'No clear beat found';
       paintRow();
@@ -78,7 +94,7 @@ export function mountFollow(card: HTMLElement, { songId, time, playing }: Option
       grid = null;
       find();
     } else if (action === 'here' && grid) {
-      grid = { ...grid, start: snapToBeat(grid, time()) } satisfies Grid;
+      grid = startHere(grid, time());
       writeGrid(songId, grid);
       mark(null);
     }

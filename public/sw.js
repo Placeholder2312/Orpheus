@@ -66,7 +66,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname === '/version.json') return;
   // The AI runtime is about 22 MB and only needed once; leave it to the browser's own cache.
-  if (url.pathname.endsWith('.wasm')) return;
+  if (url.pathname.endsWith('.wasm') || url.pathname.startsWith('/models/')) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(handleNavigation(request));

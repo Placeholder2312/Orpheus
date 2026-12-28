@@ -3,6 +3,8 @@
 export interface Grid {
   bpm: number;
   start: number;
+  /** Where every bar starts, when the beat model found them (it follows a band that speeds up or slows down). */
+  bars?: number[];
 }
 
 const HOP_PER_SECOND = 100;
@@ -153,12 +155,30 @@ export function writeGrid(id: string, grid: Grid | null): void {
 
 /** Where the music is in the chords: which bar (0 is the first) and how far through it (0 to 1). Null before bar 1. */
 export function barAt(grid: Grid, meter: number, time: number): { bar: number; at: number } | null {
-  const bars = ((time - grid.start) * grid.bpm) / 60 / meter;
-  return bars < 0 ? null : { bar: Math.floor(bars), at: bars - Math.floor(bars) };
+  const { bars } = grid;
+  if (bars?.length) {
+    if (time < bars[0]) return null;
+    let lo = 0;
+    let hi = bars.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (bars[mid] <= time) lo = mid;
+      else hi = mid - 1;
+    }
+    const length = (bars[lo + 1] ?? bars[lo]) - bars[lo] || bars[lo] - (bars[lo - 1] ?? 0) || 2;
+    return { bar: lo, at: Math.min(1, (time - bars[lo]) / length) };
+  }
+  const count = ((time - grid.start) * grid.bpm) / 60 / meter;
+  return count < 0 ? null : { bar: Math.floor(count), at: count - Math.floor(count) };
 }
 
-/** The beat nearest `time` on the grid, so a tap on "bar 1 starts here" lands exactly on a beat. */
-export function snapToBeat(grid: Grid, time: number): number {
+/** "Bar 1 starts here": the nearest beat, or the nearest bar start when there are bars, with what came before dropped. */
+export function startHere(grid: Grid, time: number): Grid {
+  if (grid.bars?.length) {
+    const near = grid.bars.reduce((best, b) => (Math.abs(b - time) < Math.abs(best - time) ? b : best), grid.bars[0]);
+    const bars = grid.bars.filter((b) => b >= near);
+    return { ...grid, start: near, bars };
+  }
   const beat = 60 / grid.bpm;
-  return Math.max(0, Math.round((grid.start + Math.round((time - grid.start) / beat) * beat) * 100) / 100);
+  return { ...grid, start: Math.max(0, Math.round((grid.start + Math.round((time - grid.start) / beat) * beat) * 100) / 100) };
 }
