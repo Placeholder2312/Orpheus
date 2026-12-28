@@ -5,6 +5,8 @@ export interface Grid {
   start: number;
   /** Where every bar starts, when the beat model found them (it follows a band that speeds up or slows down). */
   bars?: number[];
+  /** Beats in a bar, as the beat model counted them. */
+  meter?: number;
 }
 
 const HOP_PER_SECOND = 100;
@@ -170,6 +172,16 @@ export function barAt(grid: Grid, meter: number, time: number): { bar: number; a
   }
   const count = ((time - grid.start) * grid.bpm) / 60 / meter;
   return count < 0 ? null : { bar: Math.floor(count), at: count - Math.floor(count) };
+}
+
+/** When bar `i` (0 is the first) starts; bars past the last known one are as long as it. */
+export function barStart(grid: Grid, meter: number, i: number): number {
+  const { bars } = grid;
+  if (!bars?.length) return grid.start + (i * meter * 60) / grid.bpm;
+  if (i < bars.length) return bars[i];
+  const last = bars[bars.length - 1];
+  const length = last - (bars[bars.length - 2] ?? NaN) || (meter * 60) / grid.bpm;
+  return last + (i - bars.length + 1) * length;
 }
 
 /** "Bar 1 starts here": the nearest beat, or the nearest bar start when there are bars, with what came before dropped. */

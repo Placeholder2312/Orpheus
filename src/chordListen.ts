@@ -132,7 +132,7 @@ export async function listen(audio: Float32Array, run: Run): Promise<Heard> {
 }
 
 /** The chord that fills most of the stretch from `from` to `to`; '' when that is silence or nothing. */
-function mostly(heard: Heard, from: number, to: number, end: number): string {
+export function mostly(heard: Heard, from: number, to: number, end: number): string {
   const held = new Map<string, number>();
   heard.forEach(([at, chord], i) => {
     const overlap = Math.min(to, heard[i + 1]?.[0] ?? end) - Math.max(from, at);

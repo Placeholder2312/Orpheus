@@ -1,7 +1,8 @@
 import { onKeys } from './keys';
 import { allSongs, fetchAudioBytes, loadSet, saveLyrics } from './data';
 import { drawWaveform } from './waveform';
-import { mountChordBlock } from './chordBlock';
+import { mountChordBlock, type ChordBlock } from './chordBlock';
+import type { Sheet } from './chordModel';
 import { mountFollow, type Follow } from './chordFollow';
 import { isGuitarMode } from './guitar';
 import { shiftKey } from './key';
@@ -104,9 +105,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let lastSavedAt = 0;
   let startPosition = 0;
   let sheets: OrpheusSet['chords'] = {};
-  let chordMoves: ((shift: number) => void)[] = [];
+  let chordBlocks: ChordBlock[] = [];
   let follow: Follow | null = null;
-  let beatAudio: AudioBuffer | null = null;
+  let shownSheet: Sheet | null = null;
+  let beatAudio: [AudioBuffer, AudioBuffer[]] | null = null;
   const pitchHref = `/pitch?song=${encodeURIComponent(songId)}`;
   const rootTone = new RootTone();
   let tonePointer: number | null = null;
@@ -622,26 +624,42 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
   /** Guitar mode: one block of chords per song on this page. */
   function mountChordCard(): void {
-    chordMoves = [];
+    chordBlocks = [];
     follow?.dispose();
     follow = null;
     const card = document.getElementById('chords-card');
     if (!card || !song) return;
     const songs = medley ? medley.chain : [song];
-    chordMoves = songs.map((item) => {
+    chordBlocks = songs.map((item) => {
       const block = card.appendChild(document.createElement('div'));
       block.className = 'chord-block';
-      return mountChordBlock(block, { song: item, entry: sheets?.[item.id], accidentals, title: medley ? item.title || 'Untitled' : undefined });
+      return mountChordBlock(block, {
+        song: item,
+        entry: sheets?.[item.id],
+        accidentals,
+        title: medley ? item.title || 'Untitled' : undefined,
+        onShow: (sheet) => {
+          shownSheet = sheet;
+          follow?.sheet(sheet);
+        },
+      });
     });
     moveChords();
     if (!medley) {
-      follow = mountFollow(card, { songId: song.id, time: () => player?.currentTime() ?? 0, playing: () => !!player?.isPlaying, seek: (t) => player?.seek(t) });
-      if (beatAudio) follow.audio(beatAudio);
+      follow = mountFollow(card, {
+        songId: song.id,
+        time: () => player?.currentTime() ?? 0,
+        playing: () => !!player?.isPlaying,
+        seek: (t) => player?.seek(t),
+        changed: () => chordBlocks.forEach((block) => block.refresh()),
+      });
+      follow.sheet(shownSheet);
+      if (beatAudio) follow.audio(...beatAudio);
     }
   }
 
   function moveChords(): void {
-    chordMoves.forEach((move, i) => move(medley ? shiftFor(i) : shift));
+    chordBlocks.forEach((block, i) => block.move(medley ? shiftFor(i) : shift));
   }
 
   function renderSong(): void {
@@ -869,9 +887,9 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
   function createPlayer(): TrackPlayer {
     return new TrackPlayer({
-      onAudio: (buffer) => {
-        beatAudio = buffer;
-        follow?.audio(buffer);
+      onAudio: (beat, harmony) => {
+        beatAudio = [beat, harmony];
+        follow?.audio(beat, harmony);
       },
       onWaveform: (peaks) => {
         wavePeaks = peaks;

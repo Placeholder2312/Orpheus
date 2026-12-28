@@ -13,8 +13,8 @@ export interface PlayerEvents {
   onError: (message: string) => void;
   onNotice?: (message: string) => void;
   onWaveform?: (peaks: Float32Array) => void;
-  /** The best recording for finding the beat, once every part has loaded. */
-  onAudio?: (buffer: AudioBuffer) => void;
+  /** Once every part has loaded: the best recording for finding the beat, and those to hear chords in. */
+  onAudio?: (beat: AudioBuffer, harmony: AudioBuffer[]) => void;
 }
 
 /** The files a song can play. The first one present (vocals, then guitar, then track) must load; the rest are optional. */
@@ -470,7 +470,8 @@ export class TrackPlayer {
       );
       if (this.destroyed) return;
       const beat = this.buffers.track ?? this.buffers.guitar ?? this.buffers.vocals;
-      if (beat) this.events.onAudio?.(beat);
+      const played = [this.buffers.track, this.buffers.guitar].filter((b) => b !== undefined);
+      if (beat) this.events.onAudio?.(beat, played.length ? played : [beat]);
       const fresh = PART_ORDER.filter((kind) => failed.includes(kind) && !this.noticeShown.has(kind));
       if (fresh.length) {
         fresh.forEach((kind) => this.noticeShown.add(kind));

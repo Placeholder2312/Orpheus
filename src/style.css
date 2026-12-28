@@ -3698,41 +3698,56 @@ textarea::placeholder {
   pointer-events: none;
 }
 
-/* The chord strip: bars scroll past a playhead on the left, like a tab reader. */
+/* The chord strip: a box for each beat, grouped in bars; the beat being played stays on the left. */
 .chord-strip {
   position: sticky;
   top: 0;
   z-index: 5;
-  height: 52px;
+  flex: none;
   margin-bottom: 8px;
+  padding: 6px;
   overflow: hidden;
-  border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--panel);
 }
 
 .strip-track {
+  position: relative;
   display: flex;
-  height: 100%;
+  width: max-content;
+  transition: transform 0.12s linear;
   will-change: transform;
 }
 
-.strip-cell {
-  flex: 0 0 72px;
-  min-width: 0;
+.strip-bar {
+  display: flex;
+  gap: 2px;
   padding: 0 4px;
+  border-left: 2px solid var(--muted);
+}
+
+.strip-cell {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
   border: 0;
-  border-right: 1px solid var(--border);
-  background: transparent;
+  border-radius: 3px;
+  background: var(--panel-2);
   color: var(--text);
   font-size: 17px;
   font-weight: 800;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: clip;
+}
+
+.strip-cell.long {
+  font-size: 13px;
+  letter-spacing: -0.02em;
 }
 
 .strip-cell.now {
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--text);
+  color: var(--bg);
 }

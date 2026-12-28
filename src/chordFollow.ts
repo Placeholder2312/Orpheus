@@ -1,9 +1,15 @@
-// Guitar mode: a line that moves through the chord bars as the song plays, and keeps the page on it.
+// Guitar mode: finds a song's beat and chords, moves a line through the chord bars as it plays, and keeps the page on it.
 import { barAt, detectGrid, readGrid, startHere, writeGrid, type Grid } from './beats';
+import { readHeard, writeHeard } from './chordHeard';
+import { METERS, type Sheet } from './chordModel';
+import { mountStrip } from './chordStrip';
 import { esc, icon, icons } from './ui';
 
 export interface Follow {
-  audio(buffer: AudioBuffer): void;
+  /** `beat` is the recording to count beats on, `harmony` the ones to hear chords in. */
+  audio(beat: AudioBuffer, harmony: AudioBuffer[]): void;
+  /** The chords now on the page, for the strip. */
+  sheet(sheet: Sheet | null): void;
   tick(time: number): void;
   dispose(): void;
 }
@@ -13,13 +19,19 @@ interface Options {
   time: () => number;
   playing: () => boolean;
   seek: (time: number) => void;
+  /** The beat or the heard chords changed, so the page's chords may too. */
+  changed: () => void;
 }
 
 const WORKING = 'Working on the bars…';
+const HEARING = 'Listening for the chords…';
 
-export function mountFollow(card: HTMLElement, { songId, time, playing, seek }: Options): Follow {
+export function mountFollow(card: HTMLElement, { songId, time, playing, seek, changed }: Options): Follow {
   let grid = readGrid(songId);
   let buffer: AudioBuffer | null = null;
+  let harmony: AudioBuffer[] = [];
+  let shownSheet: Sheet | null = null;
+  let gone = false;
   let status = '';
   let current: HTMLElement | null = null;
   let lastAt = -1;
@@ -35,60 +47,25 @@ export function mountFollow(card: HTMLElement, { songId, time, playing, seek }: 
     <button type="button" data-f="again">Detect again</button>`;
   card.prepend(row);
 
-  // The strip at the top of the page: one cell per bar, scrolling past a fixed playhead on the left.
-  const CELL = 72;
-  const strip = document.createElement('div');
-  strip.className = 'chord-strip';
-  strip.hidden = true;
-  strip.innerHTML = '<div class="strip-track"></div>';
-  const track = strip.firstElementChild as HTMLElement;
-  (card.closest('.page') ?? card).prepend(strip);
-  let cells: HTMLElement[] = [];
-  let signature = '';
-  let shown = -1;
-  let offset = -1;
+  // The strip at the top of the page.
+  const strip = mountStrip((el) => (card.closest('.page') ?? card).prepend(el), seek);
 
   const bars = (): HTMLElement[] => [...card.querySelectorAll<HTMLElement>('.chord-grid .bar')];
-  const meter = (): number => {
-    return Number(/meter-(\d)/.exec(card.querySelector('.chord-grid')?.className ?? '')?.[1] ?? 0);
-  };
-
-  const barName = (bar: HTMLElement): string => {
-    const names = [...bar.querySelectorAll<HTMLElement>('.seg')].filter((seg) => !seg.classList.contains('held')).map((seg) => seg.textContent?.trim() ?? '').filter(Boolean);
-    return names.join(' ') || bar.querySelector('.seg')?.textContent?.trim() || '';
-  };
-
-  function paintStrip(): void {
-    const list = bars();
-    const names = list.map(barName);
-    const next = names.join('|');
-    strip.hidden = !list.length || !grid;
-    if (next === signature) return;
-    signature = next;
-    track.innerHTML = names.map((n, i) => `<button type="button" class="strip-cell" data-bar="${i}" aria-label="Bar ${i + 1}${n ? `, ${esc(n)}` : ''}">${esc(n)}</button>`).join('');
-    cells = [...track.children] as HTMLElement[];
-    shown = -1;
-  }
-
-  function barTime(i: number): number | null {
-    const m = meter();
-    if (!grid || !m) return null;
-    return grid.bars?.[i] ?? grid.start + (i * m * 60) / grid.bpm;
-  }
+  const meter = (): number => shownSheet?.bars[0]?.beats.length ?? grid?.meter ?? 4;
 
   function paintRow(): void {
-    paintStrip();
-    row.hidden = !meter();
-    const working = status === WORKING;
+    strip.show(shownSheet, grid);
+    const working = status === WORKING || status === HEARING;
     const html = working
-      ? `${icon(icons.loader, 14)} ${WORKING}`
+      ? `${icon(icons.loader, 14)} ${status}`
       : status
         ? esc(status)
         : grid
-          ? `${icon(icons.check, 14)} Bars ready · ${Math.round(grid.bpm)} BPM`
+          ? `${icon(icons.check, 14)} ${readHeard(songId) ? 'Chords ready' : 'Bars ready'} · ${Math.round(grid.bpm)} BPM`
           : '';
+    row.hidden = !html;
     row.querySelector('.follow-state')!.innerHTML = html;
-    row.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = !grid && b.dataset.f === 'here'));
+    row.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = working || (!grid && b.dataset.f === 'here')));
   }
 
   function mark(el: HTMLElement | null): void {
@@ -100,17 +77,44 @@ export function mountFollow(card: HTMLElement, { songId, time, playing, seek }: 
     el?.classList.add('now');
   }
 
+  /** Hears the chords once per recording; what was heard is remembered on this phone. */
+  async function listen(): Promise<void> {
+    if (!harmony.length) return;
+    const seconds = Math.max(...harmony.map((b) => b.duration));
+    const known = readHeard(songId);
+    if (grid && known && Math.abs(known.seconds - seconds) < 0.5) return;
+    status = HEARING;
+    paintRow();
+    let result = null;
+    try {
+      const { hearChords } = await import('./chordRun');
+      result = await hearChords(harmony, meter());
+    } catch {
+      result = null;
+    }
+    if (gone) return;
+    if (result) {
+      writeHeard(songId, { seconds, heard: result.heard });
+      // Where the beat model found no bars, the chord changes say where they are.
+      if (result.own && !grid?.bars) {
+        grid = { ...result.own, start: result.own.bars[0], meter: meter() };
+        writeGrid(songId, grid);
+      }
+    }
+    status = result ? '' : 'Could not hear the chords. Tap Detect again.';
+    paintRow();
+    if (result) changed();
+  }
+
   function find(): void {
-    const m = meter();
-    if (!buffer || !m) return;
+    if (!buffer) return;
     status = WORKING;
     paintRow();
     window.clearTimeout(timer);
-    const song = songId;
     timer = window.setTimeout(async () => {
       let found: Grid | null = null;
       try {
-        found = detectGrid(buffer!, m);
+        found = detectGrid(buffer!, meter());
       } catch {
         found = null;
       }
@@ -119,37 +123,40 @@ export function mountFollow(card: HTMLElement, { songId, time, playing, seek }: 
         const { modelBeats } = await import('./beatRun');
         const map = await modelBeats(buffer!);
         if (map) {
-          const gap = map.beats.slice(1).map((b, i) => b - map.beats[i]).sort((x, y) => x - y)[Math.floor((map.beats.length - 1) / 2)];
+          const middle = (gaps: number[]): number => gaps.sort((x, y) => x - y)[Math.floor(gaps.length / 2)];
+          const gap = middle(map.beats.slice(1).map((b, i) => b - map.beats[i]));
+          const beats = Math.round(middle(map.bars.slice(1).map((b, i) => b - map.bars[i])) / gap);
           const ratio = found ? 60 / gap / found.bpm : 1;
-          if ([1, 2, 0.5, 1.5, 2 / 3].some((r) => Math.abs(ratio / r - 1) < 0.08)) found = { bpm: Math.round((60 / gap) * 1000) / 1000, start: map.bars[0], bars: map.bars.map((t) => Math.round(t * 100) / 100) };
+          if ([1, 2, 0.5, 1.5, 2 / 3].some((r) => Math.abs(ratio / r - 1) < 0.08))
+            found = { bpm: Math.round((60 / gap) * 1000) / 1000, start: map.bars[0], bars: map.bars.map((t) => Math.round(t * 100) / 100), meter: METERS.find((m) => m === beats) ?? 4 };
         }
       } catch {
         // the quick method's answer stands
       }
-      if (song !== songId) return;
+      if (gone) return;
       grid = found;
       if (grid) writeGrid(songId, grid);
       status = grid ? '' : 'No clear beat found';
       paintRow();
+      changed();
+      await listen();
     }, 200);
   }
-
-  strip.addEventListener('click', (event) => {
-    const at = (event.target as HTMLElement).closest<HTMLElement>('[data-bar]')?.dataset.bar;
-    const t = at === undefined ? null : barTime(Number(at));
-    if (t !== null) seek(Math.max(0, t));
-  });
 
   row.addEventListener('click', (event) => {
     const action = (event.target as HTMLElement).closest<HTMLElement>('[data-f]')?.dataset.f;
     if (action === 'again') {
       writeGrid(songId, null);
+      writeHeard(songId, null);
       grid = null;
+      changed();
       find();
     } else if (action === 'here' && grid) {
       grid = startHere(grid, time());
       writeGrid(songId, grid);
       mark(null);
+      changed();
+      paintRow();
     }
   });
 
@@ -160,37 +167,25 @@ export function mountFollow(card: HTMLElement, { songId, time, playing, seek }: 
 
   paintRow();
   return {
-    audio(next) {
+    audio(next, parts) {
       buffer = next;
+      harmony = parts;
       if (!grid) find();
+      else if (status !== HEARING) void listen();
+    },
+    sheet(next) {
+      shownSheet = next;
+      paintRow();
     },
     tick(now) {
       const stamp = performance.now();
       if (stamp - checked > 500) {
         checked = stamp;
         paintRow();
-        if (buffer && !grid && !status) find();
       }
-      const m = meter();
-      const spot = grid && m ? barAt(grid, m, now) : null;
+      strip.tick(now);
+      const spot = grid ? barAt(grid, meter(), now) : null;
       const el = spot ? (bars()[spot.bar] ?? null) : null;
-      if (spot && cells.length) {
-        const x = Math.round(Math.min(spot.bar + spot.at, cells.length) * CELL);
-        if (x !== offset) {
-          offset = x;
-          track.style.transform = `translate3d(${-x}px,0,0)`;
-        }
-        if (spot.bar !== shown) {
-          cells[shown]?.classList.remove('now');
-          cells[spot.bar]?.classList.add('now');
-          shown = spot.bar;
-        }
-      } else if (cells.length && shown >= 0) {
-        cells[shown]?.classList.remove('now');
-        shown = -1;
-        offset = 0;
-        track.style.transform = '';
-      }
       if (!el || !spot) return mark(null);
       if (el !== current) {
         mark(el);
@@ -205,6 +200,7 @@ export function mountFollow(card: HTMLElement, { songId, time, playing, seek }: 
       }
     },
     dispose() {
+      gone = true;
       window.clearTimeout(timer);
       window.removeEventListener('wheel', hold);
       window.removeEventListener('touchmove', hold);

@@ -1,7 +1,13 @@
+import { readGrid } from './beats';
+import { phoneCapo } from './capo';
+import { currentSheet } from './chordHeard';
+import { atCapo } from './chordModel';
+import { mountStrip, type Strip } from './chordStrip';
 import { clampCrop, playLength, readCrop, writeCrop } from './crop';
 import { onKeys } from './keys';
 import { mountTrim } from './trimView';
 import { fetchAudioBytes, isSongAudioCached, loadSet } from './data';
+import { chordSteps, isGuitarMode } from './guitar';
 import { formatTime } from './layout';
 import { readMix, volumeToGain } from './mix';
 import { baseShift, keyLabel, songKey } from './music';
@@ -67,6 +73,7 @@ export function mountPerform(root: HTMLElement): () => void {
   let settings = readSettings();
   let index = 0;
   let player: TrackPlayer | null = null;
+  let strip: Strip | null = null;
   let playerState: PlayerState = 'idle';
   let countdown = 0;
   let gapTotal = 0;
@@ -266,6 +273,18 @@ export function mountPerform(root: HTMLElement): () => void {
     }
   }
 
+  /** Guitar mode: the chord strip, from what is saved or was worked out on the song's page. */
+  function showChords(song: Song): void {
+    strip = null;
+    if (!isGuitarMode()) return;
+    const flats = set?.accidentals === 'flat';
+    const { sheet, tonic } = currentSheet(song, set?.chords?.[song.id], flats);
+    const grid = readGrid(song.id);
+    if (!grid || !sheet.bars.length) return;
+    strip = mountStrip((el) => root.querySelector('.stage-now')?.after(el));
+    strip.show(atCapo(sheet, phoneCapo(song.id, sheet.capo), chordSteps(tonic, song.tonic, 0), flats), grid);
+  }
+
   function renderLive(): void {
     phase = 'live';
     const song = songs[index];
@@ -293,6 +312,7 @@ export function mountPerform(root: HTMLElement): () => void {
         </div>
       </footer>
     </main>`;
+    showChords(song);
     document.getElementById('end-show')?.addEventListener('click', () => {
       if (confirm('End the show?')) finish();
     });
@@ -442,6 +462,7 @@ export function mountPerform(root: HTMLElement): () => void {
         const crop = readCrop(song);
         const from = crop?.start ?? 0;
         const length = crop ? crop.end - crop.start : duration || song.duration || 0;
+        strip?.tick(time);
         const cur = document.getElementById('st-cur');
         if (cur) cur.textContent = formatTime(Math.max(0, time - from));
         paintRibbon(length > 0 ? Math.max(0, time - from) / length : 0);

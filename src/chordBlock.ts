@@ -1,11 +1,12 @@
 // One song's chords: strumming, finger diagrams and a bar grid split where the chord changes.
 // Edited by tapping a beat.
 import { capoHtml, clampCapo, phoneCapo, setPhoneCapo } from './capo';
-import { atCapo, chordsText, METERS, moveSheet, parseChords, segmentsOf, songChords, STRUM_PRESETS, withMeter, type Bar, type Sheet } from './chordModel';
+import { atCapo, chordsText, METERS, moveSheet, segmentsOf, songChords, STRUM_PRESETS, withMeter, type Bar, type Sheet } from './chordModel';
 import { diagramSvg, TYPES } from './chordShapes';
 import { saveChords } from './data';
 import { errorMessage } from './errors';
 import { chordSteps, moveChord } from './guitar';
+import { currentSheet, heardSheet } from './chordHeard';
 import { keyLabel, songKey } from './music';
 import type { Accidentals, ChordSheet, Song } from './types';
 import { esc, icon, icons } from './ui';
@@ -103,26 +104,38 @@ export interface ChordBlockOptions {
   accidentals: Accidentals;
   /** Shown above the chords when several songs share the card. */
   title?: string;
+  /** The chords now on screen, for the strip that follows the song. */
+  onShow?: (sheet: Sheet | null) => void;
 }
 
-/** Fills `el` and returns a function that moves the chords when Lower / Higher changes. */
-export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (shift: number) => void {
-  const { song, accidentals, title } = options;
+export interface ChordBlock {
+  /** Moves the chords when Lower / Higher changes. */
+  move(shift: number): void;
+  /** Shows newly heard chords. */
+  refresh(): void;
+}
+
+/** Fills `el` with the saved chords, or with those heard in the recording until some are saved. */
+export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): ChordBlock {
+  const { song, accidentals, title, onShow } = options;
   const flats = accidentals === 'flat';
   let entry = options.entry;
   let shift = 0;
   let editing = false;
 
   const heading = title ? `<h2 class="chord-title">${esc(title)}</h2>` : '';
-  const written = (): Sheet => parseChords(entry?.text ?? '');
-  const keySteps = (by: number): number => (entry ? chordSteps(entry.tonic, song.tonic, by) : 0);
+  const recorded = song.audioTonic ?? song.tonic;
+  const written = () => currentSheet(song, entry, flats);
+  const keySteps = (typedIn: number | null, by: number): number => chordSteps(typedIn, song.tonic, by);
 
   function show(): void {
     editing = false;
-    const saved = written();
+    const { sheet: saved, tonic, heard } = written();
     const capo = phoneCapo(song.id, saved.capo);
-    const view = chordViewHtml(atCapo(saved, capo, keySteps(shift), flats));
-    el.innerHTML = `${heading}${view ? capoHtml(capo) + view : '<p class="muted small">No chords yet.</p>'}
+    const shown = atCapo(saved, capo, keySteps(tonic, shift), flats);
+    const view = chordViewHtml(shown);
+    const note = heard ? '<p class="muted small">Heard from the song. Edit to correct and save.</p>' : '';
+    el.innerHTML = `${heading}${view ? note + capoHtml(capo) + view : '<p class="muted small">No chords yet.</p>'}
       <div class="lyrics-head">${view ? extrasHtml() : ''}<button type="button" class="lyrics-edit-btn" data-chords="edit">${icon(icons.edit, 14)} <span>${view ? 'Edit chords' : 'Add chords'}</span></button></div>`;
     el.querySelector('[data-chords="edit"]')?.addEventListener('click', edit);
     bindExtras(el);
@@ -133,13 +146,15 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
         show();
       }),
     );
+    onShow?.(view ? shown : null);
   }
 
   function edit(): void {
     editing = true;
     const key = songKey(song);
     // Edit the shapes for the written capo in the set's key, whatever is being tried while playing.
-    const sheet = moveSheet(written(), keySteps(0), flats);
+    const base = written();
+    const sheet = moveSheet(base.sheet, keySteps(base.tonic, 0), flats);
     let beats = sheet.bars[0]?.beats.length ?? 4;
     const emptyBar = (): Bar => ({ label: '', beats: Array.from({ length: beats }, () => '') });
     while (sheet.bars.length < 4) sheet.bars.push(emptyBar());
@@ -148,7 +163,11 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
     let allTypes = false;
     const choice = { root: key ? moveChord(ROOTS[accidentals][key.tonic], -sheet.capo, flats) : 'C', type: key?.mode === 'minor' ? 'm' : '' };
 
+    // Offered when saved chords hide what the recording says.
+    const heard = entry ? heardSheet(song.id, flats) : null;
+
     el.innerHTML = `${heading}<p class="label">Tap a box to add a chord.</p>
+      ${heard ? `<button type="button" class="btn small-btn" data-fill>${icon(icons.listen, 14)} <span>Fill from the song</span></button>` : ''}
       <div class="capo-slot"></div>
       <div class="place"></div>
       <button type="button" class="btn small-btn" data-more>${icon(icons.plus, 14)} <span>4 bars</span></button>
@@ -232,6 +251,12 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
         beats = Number(d.meter);
         sheet.bars = withMeter(sheet.bars, beats);
         picked = null;
+      } else if (d.fill !== undefined && heard) {
+        if (sheet.bars.some((b) => b.beats.some(Boolean)) && !confirm('Replace these chords with the ones heard in the song?')) return;
+        const filled = moveSheet(heard, keySteps(recorded, 0) - sheet.capo, flats).bars;
+        beats = filled[0].beats.length;
+        sheet.bars = filled.map((bar, i) => ({ ...bar, label: sheet.bars[i]?.label ?? '' }));
+        picked = null;
       } else if (d.more !== undefined) for (let i = 0; i < 4; i++) sheet.bars.push(emptyBar());
       else if (d.at !== undefined) {
         const [bar, beat] = d.at.split(':').map(Number);
@@ -280,9 +305,14 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): (s
   }
 
   show();
-  return (next: number) => {
-    if (next === shift) return;
-    shift = next;
-    if (!editing) show();
+  return {
+    move(next) {
+      if (next === shift) return;
+      shift = next;
+      if (!editing) show();
+    },
+    refresh() {
+      if (!editing && el.isConnected) show();
+    },
   };
 }

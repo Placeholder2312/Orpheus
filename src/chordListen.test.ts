@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { barTimes } from './chordHeard';
 import { addOdds, BINS, CHORDS, heardBars, shifted, type Heard } from './chordListen';
 
 const bars = [0, 2, 4, 6, 8];
@@ -42,5 +43,12 @@ describe('heardBars', () => {
   });
   it('leaves silence empty', () => {
     expect(heardBars([[0, ''], [4, 'G']], bars, 4, 8).slice(0, 3)).toEqual([['', '', '', ''], ['', '', '', ''], ['G', '', '', '']]);
+  });
+});
+
+describe('barTimes', () => {
+  it('counts bars to the end of the recording', () => {
+    expect(barTimes({ bpm: 120, start: 1 }, 4, 9)).toEqual([1, 3, 5, 7, 9]);
+    expect(barTimes({ bpm: 120, start: 0, bars: [0, 2.1, 4] }, 4, 6)).toEqual([0, 2.1, 4, 5.9]);
   });
 });
