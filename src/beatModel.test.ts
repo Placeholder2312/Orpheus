@@ -25,7 +25,7 @@ function song(bpm: number, intro: number, seconds: number): Float32Array {
 
 describe.skipIf(!existsSync(FILE))('the beat model', () => {
   it('is right or says nothing', async () => {
-    const ort = await import('onnxruntime-node');
+    const ort = await import('onnxruntime-web');
     const session = await ort.InferenceSession.create(FILE);
     const run: Run = async (spec, frames) => {
       const out = await session.run({ spectrogram: new ort.Tensor('float32', spec, [1, frames, 128]) });
