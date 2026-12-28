@@ -926,6 +926,44 @@ h3 {
   margin-top: 10px;
 }
 
+/* A mashup's keys: one box a song, in playing order. */
+.all-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 6px;
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.all-keys li {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--muted);
+}
+
+.all-keys li.now {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+.all-keys-song {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.all-keys strong {
+  font-size: clamp(18px, 5.4vw, 30px);
+  line-height: 1.15;
+}
+
 .shift-text {
   min-width: 0;
   font-size: 14px;
