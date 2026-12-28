@@ -3343,10 +3343,12 @@ textarea::placeholder {
 .bar .seg {
   display: flex;
   align-items: center;
+  justify-content: center;
   min-width: 0;
   min-height: 48px;
   overflow: hidden;
-  padding: 0 2px 0 4px;
+  padding: 0 2px;
+  text-align: center;
   border: 0;
   border-radius: 6px;
   background: var(--panel-2);
