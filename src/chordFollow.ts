@@ -26,7 +26,7 @@ interface Options {
 const WORKING = 'Working on the bars…';
 const HEARING = 'Listening for the chords…';
 
-export function mountFollow(card: HTMLElement, { songId, time, playing, seek, changed }: Options): Follow {
+export function mountFollow(card: HTMLElement, { songId, time, seek, changed }: Options): Follow {
   let grid = readGrid(songId);
   let buffer: AudioBuffer | null = null;
   let harmony: AudioBuffer[] = [];
@@ -35,7 +35,6 @@ export function mountFollow(card: HTMLElement, { songId, time, playing, seek, ch
   let status = '';
   let current: HTMLElement | null = null;
   let lastAt = -1;
-  let holdUntil = 0;
   let checked = 0;
   let timer = 0;
 
@@ -160,11 +159,6 @@ export function mountFollow(card: HTMLElement, { songId, time, playing, seek, ch
     }
   });
 
-  // The page only follows while the guitarist is not scrolling it themselves.
-  const hold = (): void => void (holdUntil = performance.now() + 4000);
-  window.addEventListener('wheel', hold, { passive: true });
-  window.addEventListener('touchmove', hold, { passive: true });
-
   paintRow();
   return {
     audio(next, parts) {
@@ -187,13 +181,7 @@ export function mountFollow(card: HTMLElement, { songId, time, playing, seek, ch
       const spot = grid ? barAt(grid, meter(), now) : null;
       const el = spot ? (bars()[spot.bar] ?? null) : null;
       if (!el || !spot) return mark(null);
-      if (el !== current) {
-        mark(el);
-        if (playing() && stamp > holdUntil) {
-          const top = el.getBoundingClientRect().top;
-          if (top < window.innerHeight * 0.2 || top > window.innerHeight * 0.6) window.scrollBy({ top: top - window.innerHeight * 0.3, behavior: 'smooth' });
-        }
-      }
+      if (el !== current) mark(el);
       if (Math.abs(spot.at - lastAt) > 0.01) {
         lastAt = spot.at;
         el.style.setProperty('--p', spot.at.toFixed(3));
@@ -202,8 +190,6 @@ export function mountFollow(card: HTMLElement, { songId, time, playing, seek, ch
     dispose() {
       gone = true;
       window.clearTimeout(timer);
-      window.removeEventListener('wheel', hold);
-      window.removeEventListener('touchmove', hold);
       row.remove();
       strip.remove();
     },
