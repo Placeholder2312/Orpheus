@@ -3346,7 +3346,6 @@ textarea::placeholder {
 
 .bar .seg {
   display: flex;
-  display: flex;
   align-items: center;
   justify-content: center;
   min-width: 0;
