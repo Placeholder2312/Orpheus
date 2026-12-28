@@ -47,8 +47,8 @@ export function mountFollow(card: HTMLElement, { songId, time, playing, seek, ch
     <button type="button" data-f="again">Detect again</button>`;
   card.prepend(row);
 
-  // The strip at the top of the page.
-  const strip = mountStrip((el) => (card.closest('.page') ?? card).prepend(el), seek);
+  // The strip sits right above the play button.
+  const strip = mountStrip((el) => (card.closest('.page') ?? document).querySelector('#play-button')?.before(el), seek);
 
   const bars = (): HTMLElement[] => [...card.querySelectorAll<HTMLElement>('.chord-grid .bar')];
   const meter = (): number => shownSheet?.bars[0]?.beats.length ?? grid?.meter ?? 4;

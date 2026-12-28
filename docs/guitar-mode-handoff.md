@@ -42,7 +42,7 @@ Not tried on a real phone or against the live Cloudflare storage.
   onsets and puts bar lines where the chords change.
 - Heard chords show until chords are saved; they are never saved by themselves. The editor offers
   "Fill from the song" when saved chords exist.
-- Strip (`src/chordStrip.ts`): one box per beat, on the song page and in Perform (there only what is
+- Strip (`src/chordStrip.ts`): one box per beat, just above Play/Pause on the song page and in Perform (there only what is
   already worked out, so nothing heavy runs mid-show). Songs played as a medley have no strip yet.
 - Tested in headless Chromium with a 20 s clip of the owner's (guitar and vocals stems: Em C D C B Em C,
   matched) and five synthetic songs for the chord model. Not tried on a real phone.

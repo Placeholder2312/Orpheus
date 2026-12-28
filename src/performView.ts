@@ -281,7 +281,7 @@ export function mountPerform(root: HTMLElement): () => void {
     const { sheet, tonic } = currentSheet(song, set?.chords?.[song.id], flats);
     const grid = readGrid(song.id);
     if (!grid || !sheet.bars.length) return;
-    strip = mountStrip((el) => root.querySelector('.stage-now')?.after(el));
+    strip = mountStrip((el) => root.querySelector('.stage-controls')?.before(el));
     strip.show(atCapo(sheet, phoneCapo(song.id, sheet.capo), chordSteps(tonic, song.tonic, 0), flats), grid);
   }
 

@@ -3700,15 +3700,13 @@ textarea::placeholder {
 
 /* The chord strip: a box for each beat, grouped in bars; the beat being played stays on the left. */
 .chord-strip {
-  position: sticky;
-  top: 0;
-  z-index: 5;
   flex: none;
-  margin-bottom: 8px;
-  padding: 6px;
   overflow: clip; /* nothing may scroll it; only the playing position moves it */
   border-radius: 8px;
-  background: var(--panel);
+}
+
+.stage-bar .chord-strip {
+  margin-bottom: 8px;
 }
 
 .strip-track {
@@ -3750,4 +3748,8 @@ textarea::placeholder {
 .strip-cell.now {
   background: var(--text);
   color: var(--bg);
+}
+
+.strip-cell.now:empty::after {
+  content: attr(data-chord);
 }

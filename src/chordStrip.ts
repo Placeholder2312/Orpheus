@@ -1,5 +1,5 @@
 // Guitar mode: the song as a row of beat boxes grouped in bars. The box being played is white and
-// stays on the left; a chord's name sits where it starts and at the start of every bar.
+// stays on the left and names the chord sounding; other boxes name one where it starts and at each bar.
 import { barStart, type Grid } from './beats';
 import type { Sheet } from './chordModel';
 import { esc } from './ui';
@@ -80,7 +80,7 @@ export function mountStrip(place: (strip: HTMLElement) => void, seek?: (time: nu
             const beats = bar.beats.map((chord, j) => {
               const name = chord && chord !== playing ? chord : j === 0 ? chord || playing : '';
               if (chord) playing = chord;
-              return `<button type="button" class="strip-cell${name.length > 3 ? ' long' : ''}" data-beat="${n++}" aria-label="Bar ${i + 1} beat ${j + 1}${name ? `, ${esc(name)}` : ''}">${esc(name)}</button>`;
+              return `<button type="button" class="strip-cell${name.length > 3 ? ' long' : ''}" data-beat="${n++}" data-chord="${esc(playing)}" aria-label="Bar ${i + 1} beat ${j + 1}${name ? `, ${esc(name)}` : ''}">${esc(name)}</button>`;
             });
             return `<div class="strip-bar">${beats.join('')}</div>`;
           })
