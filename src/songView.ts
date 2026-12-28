@@ -1,5 +1,5 @@
 import { onKeys } from './keys';
-import { allSongs, fetchAudioBytes, loadSet, saveLyrics } from './data';
+import { allSongs, fetchAudioBytes, loadSet, saveLyrics, saveMarkers } from './data';
 import { drawWaveform } from './waveform';
 import { mountChordBlock, type ChordBlock } from './chordBlock';
 import type { Sheet } from './chordModel';
@@ -107,6 +107,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let sheets: OrpheusSet['chords'] = {};
   let chordBlocks: ChordBlock[] = [];
   let follow: Follow | null = null;
+  let marks: { t: number }[] = [];
+  let markNear = false;
   let shownSheet: Sheet | null = null;
   let beatAudio: [AudioBuffer, AudioBuffer[]] | null = null;
   const pitchHref = `/pitch?song=${encodeURIComponent(songId)}`;
@@ -697,8 +699,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           </button>
           <canvas id="wave" class="wave" aria-hidden="true"></canvas>
           <input id="seek" class="seek" type="range" min="0" max="${total}" step="0.01" value="${Math.min(startPosition, total)}" aria-label="Seek" />
+          ${medley ? '' : '<div id="marks" class="marks"></div>'}
           ${medley ? keyStripHtml(medley) : ''}
           <div class="time-row muted small"><span id="current-time">${formatTime(startPosition)}</span><span id="total-time">${formatTime(total)}</span></div>
+          ${medley ? '' : `<button type="button" class="mark-btn" id="mark-button">${icon(icons.flag, 16)} <span>Add marker</span></button>`}
           <div id="player-status" class="muted small" role="status">Ready</div>
           <div id="player-error" class="error" role="alert" hidden></div>
           ${medley ? medleyControlsHtml(medley) : ''}
@@ -775,6 +779,22 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
     seek.addEventListener('pointerdown', () => {
       dragging = true;
+    });
+    paintMarks();
+    document.getElementById('marks')?.addEventListener('click', (event) => {
+      const t = (event.target as HTMLElement).closest<HTMLElement>('[data-t]')?.dataset.t;
+      if (t !== undefined && player) player.seek(Number(t));
+    });
+    document.getElementById('mark-button')?.addEventListener('click', () => {
+      const at = Math.round((player?.currentTime() ?? 0) * 10) / 10;
+      const before = marks;
+      marks = markNear ? marks.filter((m) => Math.abs(m.t - at) >= 1.5) : [...marks, { t: at }].sort((a, b) => a.t - b.t);
+      paintMarks();
+      saveMarkers(songId, marks).catch((caught: unknown) => {
+        marks = before;
+        paintMarks();
+        showError(errorMessage(caught, 'Could not save the marker.'));
+      });
     });
     seek.addEventListener('input', () => {
       if (!player) return;
@@ -880,6 +900,26 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     }
   }
 
+  /** Pins under the seek bar, one for each marker. The button adds one here, or removes the one you are on. */
+  function paintMarks(): void {
+    const row = document.getElementById('marks');
+    const length = player?.duration || song?.duration || 0;
+    if (row) {
+      row.innerHTML = length
+        ? marks.map((m) => `<button type="button" class="mark" data-t="${m.t}" style="left:${Math.min(100, (m.t / length) * 100)}%" aria-label="Marker at ${formatTime(m.t)}"></button>`).join('')
+        : '';
+    }
+    nearMarker(Number((document.getElementById('seek') as HTMLInputElement | null)?.value ?? 0));
+  }
+
+  function nearMarker(time: number): void {
+    const near = marks.some((m) => Math.abs(m.t - time) < 1.5);
+    const label = document.querySelector('#mark-button span');
+    if (near === markNear && label?.textContent) return;
+    markNear = near;
+    if (label) label.textContent = near ? 'Remove marker' : 'Add marker';
+  }
+
   function paintWave(time: number, duration: number): void {
     const canvas = document.getElementById('wave') as HTMLCanvasElement | null;
     if (canvas) drawWaveform(canvas, wavePeaks, duration > 0 ? time / duration : 0);
@@ -913,6 +953,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         paintWave(time, duration || song?.duration || 0);
         followSection(time);
         follow?.tick(time);
+        nearMarker(time);
         if (dragging) return;
         const seek = document.getElementById('seek') as HTMLInputElement | null;
         const current = document.getElementById('current-time');
@@ -963,6 +1004,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (!alive) return;
     accidentals = set.accidentals;
     sheets = set.chords;
+    marks = set.markers?.[songId] ?? [];
     a4 = set.a4;
     const found = allSongs(set).find((item) => item.id === songId);
     if (!found) {

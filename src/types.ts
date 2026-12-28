@@ -66,4 +66,6 @@ export interface OrpheusSet {
   medleys?: Record<string, Medley>;
   /** Guitar chords by song id. */
   chords?: Record<string, ChordSheet>;
+  /** Marked points on songs (seconds), shared by everyone. */
+  markers?: Record<string, { t: number }[]>;
 }

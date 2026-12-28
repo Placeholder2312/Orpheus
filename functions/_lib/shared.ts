@@ -170,6 +170,20 @@ export type ChordSheets = Record<string, { text: string; tonic: number | null }>
 
 export const CHORDS_KEY = 'chords.json';
 
+/** Points on a song that everyone sees: seconds from the start. */
+export type Markers = Record<string, { t: number }[]>;
+export const MARKERS_KEY = 'markers.json';
+export const MAX_MARKERS = 60;
+
+export async function readMarkers(env: Env): Promise<Markers> {
+  try {
+    const parsed = JSON.parse((await env.STORE.get(MARKERS_KEY)) ?? '{}') as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Markers) : {};
+  } catch {
+    return {};
+  }
+}
+
 export async function readChords(env: Env): Promise<ChordSheets> {
   try {
     const parsed = JSON.parse((await env.STORE.get(CHORDS_KEY)) ?? '{}') as unknown;

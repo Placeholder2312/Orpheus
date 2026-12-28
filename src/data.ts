@@ -89,7 +89,14 @@ export function parseSet(raw: unknown): OrpheusSet {
       if (entry && typeof entry.text === 'string') chords[id] = { text: entry.text, tonic: typeof entry.tonic === 'number' ? entry.tonic : null };
     }
   }
-  return { version, accidentals, a4, songs, community, medleys, ...(Object.keys(chords).length ? { chords } : {}), ...(later.length ? { later } : {}) };
+  const markers: Record<string, { t: number }[]> = {};
+  if (value.markers && typeof value.markers === 'object') {
+    for (const [id, list] of Object.entries(value.markers as Record<string, unknown>)) {
+      const times = Array.isArray(list) ? list.map((m) => (m as { t?: unknown })?.t).filter((t): t is number => typeof t === 'number' && Number.isFinite(t) && t >= 0) : [];
+      if (times.length) markers[id] = times.map((t) => ({ t }));
+    }
+  }
+  return { version, accidentals, a4, songs, community, medleys, ...(Object.keys(markers).length ? { markers } : {}), ...(Object.keys(chords).length ? { chords } : {}), ...(later.length ? { later } : {}) };
 }
 
 export function normalizeMedley(raw: unknown): Medley | null {
@@ -224,6 +231,30 @@ export async function saveChords(id: string, text: string, tonic: number | null)
     if (text.trim()) chords[id] = { text, tonic };
     else delete chords[id];
     saveSavedSet({ ...saved, chords });
+  }
+}
+
+/** Saves a song's markers for everyone; the list replaces what was there. */
+export async function saveMarkers(id: string, markers: { t: number }[]): Promise<void> {
+  if (!navigator.onLine) throw new AppError('M-OFFLINE', 'You need to be online to change markers.');
+  let response: Response;
+  try {
+    response = await fetch('/api/markers', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, markers }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw new AppError('M-NET', 'Could not reach the server. The marker was not saved.');
+  }
+  if (!response.ok) throw new AppError(`M-${response.status}`, 'Could not save the marker.');
+  const saved = readSavedSet();
+  if (saved) {
+    const all = { ...saved.markers };
+    if (markers.length) all[id] = markers;
+    else delete all[id];
+    saveSavedSet({ ...saved, markers: all });
   }
 }
 
