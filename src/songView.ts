@@ -3,6 +3,7 @@ import { allSongs, fetchAudioBytes, loadSet, saveLyrics, saveMarkers } from './d
 import { drawWaveform } from './waveform';
 import { mountChordBlock, type ChordBlock } from './chordBlock';
 import type { Sheet } from './chordModel';
+import { clampCrop, readCrop, writeCrop, type Crop } from './crop';
 import { seedAnalysis, shareAnalysis } from './analysisSync';
 import { mountFollow, type Follow } from './chordFollow';
 import { mountFloat, type Float } from './floatPlayer';
@@ -112,6 +113,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let mini: Float | null = null;
   let marks: { t: number }[] = [];
   let markNear = false;
+  let cut: Crop | null = null;
   let shownSheet: Sheet | null = null;
   let beatAudio: [AudioBuffer, AudioBuffer[]] | null = null;
   const pitchHref = `/pitch?song=${encodeURIComponent(songId)}`;
@@ -498,6 +500,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       void current.toggle(medleyLoaders(playing, () => current.setPlan(medleyPlan(playing))));
       return;
     }
+    if (cut && !player.isPlaying) {
+      const at = player.currentTime();
+      if (at < cut.start - 0.05 || at >= cut.end - 0.2) player.seek(cut.start);
+    }
     void player.toggle(songLoaders());
   }
 
@@ -725,7 +731,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           <div class="wave-wrap"><canvas id="wave" class="wave" aria-hidden="true"></canvas>${medley ? '' : '<div id="marks" class="marks"></div>'}</div>
           <input id="seek" class="seek" type="range" min="0" max="${total}" step="0.01" value="${Math.min(startPosition, total)}" aria-label="Seek" />
           ${medley ? keyStripHtml(medley) : ''}
-          <div class="time-row muted small"><span id="current-time">${formatTime(startPosition)}</span>${medley ? '' : `<button type="button" class="mark-btn" id="mark-button" aria-label="Add marker">${icon(icons.flag, 16)}</button>`}<span id="total-time">${formatTime(total)}</span></div>
+          <div class="time-row muted small"><span id="current-time">${formatTime(startPosition)}</span>${medley ? '' : `<span class="mark-tools"><button type="button" class="mark-btn" id="cut-in" aria-label="Start the song here">${icon(icons.cutIn, 16)}</button><button type="button" class="mark-btn" id="mark-button" aria-label="Add marker">${icon(icons.flag, 16)}</button><button type="button" class="mark-btn" id="cut-out" aria-label="End the song here">${icon(icons.cutOut, 16)}</button></span>`}<span id="total-time">${formatTime(total)}</span></div>
           <div id="player-status" class="muted small" role="status">Ready</div>
           <div id="player-error" class="error" role="alert" hidden></div>
           ${medley ? medleyControlsHtml(medley) : ''}
@@ -811,6 +817,19 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       const t = (event.target as HTMLElement).closest<HTMLElement>('[data-t]')?.dataset.t;
       if (t !== undefined && player) player.seek(Number(t));
     });
+    for (const which of ['in', 'out'] as const) {
+      document.getElementById(`cut-${which}`)?.addEventListener('click', () => {
+        const length = player?.duration || song?.duration || 0;
+        if (!song || !length) return;
+        const at = Math.round((player?.currentTime() ?? 0) * 100) / 100;
+        const now = readCrop(song);
+        // Tapping again on the spot where it is set puts that end back.
+        const start = which === 'in' ? (now && Math.abs(now.start - at) < 1.5 ? 0 : at) : (now?.start ?? 0);
+        const end = which === 'out' ? (now && Math.abs(now.end - at) < 1.5 ? length : at) : (now?.end ?? length);
+        writeCrop(song.id, clampCrop(start, end, length));
+        paintMarks();
+      });
+    }
     document.getElementById('mark-button')?.addEventListener('click', () => {
       const at = Math.round((player?.currentTime() ?? 0) * 10) / 10;
       const before = marks;
@@ -930,9 +949,13 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   function paintMarks(): void {
     const row = document.getElementById('marks');
     const length = player?.duration || song?.duration || 0;
+    cut = song && !medley ? readCrop(song) : null;
+    document.getElementById('cut-in')?.classList.toggle('near', !!cut && cut.start > 0);
+    document.getElementById('cut-out')?.classList.toggle('near', !!cut && !!length && cut.end < length - 0.05);
+    const shade = cut && length ? `<span class="cut" style="left:0;width:${(cut.start / length) * 100}%"></span><span class="cut" style="right:0;width:${(1 - cut.end / length) * 100}%"></span>` : '';
     if (row) {
       row.innerHTML = length
-        ? marks.map((m) => `<button type="button" class="mark" data-t="${m.t}" style="left:${Math.min(100, (m.t / length) * 100)}%" aria-label="Marker at ${formatTime(m.t)}"></button>`).join('')
+        ? shade + marks.map((m) => `<button type="button" class="mark" data-t="${m.t}" style="left:${Math.min(100, (m.t / length) * 100)}%" aria-label="Marker at ${formatTime(m.t)}"></button>`).join('')
         : '';
     }
     nearMarker(Number((document.getElementById('seek') as HTMLInputElement | null)?.value ?? 0));
@@ -981,6 +1004,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         followSection(time);
         follow?.tick(time);
         nearMarker(time);
+        if (cut && player && time >= cut.end) {
+          player.pause();
+          player.seek(cut.start);
+        }
         mini?.time(time, duration || song?.duration || 0);
         if (dragging) return;
         const seek = document.getElementById('seek') as HTMLInputElement | null;

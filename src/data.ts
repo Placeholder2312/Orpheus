@@ -1,4 +1,5 @@
 import { chainFor, medleyId } from './medley';
+import { replaceCrops } from './crop';
 import type { ChordSheet, Accidentals, Medley, OrpheusSet, Song } from './types';
 import type { KeyMode } from './key';
 
@@ -96,8 +97,14 @@ export function parseSet(raw: unknown): OrpheusSet {
       if (times.length) markers[id] = times.map((t) => ({ t }));
     }
   }
+  const crops: Record<string, { start: number; end: number }> = {};
+  if (value.crops && typeof value.crops === 'object') {
+    for (const [id, c] of Object.entries(value.crops as Record<string, { start?: unknown; end?: unknown }>)) {
+      if (typeof c?.start === 'number' && typeof c.end === 'number' && c.start >= 0 && c.end > c.start) crops[id] = { start: c.start, end: c.end };
+    }
+  }
   const analysis = value.analysis && typeof value.analysis === 'object' && !Array.isArray(value.analysis) ? (value.analysis as OrpheusSet['analysis']) : undefined;
-  return { version, accidentals, a4, songs, community, medleys, ...(analysis && Object.keys(analysis).length ? { analysis } : {}), ...(Object.keys(markers).length ? { markers } : {}), ...(Object.keys(chords).length ? { chords } : {}), ...(later.length ? { later } : {}) };
+  return { version, accidentals, a4, songs, community, medleys, ...(Object.keys(crops).length ? { crops } : {}), ...(analysis && Object.keys(analysis).length ? { analysis } : {}), ...(Object.keys(markers).length ? { markers } : {}), ...(Object.keys(chords).length ? { chords } : {}), ...(later.length ? { later } : {}) };
 }
 
 export function normalizeMedley(raw: unknown): Medley | null {
@@ -268,6 +275,7 @@ export async function loadSet(): Promise<{ set: OrpheusSet; offline: boolean; er
       if (!response.ok) throw new AppError(`S-${response.status}`, `Set request failed (${response.status})`);
       const set = parseSet(await response.json());
       saveSavedSet(set);
+      replaceCrops(set.crops ?? {});
       return { set, offline: false };
     } catch (caught) {
       // fall through to the last saved copy, remembering why so the Set screen can say so

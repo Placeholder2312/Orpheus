@@ -3861,6 +3861,20 @@ textarea::placeholder {
   background: var(--text);
 }
 
+.mark-tools {
+  display: inline-flex;
+  align-items: center;
+}
+
+.cut {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--bg);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
 .mark-btn {
   display: grid;
   place-items: center;

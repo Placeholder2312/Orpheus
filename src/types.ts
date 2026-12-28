@@ -70,5 +70,7 @@ export interface OrpheusSet {
   /** Marked points on songs (seconds), shared by everyone. */
   markers?: Record<string, { t: number }[]>;
   /** The beat and heard chords worked out from each song's audio, shared so each song is only analysed once. */
+  /** Where each song starts and stops (seconds), seen on every device. */
+  crops?: Record<string, { start: number; end: number }>;
   analysis?: Record<string, { grid?: Grid; heard?: { seconds: number; heard: [number, string][] } }>;
 }

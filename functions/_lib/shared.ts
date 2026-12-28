@@ -178,6 +178,19 @@ export const MARKERS_KEY = 'markers.json';
 export type Analysis = Record<string, { grid?: unknown; heard?: { seconds: number; heard: [number, string][] } }>;
 export const ANALYSIS_KEY = 'analysis.json';
 
+/** Where each song starts and stops, set by anyone and seen on every device. The recording is never changed. */
+export type Crops = Record<string, { start: number; end: number }>;
+export const CROPS_KEY = 'crops.json';
+
+export async function readCrops(env: Env): Promise<Crops> {
+  try {
+    const parsed = JSON.parse((await env.STORE.get(CROPS_KEY)) ?? '{}') as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Crops) : {};
+  } catch {
+    return {};
+  }
+}
+
 export async function readAnalysis(env: Env): Promise<Analysis> {
   try {
     const parsed = JSON.parse((await env.STORE.get(ANALYSIS_KEY)) ?? '{}') as unknown;

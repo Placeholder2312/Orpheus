@@ -9,6 +9,7 @@ import {
   allSongs,
   songAudioKeys,
 } from './data';
+import { playLength } from './crop';
 import { BOX_GAP, formatTime, layoutSet, type SetView } from './layout';
 import { keyLabel, songKey, songKeyLabel } from './music';
 import { isGuitarMode, setGuitarMode } from './guitar';
@@ -381,9 +382,9 @@ export function mountSet(root: HTMLElement): () => void {
         const savedCheck = songAudioKeys(song).length
           ? `<span class="box-saved" data-song="${esc(song.id)}" title="Saved offline" aria-label="Saved offline" hidden>${icon(icons.check, 16)}</span>`
           : '';
-        return `<a class="song-box" href="/song/${encodeURIComponent(song.id)}" data-nav data-duration="${song.duration > 0 ? song.duration : 0}">
+        return `<a class="song-box" href="/song/${encodeURIComponent(song.id)}" data-nav data-duration="${playLength(song) > 0 ? playLength(song) : 0}">
           <span class="box-top">
-            <span class="box-start" title="Song length">${song.duration > 0 ? formatTime(song.duration) : '–:––'}</span>
+            <span class="box-start" title="Song length">${playLength(song) > 0 ? formatTime(playLength(song)) : '–:––'}</span>
             ${savedCheck}
           </span>
           <span class="box-title">${esc(song.title || 'Untitled')}</span>
@@ -395,7 +396,7 @@ export function mountSet(root: HTMLElement): () => void {
     const community = set.community ?? [];
     const songRow = (song: (typeof community)[number]) => {
         const keyText = songKeyLabel(song, set.accidentals);
-        const meta = [song.duration > 0 ? formatTime(song.duration) : '', keyText !== 'No key' ? keyText : '', song.addedBy ? `added by ${song.addedBy}` : ''].filter(Boolean).join(' · ');
+        const meta = [playLength(song) > 0 ? formatTime(playLength(song)) : '', keyText !== 'No key' ? keyText : '', song.addedBy ? `added by ${song.addedBy}` : ''].filter(Boolean).join(' · ');
         return `<li><a class="home-song" href="/song/${encodeURIComponent(song.id)}" data-nav><span class="home-note" aria-hidden="true">${icon(icons.music, 16)}</span><span class="home-song-text"><span class="community-title">${esc(song.title || 'Untitled')}</span><span class="muted small">${esc(meta)}</span></span>${icon(icons.forward, 18)}</a></li>`;
     };
     const communityList = community.map(songRow).join('');

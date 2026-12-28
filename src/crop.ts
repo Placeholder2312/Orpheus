@@ -29,8 +29,20 @@ export function readCrop(song: Song): Crop | null {
   return { start: c.start, end: duration > 0 ? Math.min(c.end, duration) : c.end };
 }
 
-/** `null` puts the whole song back. */
+/** What the server has is the truth: it is what every device sees. */
+export function replaceCrops(all: Record<string, Crop>): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(all));
+  } catch {
+    // kept only on the server
+  }
+}
+
+/** `null` puts the whole song back, for everyone. */
 export function writeCrop(id: string, crop: Crop | null): void {
+  if (navigator.onLine) {
+    void fetch('/api/crops', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, crop }), signal: AbortSignal.timeout(15000) }).catch(() => undefined);
+  }
   try {
     const all = readAll();
     if (crop) all[id] = crop;
