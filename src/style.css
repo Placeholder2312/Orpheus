@@ -3889,3 +3889,13 @@ textarea::placeholder {
   min-width: 36px;
   text-align: right;
 }
+
+/* While the floating player shows, the chord picker and the end of the page stay clear of it. */
+body:has(.float-player.on) .picker {
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  max-height: calc(100vh - 160px);
+}
+
+body:has(.float-player.on) .page {
+  padding-bottom: 88px;
+}
