@@ -88,10 +88,10 @@ export function chordViewHtml(sheet: Sheet): string {
   const grid = partsHtml(
     sheet.bars,
     (bar) => `<div class="part-name">${esc(bar.label)}</div>`,
-    // A chord carried over from the bar before keeps its space but is not named again.
+    // Repeat a carried chord at the start of each bar so every bar is labelled.
     (i) =>
       segments[i]
-        .map((s) => `<span class="seg${s.name.length > 2 * s.beats ? ' long' : ''}" style="grid-column:span ${s.beats}">${s.held ? '' : esc(s.name)}</span>`)
+        .map((s) => `<span class="seg${s.name.length > 2 * s.beats ? ' long' : ''}" style="grid-column:span ${s.beats}">${esc(s.name)}</span>`)
         .join(''),
   );
   return `${sheet.strum ? `<div class="strum-main">${strumHtml(sheet.strum)}</div>` : ''}${shapes ? `<div class="shapes">${shapes}</div>` : ''}${grid}`;
