@@ -277,7 +277,10 @@ export function mountChordBlock(
     el.innerHTML = `${heading}<p class="label">${filled ? "Filled from the song. Check, then Save." : "Tap a box to add a chord."}</p>
       <div class="capo-slot"></div>
       <div class="place"></div>
-      <button type="button" class="btn small-btn" data-more>${icon(icons.plus, 14)} <span>4 bars</span></button>
+      <div class="grid-tools">
+        <button type="button" class="btn small-btn" data-more>${icon(icons.plus, 14)} <span>4 bars</span></button>
+        <button type="button" class="btn small-btn" data-wipe>${icon(icons.trash, 14)} <span>Clear all</span></button>
+      </div>
       <details class="list-add options"><summary>${icon(icons.plus, 14)} <span>More options</span></summary>
         <div class="meters" role="group" aria-label="Beats in a bar">${METERS.map((n) => `<button type="button" data-meter="${n}">${n} beats</button>`).join("")}</div>
         <div class="main-strum"></div>
@@ -372,6 +375,13 @@ export function mountChordBlock(
         beats = Number(d.meter);
         sheet.bars = withMeter(sheet.bars, beats);
         picked = null;
+      } else if (d.wipe !== undefined) {
+        const written = sheet.bars.some((b) => b.label || b.beats.some(Boolean));
+        if (written && !confirm("Clear every chord and start from scratch?")) return;
+        // the bars stay, so they still line up with the song; nothing is kept until Save
+        sheet.bars = sheet.bars.map(emptyBar);
+        picked = null;
+        naming = null;
       } else if (d.more !== undefined)
         for (let i = 0; i < 4; i++) sheet.bars.push(emptyBar());
       else if (d.at !== undefined) {

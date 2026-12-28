@@ -3418,6 +3418,12 @@ textarea::placeholder {
   background: var(--panel);
 }
 
+.grid-tools {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .picker-head {
   display: flex;
   align-items: center;
