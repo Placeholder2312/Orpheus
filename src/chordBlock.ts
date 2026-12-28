@@ -67,14 +67,13 @@ export function bindExtras(root: ParentNode): void {
 }
 
 /** Bars in part order: a heading where a part is named, then its grid. `bar` draws one bar's insides. */
-function partsHtml(bars: Bar[], heading: (bar: Bar, index: number) => string, bar: (index: number) => { wide: boolean; html: string }): string {
+function partsHtml(bars: Bar[], heading: (bar: Bar, index: number) => string, bar: (index: number) => string): string {
   const meter = bars[0]?.beats.length ?? 4;
   let out = '';
   bars.forEach((item, i) => {
     if (item.label) out += `${i ? '</div>' : ''}${heading(item, i)}`;
     if (item.label || i === 0) out += `<div class="chord-grid meter-${meter}">`;
-    const { wide, html } = bar(i);
-    out += `<div class="bar${wide ? ' wide' : ''}">${html}</div>`;
+    out += `<div class="bar">${bar(i)}</div>`;
   });
   return bars.length ? `${out}</div>` : '';
 }
@@ -89,11 +88,11 @@ export function chordViewHtml(sheet: Sheet): string {
   const grid = partsHtml(
     sheet.bars,
     (bar) => `<div class="part-name">${esc(bar.label)}</div>`,
-    (i) => ({
-      // A name too long for its beats gives the bar a whole row.
-      wide: segments[i].some((s) => s.name.length > 2 * s.beats),
-      html: segments[i].map((s) => `<span class="seg${s.held ? ' held' : ''}" style="grid-column:span ${s.beats}">${esc(s.name)}</span>`).join(''),
-    }),
+    // A chord carried over from the bar before keeps its space but is not named again.
+    (i) =>
+      segments[i]
+        .map((s) => `<span class="seg${s.name.length > 2 * s.beats ? ' long' : ''}" style="grid-column:span ${s.beats}">${s.held ? '' : esc(s.name)}</span>`)
+        .join(''),
   );
   return `${sheet.strum ? `<div class="strum-main">${strumHtml(sheet.strum)}</div>` : ''}${shapes ? `<div class="shapes">${shapes}</div>` : ''}${grid}`;
 }
@@ -212,12 +211,10 @@ export function mountChordBlock(el: HTMLElement, options: ChordBlockOptions): Ch
       place.innerHTML = partsHtml(
         sheet.bars,
         (bar, i) => `<button type="button" class="part-btn" data-part-edit="${i}">${esc(bar.label)}</button>`,
-        (b) => ({
-          wide: false,
-          html: sheet.bars[b].beats
+        (b) =>
+          sheet.bars[b].beats
             .map((name, i) => `<button type="button" class="seg${name ? '' : ' empty'}${picked?.bar === b && picked.beat === i ? ' picked' : ''}" data-at="${b}:${i}" aria-label="Bar ${b + 1} beat ${i + 1}${name ? `, ${esc(name)}` : ''}">${esc(name)}</button>`)
             .join(''),
-        }),
       );
       picker.hidden = !picked && naming === null;
       if (naming !== null) {

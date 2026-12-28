@@ -3315,7 +3315,7 @@ textarea::placeholder {
 }
 
 .bar {
-  flex: 1 1 calc(50% - 2px);
+  flex: 0 0 calc(50% - 2px); /* every bar the same width, also one left alone on a row */
   min-width: 0;
   display: grid;
   gap: 1px;
@@ -3328,7 +3328,6 @@ textarea::placeholder {
 .meter-4 .bar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .meter-6 .bar { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 
-.bar.wide,
 .meter-6 .bar {
   flex-basis: 100%;
 }
@@ -3356,9 +3355,9 @@ textarea::placeholder {
   white-space: nowrap;
 }
 
-/* The same chord still ringing from the bar before. */
-.bar .seg.held {
-  color: var(--muted);
+/* A name too long for its beats is set smaller so the bar keeps its width. */
+.bar .seg.long {
+  font-size: 12px;
 }
 
 .bar button.seg {
