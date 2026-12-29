@@ -1,6 +1,6 @@
 // Guitar mode: finds a song's beat and chords when asked, moves a line through the chord bars as it plays, and keeps the page on it.
 import { canGenerate } from './guitar';
-import { barAt, barStart, detectGrid, gridFromModel, readGrid, startHere, writeGrid, type Grid } from './beats';
+import { barAt, barStart, detectGrid, gridFromModel, readGrid, rescaleBars, startHere, writeGrid, type Grid } from './beats';
 import type { BeatMap } from './beatModel';
 import { readHeard, writeHeard } from './chordHeard';
 import type { Sheet } from './chordModel';
@@ -76,6 +76,8 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
     <div class="timing-menu">
       <p class="muted small"></p>
       <button type="button" data-f="here">Bar 1 starts here</button>
+      <button type="button" data-f="longer">Make bars longer</button>
+      <button type="button" data-f="shorter">Make bars shorter</button>
       <button type="button" data-f="again">Detect again</button>
     </div>`;
   if (!canGenerate()) menu.querySelector<HTMLElement>('[data-f="again"]')!.hidden = true;
@@ -366,6 +368,13 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
       grid = null;
       changed();
       void detect();
+    } else if ((action === 'longer' || action === 'shorter') && grid) {
+      menu.open = false;
+      grid = rescaleBars(grid, action);
+      writeGrid(songId, grid);
+      mark(null);
+      changed();
+      paintRow();
     } else if (action === 'here' && grid) {
       menu.open = false;
       grid = startHere(grid, time());

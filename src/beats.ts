@@ -220,6 +220,23 @@ export function startHere(grid: Grid, time: number): Grid {
   return { ...grid, start: Math.max(0, Math.round((grid.start + Math.round((time - grid.start) / beat) * beat) * 100) / 100) };
 }
 
+/** Fixes a grid the model found at half or double the real tempo: `longer` joins bars in pairs, `shorter` splits each bar in two. */
+export function rescaleBars(grid: Grid, how: 'longer' | 'shorter'): Grid {
+  const up = how === 'shorter';
+  const bpm = Math.round(grid.bpm * (up ? 2 : 0.5) * 1000) / 1000;
+  const round = (n: number): number => Math.round(n * 100) / 100;
+  const old = grid.bars;
+  if (!old?.length) return { ...grid, bpm };
+  let bars: number[];
+  if (up) {
+    const last = old.length > 1 ? old[old.length - 1] - old[old.length - 2] : (60 / grid.bpm) * (grid.meter ?? 4);
+    bars = old.flatMap((b, i) => [b, b + ((old[i + 1] ?? b + last) - b) / 2]).map(round);
+  } else {
+    bars = old.filter((_, i) => i % 2 === 0).map(round);
+  }
+  return { ...grid, bpm, bars, start: bars[0] ?? grid.start };
+}
+
 /** The first beat at or after `time`, for the metronome. Beats before bar 1 are counted back from it; `first` marks beat 1 of a bar. */
 export function nextBeat(grid: Grid, meter: number, time: number): { time: number; first: boolean } {
   const spot = barAt(grid, meter, time);

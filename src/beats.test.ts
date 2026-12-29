@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barAt, barStart, detectGrid, gridFromModel, nextBeat, startHere } from './beats';
+import { barAt, barStart, detectGrid, gridFromModel, nextBeat, rescaleBars, startHere } from './beats';
 
 /** A drum loop: a low thump on every beat (a heavier one on beat 1) and a click on the off-beats. */
 function loop(bpm: number, meter: number, intro: number, seconds = 60) {
@@ -116,5 +116,19 @@ describe('following', () => {
     expect(barAt(bars, 4, 4)).toEqual({ bar: 1, at: 0.4 });
     expect(barAt(bars, 4, 6.75)).toEqual({ bar: 2, at: 0.5 });
     expect(startHere(bars, 5.2)).toEqual({ bpm: 100, start: 5.5, bars: [5.5, 8] });
+  });
+});
+
+describe('rescaleBars', () => {
+  const g = { bpm: 120, start: 1, bars: [1, 3, 5, 7], meter: 4 };
+  it('joins bars in pairs', () => {
+    const r = rescaleBars(g, 'longer');
+    expect(r.bars).toEqual([1, 5]);
+    expect(r.bpm).toBe(60);
+  });
+  it('splits each bar in two', () => {
+    const r = rescaleBars(g, 'shorter');
+    expect(r.bars).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(r.bpm).toBe(240);
   });
 });
