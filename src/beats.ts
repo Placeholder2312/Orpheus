@@ -194,3 +194,21 @@ export function startHere(grid: Grid, time: number): Grid {
   const beat = 60 / grid.bpm;
   return { ...grid, start: Math.max(0, Math.round((grid.start + Math.round((time - grid.start) / beat) * beat) * 100) / 100) };
 }
+
+/** The first beat at or after `time`, for the metronome. Beats before bar 1 are counted back from it; `first` marks beat 1 of a bar. */
+export function nextBeat(grid: Grid, meter: number, time: number): { time: number; first: boolean } {
+  const spot = barAt(grid, meter, time);
+  if (!spot) {
+    const start = barStart(grid, meter, 0);
+    const gap = 60 / grid.bpm;
+    const before = Math.floor((start - time) / gap + 1e-6);
+    return { time: start - before * gap, first: before % meter === 0 };
+  }
+  let bar = spot.bar;
+  for (;;) {
+    const from = barStart(grid, meter, bar);
+    const gap = (barStart(grid, meter, bar + 1) - from) / meter;
+    for (let i = 0; i < meter; i++) if (from + i * gap >= time - 1e-6) return { time: from + i * gap, first: i === 0 };
+    bar++;
+  }
+}
