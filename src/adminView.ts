@@ -9,24 +9,61 @@ import {
   storePassword,
   uploadMp3,
   MAX_MP3_BYTES,
-} from './data';
-import { lazyImport } from './lazy';
-import type { KeyAnalysisResult } from './keyAudio';
-import type { KeyGuess, KeyMode } from './key';
-import { formatTime } from './layout';
-import { findFirstPc } from './practiceGuide';
-import { RootTone } from './tone';
-import { parseCutSeconds, trimMp3 } from './mp3Trim';
-import { baseShift, describeKeyComparison, keyLabel, songKeyLabel } from './music';
-import { PART_LABEL, PART_ORDER, REQUIRED_PART, partsOf, type PartKind } from './parts';
-import type { Accidentals, OrpheusSet, Song } from './types';
-import { errorCode } from './errors';
-import { errorMessage, esc, icon, icons, topBar } from './ui';
-import { createMedleyPanel } from './medleyAdmin';
-import { createBinPanel } from './binView';
+} from "./data";
+import { lazyImport } from "./lazy";
+import type { KeyAnalysisResult } from "./keyAudio";
+import type { KeyGuess, KeyMode } from "./key";
+import { formatTime } from "./layout";
+import { findFirstPc } from "./practiceGuide";
+import { RootTone } from "./tone";
+import { parseCutSeconds, trimMp3 } from "./mp3Trim";
+import {
+  baseShift,
+  describeKeyComparison,
+  keyLabel,
+  songKeyLabel,
+} from "./music";
+import {
+  PART_LABEL,
+  PART_ORDER,
+  REQUIRED_PART,
+  partsOf,
+  type PartKind,
+} from "./parts";
+import type { Accidentals, OrpheusSet, Song } from "./types";
+import { errorCode } from "./errors";
+import { errorMessage, esc, icon, icons, topBar } from "./ui";
+import { createMedleyPanel } from "./medleyAdmin";
+import { createBinPanel } from "./binView";
 
-const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+const SHARP_NAMES = [
+  "C",
+  "C#",
+  "D",
+  "D#",
+  "E",
+  "F",
+  "F#",
+  "G",
+  "G#",
+  "A",
+  "A#",
+  "B",
+];
+const FLAT_NAMES = [
+  "C",
+  "Db",
+  "D",
+  "Eb",
+  "E",
+  "F",
+  "Gb",
+  "G",
+  "Ab",
+  "A",
+  "Bb",
+  "B",
+];
 
 interface UploadState {
   active: boolean;
@@ -52,7 +89,13 @@ interface RowDetection {
 
 /** The stored audio key a saved song holds for one part. */
 function songPartKey(song: Song, kind: PartKind): string {
-  return (kind === 'track' ? song.instrumental : kind === 'vocals' ? song.vocals : song.guitar) ?? '';
+  return (
+    (kind === "track"
+      ? song.instrumental
+      : kind === "vocals"
+        ? song.vocals
+        : song.guitar) ?? ""
+  );
 }
 
 interface Draft {
@@ -78,7 +121,7 @@ interface Draft {
 }
 
 function idleUpload(): UploadState {
-  return { active: false, progress: 0, message: '', error: '' };
+  return { active: false, progress: 0, message: "", error: "" };
 }
 
 function idleUploads(): Record<PartKind, UploadState> {
@@ -91,18 +134,22 @@ function anyUploadActive(draft: Draft): boolean {
 
 /** The stored audio key a draft holds for one part. */
 function draftKey(draft: Draft, kind: PartKind): string {
-  return kind === 'track' ? draft.instrumental : kind === 'vocals' ? draft.vocals : draft.guitar;
+  return kind === "track"
+    ? draft.instrumental
+    : kind === "vocals"
+      ? draft.vocals
+      : draft.guitar;
 }
 
 function setDraftKey(draft: Draft, kind: PartKind, key: string): void {
-  if (kind === 'track') draft.instrumental = key;
-  else if (kind === 'vocals') draft.vocals = key;
+  if (kind === "track") draft.instrumental = key;
+  else if (kind === "vocals") draft.vocals = key;
   else draft.guitar = key;
 }
 
 function parseSingers(text: string): string[] {
   return text
-    .split(',')
+    .split(",")
     .map((name) => name.trim())
     .filter(Boolean);
 }
@@ -113,7 +160,10 @@ function draftToSong(draft: Draft): Song {
     title: draft.title.trim(),
     singers: parseSingers(draft.singersText),
     tonic: draft.tonic,
-    audioTonic: draft.tonic === null || draft.audioTonic === draft.tonic ? null : draft.audioTonic,
+    audioTonic:
+      draft.tonic === null || draft.audioTonic === draft.tonic
+        ? null
+        : draft.audioTonic,
     mode: draft.tonic === null ? null : draft.mode,
     instrumental: draft.instrumental,
     vocals: draft.vocals,
@@ -128,45 +178,56 @@ function draftToSong(draft: Draft): Song {
 
 function missingFields(song: Song): string[] {
   const missing: string[] = [];
-  if (!song.vocals) missing.push('vocals');
-  if (song.tonic === null || song.mode === null) missing.push('key');
-  if (song.singers.length === 0) missing.push('singers');
+  if (!song.vocals) missing.push("vocals");
+  if (song.tonic === null || song.mode === null) missing.push("key");
+  if (song.singers.length === 0) missing.push("singers");
   return missing;
 }
 
 function warningsHtml(song: Song): string {
   return missingFields(song)
-    .map((field) => `<span class="warning">${icon(icons.alert, 14)} Missing ${field}</span>`)
-    .join('');
+    .map(
+      (field) =>
+        `<span class="warning">${icon(icons.alert, 14)} Missing ${field}</span>`,
+    )
+    .join("");
 }
 
 function newId(): string {
-  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
   return `song-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 function noteNames(accidentals: Accidentals): string[] {
-  return accidentals === 'flat' ? FLAT_NAMES : SHARP_NAMES;
+  return accidentals === "flat" ? FLAT_NAMES : SHARP_NAMES;
 }
 
 export function mountAdmin(root: HTMLElement): () => void {
   let alive = true;
   let startTone: RootTone | null = null;
   const medleyPanel = createMedleyPanel(() => password);
-  const binPanel = createBinPanel({ password: () => password, set: () => set, save: (next, message) => commitSet(next, message) });
+  const binPanel = createBinPanel({
+    password: () => password,
+    set: () => set,
+    save: (next, message) => commitSet(next, message),
+  });
   let password = getStoredPassword();
   let set: OrpheusSet | null = null;
   let loading = false;
-  let loadError = '';
+  let loadError = "";
   let offlineCopy = false;
-  let error = '';
-  let notice = '';
+  let error = "";
+  let notice = "";
   let busy = false;
   const openFolds = new Set<string>();
-  type Tab = 'songs' | 'singers' | 'bin' | 'settings';
-  let tab: Tab = 'songs';
+  type Tab = "songs" | "singers" | "bin" | "settings";
+  let tab: Tab = "songs";
   let editing: Draft | null = null;
-  const uploadTokens: Record<PartKind, number> = { vocals: 0, guitar: 0, track: 0 };
+  const uploadTokens: Record<PartKind, number> = {
+    vocals: 0,
+    guitar: 0,
+    track: 0,
+  };
   const cancelUploads = (): void => {
     for (const kind of PART_ORDER) uploadTokens[kind]++;
   };
@@ -185,42 +246,50 @@ export function mountAdmin(root: HTMLElement): () => void {
     return `${song.id}|${kind}|${songPartKey(song, kind)}`;
   }
 
-  function detectionHtml(song: Song, kind: PartKind, current: OrpheusSet): string {
+  function detectionHtml(
+    song: Song,
+    kind: PartKind,
+    current: OrpheusSet,
+  ): string {
     const state = detections.get(detectionId(song, kind));
     const name = PART_LABEL[kind];
     const id = esc(song.id);
     const run = (label: string): string =>
-      `<button type="button" class="btn small-btn" data-action="detect-part" data-id="${id}" data-kind="${kind}" ${busy ? 'disabled' : ''}>${label}</button>`;
-    let result = '';
-    let action = run('Detect key');
+      `<button type="button" class="btn small-btn" data-action="detect-part" data-id="${id}" data-kind="${kind}" ${busy ? "disabled" : ""}>${label}</button>`;
+    let result = "";
+    let action = run("Detect key");
     if (state?.active) {
       result = `<span class="detect-working"><span class="analysis-spinner" aria-hidden="true">${icon(icons.loader, 16)}</span> Analyzing…</span>`;
       action = `<button type="button" class="btn small-btn" data-action="cancel-detect" data-id="${id}" data-kind="${kind}">Cancel</button>`;
     } else if (state?.error) {
       result = `<span class="detect-bad">${esc(state.error)}</span>`;
-      action = run('Try again');
+      action = run("Try again");
     } else if (state?.result) {
       const found = state.result;
-      if (found.status === 'inconclusive') {
+      if (found.status === "inconclusive") {
         const why =
-          found.reason === 'too-short'
-            ? 'clip too short'
-            : found.reason === 'too-quiet'
-              ? 'too quiet'
-              : 'no clear tonal content';
+          found.reason === "too-short"
+            ? "clip too short"
+            : found.reason === "too-quiet"
+              ? "too quiet"
+              : "no clear tonal content";
         result = `<span class="muted">Couldn't tell: ${why}</span>`;
       } else {
         const heard = song.audioTonic ?? song.tonic;
         const compare = describeKeyComparison(
           found.best,
-          heard === null || song.mode === null ? null : { tonic: heard, mode: song.mode },
+          heard === null || song.mode === null
+            ? null
+            : { tonic: heard, mode: song.mode },
           current.accidentals,
         );
         result = `<strong>${esc(keyLabel(found.best, current.accidentals))}</strong> <span class="muted small">· also fits ${esc(keyLabel(found.runnerUp, current.accidentals))} · ${found.confidence} confidence</span>${
-          compare.note ? `<div class="detect-note${compare.mismatch ? ' mismatch' : ''}">${esc(compare.note)}</div>` : ''
+          compare.note
+            ? `<div class="detect-note${compare.mismatch ? " mismatch" : ""}">${esc(compare.note)}</div>`
+            : ""
         }`;
       }
-      action = run('Detect again');
+      action = run("Detect again");
     } else {
       result = '<span class="muted">Not checked yet</span>';
     }
@@ -230,38 +299,41 @@ export function mountAdmin(root: HTMLElement): () => void {
     </div>`;
   }
 
-  function songDetailHtml(song: Song, current: OrpheusSet, index = current.songs.indexOf(song)): string {
+  function songDetailHtml(
+    song: Song,
+    current: OrpheusSet,
+    index = current.songs.indexOf(song),
+  ): string {
     const parts = PART_ORDER.filter((kind) => songPartKey(song, kind));
-    const heard = song.audioTonic !== null && song.audioTonic !== undefined ? noteNames(current.accidentals)[song.audioTonic] : '';
     const detect = parts.length
-      ? `<div class="detect-block"><h4>Detected key</h4>${parts.map((kind) => detectionHtml(song, kind, current)).join('')}</div>`
-      : '';
+      ? `<div class="detect-block"><h4>Detected key</h4>${parts.map((kind) => detectionHtml(song, kind, current)).join("")}</div>`
+      : "";
     const sid = esc(song.id);
-    const title = esc(song.title || 'Untitled');
+    const title = esc(song.title || "Untitled");
     const toolbar = `<div class="song-toolbar">
-      <button type="button" class="btn small-btn primary" data-action="edit" data-id="${sid}" aria-label="Edit ${title}" ${busy ? 'disabled' : ''}>${icon(icons.edit, 16)} <span>Edit</span></button>
-      <button type="button" class="btn small-btn" data-action="up" data-id="${sid}" aria-label="Move ${title} up" ${index <= 0 || busy ? 'disabled' : ''}>${icon(icons.up, 16)} <span>Up</span></button>
-      <button type="button" class="btn small-btn" data-action="down" data-id="${sid}" aria-label="Move ${title} down" ${index >= current.songs.length - 1 || busy ? 'disabled' : ''}>${icon(icons.down, 16)} <span>Down</span></button>
-      <button type="button" class="btn small-btn" data-action="hide" data-id="${sid}" aria-label="Save ${title} for later" ${busy ? 'disabled' : ''}>${icon(icons.pause, 16)} <span>Later</span></button>
-      <button type="button" class="btn small-btn danger" data-action="delete" data-id="${sid}" aria-label="Delete ${title}" ${busy ? 'disabled' : ''}>${icon(icons.trash, 16)} <span>Delete</span></button>
+      <button type="button" class="btn small-btn primary" data-action="edit" data-id="${sid}" aria-label="Edit ${title}" ${busy ? "disabled" : ""}>${icon(icons.edit, 16)} <span>Edit</span></button>
+      <button type="button" class="btn small-btn" data-action="up" data-id="${sid}" aria-label="Move ${title} up" ${index <= 0 || busy ? "disabled" : ""}>${icon(icons.up, 16)} <span>Up</span></button>
+      <button type="button" class="btn small-btn" data-action="down" data-id="${sid}" aria-label="Move ${title} down" ${index >= current.songs.length - 1 || busy ? "disabled" : ""}>${icon(icons.down, 16)} <span>Down</span></button>
+      <button type="button" class="btn small-btn" data-action="hide" data-id="${sid}" aria-label="Save ${title} for later" ${busy ? "disabled" : ""}>${icon(icons.pause, 16)} <span>Later</span></button>
+      <button type="button" class="btn small-btn danger" data-action="delete" data-id="${sid}" aria-label="Delete ${title}" ${busy ? "disabled" : ""}>${icon(icons.trash, 16)} <span>Delete</span></button>
     </div>`;
     const more = parts.length
-      ? `<details class="fold" data-fold="files-${sid}"${openFolds.has(`files-${song.id}`) ? ' open' : ''}><summary>MP3 files</summary>${downloadsHtml(song)}${detect}</details>`
-      : '';
+      ? `<details class="fold" data-fold="files-${sid}"${openFolds.has(`files-${song.id}`) ? " open" : ""}><summary>MP3 files</summary>${downloadsHtml(song)}${detect}</details>`
+      : "";
     return `<div class="song-detail" id="detail-${sid}">${toolbar}${more}</div>`;
   }
 
   function refreshDetections(songId: string): void {
     if (!alive || !set) return;
     const song = set.songs.find((item) => item.id === songId);
-    const panel = Array.from(root.querySelectorAll<HTMLElement>('.song-detail')).find(
-      (el) => el.id === `detail-${songId}`,
-    );
+    const panel = Array.from(
+      root.querySelectorAll<HTMLElement>(".song-detail"),
+    ).find((el) => el.id === `detail-${songId}`);
     if (!song || !panel) return;
     panel.outerHTML = songDetailHtml(song, set);
-    const fresh = Array.from(root.querySelectorAll<HTMLElement>('.song-detail')).find(
-      (el) => el.id === `detail-${songId}`,
-    );
+    const fresh = Array.from(
+      root.querySelectorAll<HTMLElement>(".song-detail"),
+    ).find((el) => el.id === `detail-${songId}`);
     if (fresh) {
       attachSetActions(fresh);
       bindDetectActions(fresh);
@@ -269,19 +341,23 @@ export function mountAdmin(root: HTMLElement): () => void {
   }
 
   function bindDetectActions(scope: ParentNode): void {
-    scope.querySelectorAll<HTMLButtonElement>('[data-action="detect-part"], [data-action="cancel-detect"]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const id = button.dataset.id;
-        const kind = button.dataset.kind as PartKind | undefined;
-        const song = set?.songs.find((item) => item.id === id);
-        if (!song || !kind) return;
-        if (button.dataset.action === 'cancel-detect') {
-          detectControllers.get(detectionId(song, kind))?.abort();
-          return;
-        }
-        startDetection(song, kind);
+    scope
+      .querySelectorAll<HTMLButtonElement>(
+        '[data-action="detect-part"], [data-action="cancel-detect"]',
+      )
+      .forEach((button) => {
+        button.addEventListener("click", () => {
+          const id = button.dataset.id;
+          const kind = button.dataset.kind as PartKind | undefined;
+          const song = set?.songs.find((item) => item.id === id);
+          if (!song || !kind) return;
+          if (button.dataset.action === "cancel-detect") {
+            detectControllers.get(detectionId(song, kind))?.abort();
+            return;
+          }
+          startDetection(song, kind);
+        });
       });
-    });
   }
 
   function startDetection(song: Song, kind: PartKind): void {
@@ -291,16 +367,28 @@ export function mountAdmin(root: HTMLElement): () => void {
     if (detections.get(id)?.active) return;
     const controller = new AbortController();
     detectControllers.set(id, controller);
-    detections.set(id, { active: true, result: null, error: '' });
+    detections.set(id, { active: true, result: null, error: "" });
     refreshDetections(song.id);
     void (async () => {
       try {
-        const [bytes, client] = await Promise.all([fetchAudioBytes(storageKey), lazyImport(() => import('./keyAudioClient'))]);
-        const result = await client.analyzeAudioBytes(bytes, { a4: set?.a4 ?? 440, signal: controller.signal });
-        detections.set(id, { active: false, result, error: '' });
+        const [bytes, client] = await Promise.all([
+          fetchAudioBytes(storageKey),
+          lazyImport(() => import("./keyAudioClient")),
+        ]);
+        const result = await client.analyzeAudioBytes(bytes, {
+          a4: set?.a4 ?? 440,
+          signal: controller.signal,
+        });
+        detections.set(id, { active: false, result, error: "" });
       } catch (caught) {
-        if (caught instanceof DOMException && caught.name === 'AbortError') detections.delete(id);
-        else detections.set(id, { active: false, result: null, error: `Couldn't analyze this audio. [${errorCode(caught)}] ${caught instanceof Error ? caught.message.slice(0, 120) : ''}` });
+        if (caught instanceof DOMException && caught.name === "AbortError")
+          detections.delete(id);
+        else
+          detections.set(id, {
+            active: false,
+            result: null,
+            error: `Couldn't analyze this audio. [${errorCode(caught)}] ${caught instanceof Error ? caught.message.slice(0, 120) : ""}`,
+          });
       } finally {
         detectControllers.delete(id);
         refreshDetections(song.id);
@@ -316,32 +404,38 @@ export function mountAdmin(root: HTMLElement): () => void {
   }
 
   function analysisStatusHtml(draft: Draft, current: OrpheusSet): string {
-    if (!analysis) return '';
+    if (!analysis) return "";
     if (analysis.active) {
       return `<div class="analysis-line analyzing"><span class="analysis-spinner" aria-hidden="true">${icon(icons.loader, 16)}</span><span>Analyzing…</span></div>`;
     }
-    if (analysis.error) return `<div class="analysis-line">${esc(analysis.error)}</div>`;
+    if (analysis.error)
+      return `<div class="analysis-line">${esc(analysis.error)}</div>`;
     const result = analysis.result;
-    if (!result) return '';
-    if (result.status === 'inconclusive') {
+    if (!result) return "";
+    if (result.status === "inconclusive") {
       const detail =
-        result.reason === 'too-short'
-          ? 'the clip is too short'
-          : result.reason === 'too-quiet'
-            ? 'it is too quiet'
-            : 'not enough clear tonal content';
+        result.reason === "too-short"
+          ? "the clip is too short"
+          : result.reason === "too-quiet"
+            ? "it is too quiet"
+            : "not enough clear tonal content";
       return `<div class="analysis-line">Couldn't tell — ${detail}.</div>`;
     }
     const detected = keyLabel(result.best, current.accidentals);
-    const runnerUp = keyLabel(result.runnerUp, current.accidentals);
     // The analysis hears the MP3, so compare it with the key the MP3 is in, not the performance key.
     const heardTonic = draft.audioTonic ?? draft.tonic;
-    const draftKey: KeyGuess | null = heardTonic === null ? null : { tonic: heardTonic, mode: draft.mode };
-    const comparison = describeKeyComparison(result.best, draftKey, current.accidentals);
-    const sourcePrefix = analysis.source === 'track' ? '' : `${PART_LABEL[analysis.source]} · `;
+    const draftKey: KeyGuess | null =
+      heardTonic === null ? null : { tonic: heardTonic, mode: draft.mode };
+    const comparison = describeKeyComparison(
+      result.best,
+      draftKey,
+      current.accidentals,
+    );
+    const sourcePrefix =
+      analysis.source === "track" ? "" : `${PART_LABEL[analysis.source]} · `;
     return `<div class="analysis-result">
       <div class="analysis-line">${sourcePrefix}<strong>${esc(detected)}</strong> <span class="muted">· ${result.confidence}</span></div>
-      ${comparison.note ? `<div class="analysis-note${comparison.mismatch ? ' mismatch' : ''}">${esc(comparison.note)}</div>` : ''}
+      ${comparison.note ? `<div class="analysis-note${comparison.mismatch ? " mismatch" : ""}">${esc(comparison.note)}</div>` : ""}
     </div>`;
   }
 
@@ -349,15 +443,15 @@ export function mountAdmin(root: HTMLElement): () => void {
     if (analysis?.active) {
       return `<button type="button" class="btn small-btn analysis-btn" data-action="cancel-analysis">Cancel</button>`;
     }
-    const disabled = busy || anyUploadActive(draft) ? 'disabled' : '';
-    if (!draft.instrumental && !draft.vocals && !draft.guitar) return '';
+    const disabled = busy || anyUploadActive(draft) ? "disabled" : "";
+    if (!draft.instrumental && !draft.vocals && !draft.guitar) return "";
     return `<button type="button" class="btn small-btn analysis-btn" data-action="check-key" ${disabled}>Check key</button>`;
   }
 
   function analysisHtml(draft: Draft, current: OrpheusSet): string {
     const status = analysisStatusHtml(draft, current);
     const actions = analysisActionsHtml(draft);
-    return `<div class="key-analysis" id="key-analysis"${status || actions ? '' : ' hidden'}>
+    return `<div class="key-analysis" id="key-analysis"${status || actions ? "" : " hidden"}>
       <div class="analysis-status" id="analysis-status" role="status" aria-live="polite" aria-atomic="true">${status}</div>
       <div class="analysis-actions" id="analysis-actions">${actions}</div>
     </div>`;
@@ -365,9 +459,9 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   function refreshAnalysis(): void {
     if (!alive) return;
-    const holder = document.getElementById('key-analysis');
-    const statusEl = document.getElementById('analysis-status');
-    const actionsEl = document.getElementById('analysis-actions');
+    const holder = document.getElementById("key-analysis");
+    const statusEl = document.getElementById("analysis-status");
+    const actionsEl = document.getElementById("analysis-actions");
     if (!holder || !statusEl || !actionsEl || !editing || !set) return;
     const status = analysisStatusHtml(editing, set);
     const actions = analysisActionsHtml(editing);
@@ -378,28 +472,38 @@ export function mountAdmin(root: HTMLElement): () => void {
   }
 
   function handleAnalysisAction(action: string): boolean {
-    if (action === 'cancel-analysis') {
+    if (action === "cancel-analysis") {
       if (!analysis?.active) return true;
       clearAnalysis();
       refreshAnalysis();
       return true;
     }
-    if (action !== 'check-key') return false;
+    if (action !== "check-key") return false;
     if (!editing || !set || busy) return true;
     const draft = editing;
-    const parts = (['instrumental', 'guitar', 'vocals'] as const)
-      .map((field) => ({ key: draft[field], weight: field === 'vocals' ? 0.5 : 1 }))
+    const parts = (["instrumental", "guitar", "vocals"] as const)
+      .map((field) => ({
+        key: draft[field],
+        weight: field === "vocals" ? 0.5 : 1,
+      }))
       .filter((part): part is { key: string; weight: number } => !!part.key);
     if (parts.length === 0) return true;
-    startAnalysis(draft, 'track', async () => {
+    startAnalysis(draft, "track", async () => {
       // A recording that cannot be loaded is skipped; the others still give an answer.
       const loaded = await Promise.allSettled(
-        parts.map(async (part) => ({ bytes: await fetchAudioBytes(part.key), weight: part.weight })),
+        parts.map(async (part) => ({
+          bytes: await fetchAudioBytes(part.key),
+          weight: part.weight,
+        })),
       );
-      const ok = loaded.flatMap((item) => (item.status === 'fulfilled' ? [item.value] : []));
+      const ok = loaded.flatMap((item) =>
+        item.status === "fulfilled" ? [item.value] : [],
+      );
       if (ok.length === 0) {
-        const first = loaded.find((item): item is PromiseRejectedResult => item.status === 'rejected');
-        throw first?.reason ?? new Error('No audio could be loaded.');
+        const first = loaded.find(
+          (item): item is PromiseRejectedResult => item.status === "rejected",
+        );
+        throw first?.reason ?? new Error("No audio could be loaded.");
       }
       return ok;
     });
@@ -412,7 +516,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         '[data-action="check-key"], [data-action="check-vocals"], [data-action="check-guitar"], [data-action="cancel-analysis"]',
       )
       .forEach((button) => {
-        button.addEventListener('click', () => {
+        button.addEventListener("click", () => {
           const action = button.dataset.action;
           if (action) handleAnalysisAction(action);
         });
@@ -429,28 +533,37 @@ export function mountAdmin(root: HTMLElement): () => void {
     const token = ++analysisToken;
     const controller = new AbortController();
     analysisController = controller;
-    analysis = { active: true, source, result: null, error: '' };
+    analysis = { active: true, source, result: null, error: "" };
     refreshAnalysis();
     void (async () => {
-      const isCurrent = () => alive && editing === draft && token === analysisToken;
+      const isCurrent = () =>
+        alive && editing === draft && token === analysisToken;
       try {
-        const [parts, client] = await Promise.all([loadParts(), lazyImport(() => import('./keyAudioClient'))]);
+        const [parts, client] = await Promise.all([
+          loadParts(),
+          lazyImport(() => import("./keyAudioClient")),
+        ]);
         if (!isCurrent()) return;
         const result = await client.analyzeParts(parts, {
           a4: set?.a4 ?? 440,
           signal: controller.signal,
         });
         if (!isCurrent()) return;
-        analysis = { active: false, source, result, error: '' };
+        analysis = { active: false, source, result, error: "" };
         analysisController = null;
         refreshAnalysis();
       } catch (caught) {
         if (!isCurrent()) return;
         analysisController = null;
-        if (caught instanceof DOMException && caught.name === 'AbortError') {
+        if (caught instanceof DOMException && caught.name === "AbortError") {
           analysis = null;
         } else {
-          analysis = { active: false, source, result: null, error: `Couldn't analyze this audio. [${errorCode(caught)}] ${caught instanceof Error ? caught.message.slice(0, 120) : ''}` };
+          analysis = {
+            active: false,
+            source,
+            result: null,
+            error: `Couldn't analyze this audio. [${errorCode(caught)}] ${caught instanceof Error ? caught.message.slice(0, 120) : ""}`,
+          };
         }
         refreshAnalysis();
       }
@@ -459,24 +572,27 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   function render(): void {
     if (!alive) return;
-    const status = `${offlineCopy ? '<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>Offline · showing your saved set. Connect to save changes.</span></div>' : ''}
-      ${loadError ? `<div class="error">${icon(icons.alert, 16)} ${esc(loadError)}</div>` : ''}`;
-    let body = '';
-    if (loading) body = `<section class="card row muted">${icon(icons.loader)} Loading set…</section>`;
-    else if (!set) body = `<section class="card"><h2>Trainer sign in</h2>${passwordForm('Sign in')}</section>`;
+    const status = `${offlineCopy ? '<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>Offline · showing your saved set. Connect to save changes.</span></div>' : ""}
+      ${loadError ? `<div class="error">${icon(icons.alert, 16)} ${esc(loadError)}</div>` : ""}`;
+    let body = "";
+    if (loading)
+      body = `<section class="card row muted">${icon(icons.loader)} Loading set…</section>`;
+    else if (!set)
+      body = `<section class="card"><h2>Trainer sign in</h2>${passwordForm("Sign in")}</section>`;
     else body = renderSet(set);
 
-    root.innerHTML = topBar('admin') + `<main class="page admin-page">${status}${body}</main>`;
+    root.innerHTML =
+      topBar("admin") + `<main class="page admin-page">${status}${body}</main>`;
     attachPasswordForm();
 
     if (!set) return;
     attachSetActions();
-    const slot = root.querySelector('#medley-slot');
+    const slot = root.querySelector("#medley-slot");
     if (slot && set) {
       slot.replaceWith(medleyPanel.element); // the same node each time, so uploads in progress survive
       medleyPanel.update(set.songs);
     }
-    const bin = root.querySelector('#bin-slot');
+    const bin = root.querySelector("#bin-slot");
     if (bin) {
       binPanel.element.open = true; // the tab is the fold
       bin.replaceWith(binPanel.element);
@@ -487,69 +603,74 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   function renderSet(current: OrpheusSet): string {
     const accidentalButton = (value: Accidentals, label: string) =>
-      `<button type="button" class="${current.accidentals === value ? 'primary' : ''}" data-action="accidentals" data-value="${value}" ${busy ? 'disabled' : ''}>${label}</button>`;
+      `<button type="button" class="${current.accidentals === value ? "primary" : ""}" data-action="accidentals" data-value="${value}" ${busy ? "disabled" : ""}>${label}</button>`;
     const items = current.songs
       .map((song, index) => {
         const html = renderSongItem(song, index, current);
         if (index >= current.songs.length - 1) return html;
         const linked = song.transition;
-        const next = current.songs[index + 1].title || 'Untitled';
-        return `${html}<li class="link-row${linked ? ' on' : ''}"><button type="button" class="mashup-link" data-action="link" data-id="${esc(song.id)}" aria-pressed="${linked}" aria-label="${linked ? 'Linked as a mashup with' : 'Link as a mashup with'} ${esc(next)}${linked ? '. Tap to unlink' : ''}" ${busy ? 'disabled' : ''}>${icon(icons.link, 16)}<span>${linked ? 'Linked' : 'Link'}</span></button><button type="button" class="mashup-link break-btn${song.breakAfter ? ' on' : ''}" data-action="break" data-id="${esc(song.id)}" aria-pressed="${song.breakAfter === true}" aria-label="${song.breakAfter ? 'Break after this song. Tap to remove' : 'Add a break after this song'}" ${busy ? 'disabled' : ''}>${icon(icons.pause, 16)}<span>Break</span></button>${song.breakAfter ? `<input class="break-label" data-break-label="${esc(song.id)}" maxlength="20" placeholder="Break" value="${esc(song.breakLabel ?? '')}" aria-label="Break name, for example Interval" ${busy ? 'disabled' : ''} />` : ''}</li>`;
+        const next = current.songs[index + 1].title || "Untitled";
+        return `${html}<li class="link-row${linked ? " on" : ""}"><button type="button" class="mashup-link" data-action="link" data-id="${esc(song.id)}" aria-pressed="${linked}" aria-label="${linked ? "Mashup with" : "Make a mashup with"} ${esc(next)}${linked ? ". Tap to unlink" : ""}" ${busy ? "disabled" : ""}>${icon(icons.link, 16)}<span>Mashup</span></button><button type="button" class="mashup-link break-btn${song.breakAfter ? " on" : ""}" data-action="break" data-id="${esc(song.id)}" aria-pressed="${song.breakAfter === true}" aria-label="${song.breakAfter ? "Break after this song. Tap to remove" : "Add a break after this song"}" ${busy ? "disabled" : ""}>${icon(icons.pause, 16)}<span>Break</span></button>${song.breakAfter ? `<input class="break-label" data-break-label="${esc(song.id)}" maxlength="20" placeholder="Break" value="${esc(song.breakLabel ?? "")}" aria-label="Break name, for example Interval" ${busy ? "disabled" : ""} />` : ""}</li>`;
       })
-      .join('');
+      .join("");
 
-    const messages = `${notice ? `<div class="notice" role="status">${icon(icons.check, 16)} ${esc(notice)}</div>` : ''}
-      ${error ? `<div class="error" role="alert">${icon(icons.alert, 16)} ${esc(error)}</div>` : ''}`;
+    const messages = `${notice ? `<div class="notice" role="status">${icon(icons.check, 16)} ${esc(notice)}</div>` : ""}
+      ${error ? `<div class="error" role="alert">${icon(icons.alert, 16)} ${esc(error)}</div>` : ""}`;
 
     // Adding or editing takes the whole screen, so there is one thing to do.
-    if (editing) return `${messages}<section class="card">${renderEditor(current)}</section>`;
+    if (editing)
+      return `${messages}<section class="card">${renderEditor(current)}</section>`;
 
     const community = current.community?.length ?? 0;
-    const tabButton = (value: Tab, label: string, image: (typeof icons)[keyof typeof icons]) =>
+    const tabButton = (
+      value: Tab,
+      label: string,
+      image: (typeof icons)[keyof typeof icons],
+    ) =>
       `<button type="button" class="admin-tab" data-action="tab" data-value="${value}" aria-current="${tab === value}">${icon(image, 20)}<span>${label}</span></button>`;
     const tabs = `<nav class="admin-tabs" aria-label="Dashboard sections">
-      ${tabButton('songs', 'Songs', icons.set)}
-      ${tabButton('singers', community ? `Singers (${community})` : 'Singers', icons.singers)}
-      ${tabButton('bin', 'Bin', icons.trash)}
-      ${tabButton('settings', 'Settings', icons.admin)}
+      ${tabButton("songs", "Songs", icons.set)}
+      ${tabButton("singers", community ? `Singers (${community})` : "Singers", icons.singers)}
+      ${tabButton("bin", "Bin", icons.trash)}
+      ${tabButton("settings", "Settings", icons.admin)}
     </nav>`;
 
-    let content = '';
-    if (tab === 'songs') {
+    let content = "";
+    if (tab === "songs") {
       content = `<section class="card">
         <div class="section-head">
           <div>
             <h2>Songs</h2>
           </div>
-          <button type="button" class="primary" data-action="add" ${busy ? 'disabled' : ''}>${icon(icons.plus)} Add song</button>
+          <button type="button" class="primary" data-action="add" ${busy ? "disabled" : ""}>${icon(icons.plus)} Add song</button>
         </div>
         ${current.songs.length ? `<ul class="song-list">${items}</ul>` : '<div class="empty muted">No songs yet. Add the first one.</div>'}
       </section>
       ${laterHtml(current)}
       <div id="medley-slot"></div>`;
-    } else if (tab === 'singers') content = communityCard(current);
-    else if (tab === 'bin') content = '<div id="bin-slot"></div>';
+    } else if (tab === "singers") content = communityCard(current);
+    else if (tab === "bin") content = '<div id="bin-slot"></div>';
     else {
       content = `<section class="card">
         <h2>Notes and tuning</h2>
         <div class="field">
           <span class="label">Note names</span>
           <div class="pair">
-            ${accidentalButton('sharp', 'Sharp ♯')}
-            ${accidentalButton('flat', 'Flat ♭')}
+            ${accidentalButton("sharp", "Sharp ♯")}
+            ${accidentalButton("flat", "Flat ♭")}
           </div>
         </div>
         <div class="field">
           <label class="label" for="a4-input">Tuning (A4, Hz)</label>
           <div class="a4-row">
-            <input id="a4-input" type="number" min="400" max="470" step="0.1" inputmode="decimal" value="${esc(String(current.a4))}" ${busy ? 'disabled' : ''} />
-            <button type="button" data-action="save-a4" ${busy ? 'disabled' : ''}>Save</button>
+            <input id="a4-input" type="number" min="400" max="470" step="0.1" inputmode="decimal" value="${esc(String(current.a4))}" ${busy ? "disabled" : ""} />
+            <button type="button" data-action="save-a4" ${busy ? "disabled" : ""}>Save</button>
           </div>
         </div>
       </section>
       <section class="card">
         <h2>Password</h2>
-        ${passwordForm('Use this password')}
+        ${passwordForm("Use this password")}
       </section>`;
     }
     return `${tabs}${messages}${content}`;
@@ -569,103 +690,142 @@ export function mountAdmin(root: HTMLElement): () => void {
     const songs = current.community ?? [];
     const items = songs
       .map(
-        (song) => `<li class="song-item singer-item"><div class="song-info"><div class="song-title">${esc(song.title || 'Untitled')}</div><div class="muted small">${esc([song.addedBy ? `added by ${song.addedBy}` : '', song.duration > 0 ? formatTime(song.duration) : ''].filter(Boolean).join(' · '))}</div></div><button type="button" class="btn small-btn danger" data-action="remove-community" data-id="${esc(song.id)}" ${busy ? 'disabled' : ''}>${icon(icons.trash, 16)} Remove</button></li>`,
+        (song) =>
+          `<li class="song-item singer-item"><div class="song-info"><div class="song-title">${esc(song.title || "Untitled")}</div><div class="muted small">${esc([song.addedBy ? `added by ${song.addedBy}` : "", song.duration > 0 ? formatTime(song.duration) : ""].filter(Boolean).join(" · "))}</div></div><button type="button" class="btn small-btn danger" data-action="remove-community" data-id="${esc(song.id)}" ${busy ? "disabled" : ""}>${icon(icons.trash, 16)} Remove</button></li>`,
       )
-      .join('');
+      .join("");
     return `<section class="card"><h2>Singers' songs</h2>${items ? `<ul class="song-list">${items}</ul>` : '<div class="empty muted">None yet.</div>'}</section>`;
   }
 
   /** One button per MP3 of the song, saved under a readable name. */
   function downloadsHtml(song: Song): string {
     const links = PART_ORDER.filter((kind) => songPartKey(song, kind))
-      .map((kind) => `<a class="btn small-btn" href="${esc(audioUrl(songPartKey(song, kind)))}" download="${esc(`${song.title || 'Untitled'} - ${PART_LABEL[kind]}.mp3`)}">${icon(icons.download, 16)} <span>${PART_LABEL[kind]}</span></a>`)
-      .join('');
-    return links ? `<div class="download-block"><h4>Download MP3</h4><div class="download-row" role="group" aria-label="Download MP3 files">${links}</div></div>` : '';
+      .map(
+        (kind) =>
+          `<a class="btn small-btn" href="${esc(audioUrl(songPartKey(song, kind)))}" download="${esc(`${song.title || "Untitled"} - ${PART_LABEL[kind]}.mp3`)}">${icon(icons.download, 16)} <span>${PART_LABEL[kind]}</span></a>`,
+      )
+      .join("");
+    return links
+      ? `<div class="download-block"><h4>Download MP3</h4><div class="download-row" role="group" aria-label="Download MP3 files">${links}</div></div>`
+      : "";
   }
 
   function laterHtml(current: OrpheusSet): string {
     const songs = current.later ?? [];
-    if (!songs.length) return '';
+    if (!songs.length) return "";
     const rows = songs
       .map(
-        (song) => `<li class="song-item singer-item"><div class="song-info"><div class="song-title">${esc(song.title || 'Untitled')}</div></div><button type="button" class="btn small-btn" data-action="unhide" data-id="${esc(song.id)}" aria-label="Put ${esc(song.title || 'Untitled')} back in the set" ${busy ? 'disabled' : ''}>${icon(icons.plus, 16)} <span>Put back</span></button></li>`,
+        (song) =>
+          `<li class="song-item singer-item"><div class="song-info"><div class="song-title">${esc(song.title || "Untitled")}</div></div><button type="button" class="btn small-btn" data-action="unhide" data-id="${esc(song.id)}" aria-label="Put ${esc(song.title || "Untitled")} back in the set" ${busy ? "disabled" : ""}>${icon(icons.plus, 16)} <span>Put back</span></button></li>`,
       )
-      .join('');
-    return `<section class="card"><details class="fold" data-fold="later"${openFolds.has('later') ? ' open' : ''}><summary>Saved for later (${songs.length})</summary><ul class="song-list">${rows}</ul></details></section>`;
+      .join("");
+    return `<section class="card"><details class="fold" data-fold="later"${openFolds.has("later") ? " open" : ""}><summary>Saved for later (${songs.length})</summary><ul class="song-list">${rows}</ul></details></section>`;
   }
 
-  function renderSongItem(song: Song, index: number, current: OrpheusSet): string {
+  function renderSongItem(
+    song: Song,
+    index: number,
+    current: OrpheusSet,
+  ): string {
     const warnings = warningsHtml(song);
-    const title = song.title || 'Untitled';
+    const title = song.title || "Untitled";
     const open = expanded.has(song.id);
-    const length = song.duration > 0 ? formatTime(song.duration) : partsOf(song).length ? 'length missing' : 'no audio';
-    const meta = [songKeyLabel(song, current.accidentals), length].join(' · ');
-    return `<li class="song-item${open ? ' open' : ''}">
+    const length =
+      song.duration > 0
+        ? formatTime(song.duration)
+        : partsOf(song).length
+          ? "length missing"
+          : "no audio";
+    const meta = [songKeyLabel(song, current.accidentals), length].join(" · ");
+    return `<li class="song-item${open ? " open" : ""}">
       <button type="button" class="song-toggle" data-action="toggle-song" data-id="${esc(song.id)}" aria-expanded="${open}" aria-controls="detail-${esc(song.id)}">
         <span class="song-number" aria-hidden="true">${index + 1}</span>
         <span class="song-info">
           <span class="song-title">${esc(title)}</span>
           <span class="muted small song-meta">${esc(meta)}</span>
-          ${warnings ? `<span class="warnings">${warnings}</span>` : ''}
+          ${warnings ? `<span class="warnings">${warnings}</span>` : ""}
         </span>
         <span class="song-chevron" aria-hidden="true">${icon(icons.down, 20)}</span>
       </button>
-      ${open ? songDetailHtml(song, current) : ''}
+      ${open ? songDetailHtml(song, current) : ""}
     </li>`;
   }
 
   /** The first note singers practise, shown as it sounds in the performance key. */
-  function startNoteHtml(draft: Draft, names: readonly string[], disabled: string): string {
+  function startNoteHtml(
+    draft: Draft,
+    names: readonly string[],
+    disabled: string,
+  ): string {
     const shift = baseShift(draftToSong(draft));
-    const shown = draft.startPc === undefined ? -1 : (((draft.startPc + shift) % 12) + 12) % 12;
+    const shown =
+      draft.startPc === undefined
+        ? -1
+        : (((draft.startPc + shift) % 12) + 12) % 12;
     const options = ['<option value="">Automatic</option>']
-      .concat(names.map((name, i) => `<option value="${i}"${shown === i ? ' selected' : ''}>${name}</option>`))
-      .join('');
+      .concat(
+        names.map(
+          (name, i) =>
+            `<option value="${i}"${shown === i ? " selected" : ""}>${name}</option>`,
+        ),
+      )
+      .join("");
     return `<label class="field">
         <span class="label">First note sung (for Practice)</span>
         <select id="f-start" ${disabled}>${options}</select>
       </label>
       <div class="pair">
-        <button type="button" class="btn" id="start-find" ${draft.vocals ? disabled : 'disabled'}>Find from vocals</button>
-        <button type="button" class="btn" id="start-play" ${shown < 0 ? 'disabled' : ''}>${icon(icons.volume, 16)} Play it</button>
+        <button type="button" class="btn" id="start-find" ${draft.vocals ? disabled : "disabled"}>Find from vocals</button>
+        <button type="button" class="btn" id="start-play" ${shown < 0 ? "disabled" : ""}>${icon(icons.volume, 16)} Play it</button>
       </div>`;
   }
 
   /** Shows the stored first note as it sounds in the current performance key. */
   function showStartNote(draft: Draft): void {
-    const select = root.querySelector<HTMLSelectElement>('#f-start');
-    const play = root.querySelector<HTMLButtonElement>('#start-play');
+    const select = root.querySelector<HTMLSelectElement>("#f-start");
+    const play = root.querySelector<HTMLButtonElement>("#start-play");
     if (!select) return;
     const shift = baseShift(draftToSong(draft));
-    select.value = draft.startPc === undefined ? '' : String((((draft.startPc + shift) % 12) + 12) % 12);
-    if (play) play.disabled = select.value === '';
+    select.value =
+      draft.startPc === undefined
+        ? ""
+        : String((((draft.startPc + shift) % 12) + 12) % 12);
+    if (play) play.disabled = select.value === "";
   }
 
   function attachStartNote(draft: Draft): void {
-    const select = root.querySelector<HTMLSelectElement>('#f-start');
-    const play = root.querySelector<HTMLButtonElement>('#start-play');
-    const find = root.querySelector<HTMLButtonElement>('#start-find');
-    const shown = (): number => (select && select.value !== '' ? Number(select.value) : -1);
-    select?.addEventListener('change', () => {
+    const select = root.querySelector<HTMLSelectElement>("#f-start");
+    const play = root.querySelector<HTMLButtonElement>("#start-play");
+    const find = root.querySelector<HTMLButtonElement>("#start-find");
+    const shown = (): number =>
+      select && select.value !== "" ? Number(select.value) : -1;
+    select?.addEventListener("change", () => {
       const shift = baseShift(draftToSong(draft));
-      draft.startPc = shown() < 0 ? undefined : (((shown() - shift) % 12) + 12) % 12;
+      draft.startPc =
+        shown() < 0 ? undefined : (((shown() - shift) % 12) + 12) % 12;
       if (play) play.disabled = shown() < 0;
     });
-    play?.addEventListener('click', () => {
+    play?.addEventListener("click", () => {
       if (shown() < 0) return;
       startTone ??= new RootTone();
       const tone = startTone;
-      void tone.start((set?.a4 ?? 440) * 2 ** ((60 + shown() - 69) / 12)).catch(() => {});
+      void tone
+        .start((set?.a4 ?? 440) * 2 ** ((60 + shown() - 69) / 12))
+        .catch(() => {});
       window.setTimeout(() => tone.stop(), 1500);
     });
-    find?.addEventListener('click', () => {
+    find?.addEventListener("click", () => {
       find.disabled = true;
-      find.textContent = 'Listening…';
+      find.textContent = "Listening…";
       const key = draft.vocals;
       void (async () => {
         let found: number | null = null;
         try {
-          found = await findFirstPc(await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await fetchAudioBytes(key)));
+          found = await findFirstPc(
+            await new OfflineAudioContext(1, 1, 44100).decodeAudioData(
+              await fetchAudioBytes(key),
+            ),
+          );
         } catch {
           // reported below
         }
@@ -677,7 +837,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         }
         draft.startPc = found;
         find.disabled = false;
-        find.textContent = 'Find from vocals';
+        find.textContent = "Find from vocals";
         showStartNote(draft);
       })();
     });
@@ -685,25 +845,25 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   function renderEditor(current: OrpheusSet): string {
     const draft = editing;
-    if (!draft) return '';
-    const disabled = busy ? 'disabled' : '';
+    if (!draft) return "";
+    const disabled = busy ? "disabled" : "";
     const names = noteNames(current.accidentals);
     const options = [`<option value="">Not set</option>`]
       .concat(
         names.map(
           (name, index) =>
-            `<option value="${index}"${draft.tonic === index ? ' selected' : ''}>${name}</option>`,
+            `<option value="${index}"${draft.tonic === index ? " selected" : ""}>${name}</option>`,
         ),
       )
-      .join('');
+      .join("");
     const audioOptions = [`<option value="">Same as performance key</option>`]
       .concat(
         names.map(
           (name, index) =>
-            `<option value="${index}"${draft.audioTonic === index ? ' selected' : ''}>${name}</option>`,
+            `<option value="${index}"${draft.audioTonic === index ? " selected" : ""}>${name}</option>`,
         ),
       )
-      .join('');
+      .join("");
     const uploadActive = anyUploadActive(draft);
     const uploadField = (kind: PartKind): string => {
       const isRequired = kind === REQUIRED_PART;
@@ -714,22 +874,25 @@ export function mountAdmin(root: HTMLElement): () => void {
         <span class="label">${isRequired ? `${name} MP3` : `${name} MP3 · optional`}</span>
         <label class="btn file-btn" for="f-file-${kind}">${icon(icons.upload)}<span>${key ? `Replace ${name.toLowerCase()}` : `Choose ${name.toLowerCase()}`}</span></label>
         <input id="f-file-${kind}" class="sr-only" type="file" accept="audio/mpeg,.mp3" ${disabled} />
-        ${key ? `<div class="upload-current muted small"><span>${isRequired ? formatTime(draft.duration) : 'Added'}</span><button type="button" class="btn small-btn" data-action="remove-${kind}" ${disabled}>Remove</button></div>` : ''}
-        <div id="upload-${kind}-status" class="upload-status"${state.active ? '' : ' hidden'}>
+        ${key ? `<div class="upload-current muted small"><span>${isRequired ? formatTime(draft.duration) : "Added"}</span><button type="button" class="btn small-btn" data-action="remove-${kind}" ${disabled}>Remove</button></div>` : ""}
+        <div id="upload-${kind}-status" class="upload-status"${state.active ? "" : " hidden"}>
           <div class="muted small" id="upload-${kind}-label">${esc(state.message)}</div>
           <div class="progress"><span id="upload-${kind}-bar" style="width:${Math.round(state.progress * 100)}%"></span></div>
         </div>
-        ${state.error ? `<div class="error" id="upload-${kind}-error">${icon(icons.alert, 16)} ${esc(state.error)}</div>` : ''}
-        ${!state.active && state.message ? `<div class="notice small" id="upload-${kind}-message">${icon(icons.check, 14)} ${esc(state.message)}</div>` : ''}
+        ${state.error ? `<div class="error" id="upload-${kind}-error">${icon(icons.alert, 16)} ${esc(state.error)}</div>` : ""}
+        ${!state.active && state.message ? `<div class="notice small" id="upload-${kind}-message">${icon(icons.check, 14)} ${esc(state.message)}</div>` : ""}
       </div>`;
     };
-    const step = (title: string, content: string) => `<fieldset class="editor-step"><legend>${title}</legend>${content}</fieldset>`;
+    const step = (title: string, content: string) =>
+      `<fieldset class="editor-step"><legend>${title}</legend>${content}</fieldset>`;
     return `<form id="editor-form" class="editor">
       <div class="section-head">
-        <h2>${draft.isNew ? 'Add song' : 'Edit song'}</h2>
+        <h2>${draft.isNew ? "Add song" : "Edit song"}</h2>
         <button type="button" class="icon-btn" data-action="cancel-edit" aria-label="Cancel editing" ${disabled}>${icon(icons.close)}</button>
       </div>
-      ${step('1. Song', `<label class="field">
+      ${step(
+        "1. Song",
+        `<label class="field">
         <span class="label">Title</span>
         <input id="f-title" type="text" autocomplete="off" value="${esc(draft.title)}" placeholder="Song title" ${disabled} />
       </label>
@@ -738,11 +901,14 @@ export function mountAdmin(root: HTMLElement): () => void {
         <input id="f-singers" type="text" autocomplete="off" value="${esc(draft.singersText)}" placeholder="Alex, Sam" ${disabled} />
       </label>
       <label class="check-field">
-        <input id="f-transition" type="checkbox"${draft.transition ? ' checked' : ''} ${disabled} />
+        <input id="f-transition" type="checkbox"${draft.transition ? " checked" : ""} ${disabled} />
         <span>Mashup: play straight into the next song</span>
-      </label>`)}
-      ${step('2. MP3 files', `${PART_ORDER.map(uploadField).join('\n      ')}`)}
-      ${step('3. Key', `<div class="pair">
+      </label>`,
+      )}
+      ${step("2. MP3 files", `${PART_ORDER.map(uploadField).join("\n      ")}`)}
+      ${step(
+        "3. Key",
+        `<div class="pair">
         <label class="field">
           <span class="label">Performance key</span>
           <select id="f-tonic" ${disabled}>${options}</select>
@@ -750,21 +916,22 @@ export function mountAdmin(root: HTMLElement): () => void {
         <label class="field">
           <span class="label">Mode</span>
           <select id="f-mode" ${disabled}>
-            <option value="major"${draft.mode === 'major' ? ' selected' : ''}>major</option>
-            <option value="minor"${draft.mode === 'minor' ? ' selected' : ''}>minor</option>
+            <option value="major"${draft.mode === "major" ? " selected" : ""}>major</option>
+            <option value="minor"${draft.mode === "minor" ? " selected" : ""}>minor</option>
           </select>
         </label>
       </div>
 
       ${startNoteHtml(draft, names, disabled)}
 
-      ${analysisHtml(draft, current)}`)}
-      ${step('4. Lyrics', `<textarea id="f-lyrics" rows="10" aria-label="Lyrics" placeholder="Lyrics, notes or cues. Line breaks are kept." ${disabled}>${esc(draft.lyrics)}</textarea>`)}
-      <details class="fold" data-fold="editor"${openFolds.has('editor') ? ' open' : ''}>
+      ${analysisHtml(draft, current)}`,
+      )}
+      ${step("4. Lyrics", `<textarea id="f-lyrics" rows="10" aria-label="Lyrics" placeholder="Lyrics, notes or cues. Line breaks are kept." ${disabled}>${esc(draft.lyrics)}</textarea>`)}
+      <details class="fold" data-fold="editor"${openFolds.has("editor") ? " open" : ""}>
       <summary>More options</summary>
       <label class="field">
         <span class="label">Cut to (optional)</span>
-        <input id="f-cut" type="text" inputmode="decimal" autocomplete="off" value="${esc(draft.cutText ?? '')}" placeholder="e.g. 2:30" ${disabled} />
+        <input id="f-cut" type="text" inputmode="decimal" autocomplete="off" value="${esc(draft.cutText ?? "")}" placeholder="e.g. 2:30" ${disabled} />
       </label>
       <label class="field">
         <span class="label">MP3 key (only if different)</span>
@@ -774,25 +941,25 @@ export function mountAdmin(root: HTMLElement): () => void {
       <div class="warnings" id="editor-warnings">${warningsHtml(draftToSong(draft))}</div>
       <div class="editor-bar">
         <button type="button" data-action="cancel-edit" ${disabled}>Cancel</button>
-        <button type="submit" class="primary" ${busy || uploadActive ? 'disabled' : ''}>${icon(icons.save)} ${draft.isNew ? 'Add song' : 'Save song'}</button>
+        <button type="submit" class="primary" ${busy || uploadActive ? "disabled" : ""}>${icon(icons.save)} ${draft.isNew ? "Add song" : "Save song"}</button>
       </div>
     </form>`;
   }
 
   function attachPasswordForm(): void {
-    const form = root.querySelector<HTMLFormElement>('#password-form');
-    const input = root.querySelector<HTMLInputElement>('#password-input');
+    const form = root.querySelector<HTMLFormElement>("#password-form");
+    const input = root.querySelector<HTMLInputElement>("#password-input");
     if (!form || !input) return;
-    input.addEventListener('input', () => {
+    input.addEventListener("input", () => {
       password = input.value;
       storePassword(password);
     });
-    form.addEventListener('submit', (event) => {
+    form.addEventListener("submit", (event) => {
       event.preventDefault();
       password = input.value;
       storePassword(password);
       if (!password) {
-        loadError = 'Enter the admin password.';
+        loadError = "Enter the admin password.";
         render();
         return;
       }
@@ -803,10 +970,10 @@ export function mountAdmin(root: HTMLElement): () => void {
   async function reload(): Promise<void> {
     const token = ++loadToken;
     loading = true;
-    loadError = '';
+    loadError = "";
     offlineCopy = false;
-    error = '';
-    notice = '';
+    error = "";
+    notice = "";
     render();
     const result = await loadSet();
     if (!alive || token !== loadToken) return;
@@ -819,250 +986,345 @@ export function mountAdmin(root: HTMLElement): () => void {
   }
 
   function attachSetActions(scope: ParentNode = root): void {
-    scope.querySelectorAll<HTMLDetailsElement>('details[data-fold]').forEach((fold) => {
-      fold.addEventListener('toggle', () => {
-        if (fold.open) openFolds.add(fold.dataset.fold!);
-        else openFolds.delete(fold.dataset.fold!);
+    scope
+      .querySelectorAll<HTMLDetailsElement>("details[data-fold]")
+      .forEach((fold) => {
+        fold.addEventListener("toggle", () => {
+          if (fold.open) openFolds.add(fold.dataset.fold!);
+          else openFolds.delete(fold.dataset.fold!);
+        });
       });
-    });
-    scope.querySelectorAll<HTMLInputElement>('[data-break-label]').forEach((field) => {
-      field.addEventListener('change', () => {
-        const id = field.dataset.breakLabel;
-        if (!set || !id || busy) return;
-        const label = field.value.trim().slice(0, 20);
-        void commitSet({ ...set, songs: set.songs.map((item) => (item.id === id ? { ...item, breakLabel: label || undefined } : item)) }, 'Break name saved.');
+    scope
+      .querySelectorAll<HTMLInputElement>("[data-break-label]")
+      .forEach((field) => {
+        field.addEventListener("change", () => {
+          const id = field.dataset.breakLabel;
+          if (!set || !id || busy) return;
+          const label = field.value.trim().slice(0, 20);
+          void commitSet(
+            {
+              ...set,
+              songs: set.songs.map((item) =>
+                item.id === id
+                  ? { ...item, breakLabel: label || undefined }
+                  : item,
+              ),
+            },
+            "Break name saved.",
+          );
+        });
       });
-    });
-    scope.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const action = button.dataset.action;
-        if (action && handleAnalysisAction(action)) return;
-        if (action === 'toggle-song') {
-          const id = button.dataset.id;
-          if (!id) return;
-          if (expanded.has(id)) expanded.delete(id);
-          else expanded.add(id);
-          const item = button.closest('li');
-          const song = set?.songs.find((entry) => entry.id === id);
-          if (!item || !song || !set) return;
-          const open = expanded.has(id);
-          item.classList.toggle('open', open);
-          button.setAttribute('aria-expanded', String(open));
-          item.querySelector('.song-detail')?.remove();
-          if (open) {
-            item.insertAdjacentHTML('beforeend', songDetailHtml(song, set));
-            const panel = item.querySelector<HTMLElement>('.song-detail');
-            if (panel) {
-              attachSetActions(panel);
-              bindDetectActions(panel);
+    scope
+      .querySelectorAll<HTMLButtonElement>("[data-action]")
+      .forEach((button) => {
+        button.addEventListener("click", () => {
+          const action = button.dataset.action;
+          if (action && handleAnalysisAction(action)) return;
+          if (action === "toggle-song") {
+            const id = button.dataset.id;
+            if (!id) return;
+            if (expanded.has(id)) expanded.delete(id);
+            else expanded.add(id);
+            const item = button.closest("li");
+            const song = set?.songs.find((entry) => entry.id === id);
+            if (!item || !song || !set) return;
+            const open = expanded.has(id);
+            item.classList.toggle("open", open);
+            button.setAttribute("aria-expanded", String(open));
+            item.querySelector(".song-detail")?.remove();
+            if (open) {
+              item.insertAdjacentHTML("beforeend", songDetailHtml(song, set));
+              const panel = item.querySelector<HTMLElement>(".song-detail");
+              if (panel) {
+                attachSetActions(panel);
+                bindDetectActions(panel);
+              }
             }
-          }
-        } else if (action === 'accidentals') {
-          const value = button.dataset.value as Accidentals;
-          if (set && set.accidentals !== value) {
-            void commitSet({ ...set, accidentals: value }, `Accidentals set to ${value}s.`);
-          }
-        } else if (action === 'save-a4') {
-          if (!set || busy) return;
-          const input = root.querySelector<HTMLInputElement>('#a4-input');
-          const value = Number(input?.value);
-          if (
-            !input ||
-            input.value.trim() === '' ||
-            !Number.isFinite(value) ||
-            value < 400 ||
-            value > 470
-          ) {
-            error = 'Reference pitch A4 must be between 400 and 470 Hz.';
-            render();
-            return;
-          }
-          if (value === set.a4) {
-            error = '';
-            notice = `Reference pitch A4 is already ${value} Hz.`;
-            render();
-            return;
-          }
-          error = '';
-          void commitSet({ ...set, a4: value }, `Reference pitch A4 set to ${value} Hz.`);
-        } else if (action === 'tab') {
-          tab = button.dataset.value as Tab;
-          notice = '';
-          error = '';
-          render();
-        } else if (action === 'add') {
-          openEditor();
-        } else if (action === 'cancel-edit') {
-          cancelUploads();
-          clearAnalysis();
-          editing = null;
-          error = '';
-          render();
-        } else if (action === 'remove-track' || action === 'remove-vocals' || action === 'remove-guitar') {
-          if (!editing || busy) return;
-          const kind = action.slice('remove-'.length) as PartKind;
-          uploadTokens[kind]++;
-          setDraftKey(editing, kind, '');
-          if (kind === 'vocals') editing.startPc = undefined;
-          if (kind === REQUIRED_PART) editing.duration = 0;
-          editing.uploads[kind] = idleUpload();
-          if (analysis?.source === kind) clearAnalysis();
-          render();
-        } else if (action === 'edit') {
-          const id = button.dataset.id;
-          const song = set?.songs.find((item) => item.id === id);
-          if (song) {
-            openEditor(song);
-            if (editing && editing.duration <= 0) void healDuration(editing);
-          }
-        } else if (action === 'link') {
-          const id = button.dataset.id;
-          if (!set || !id || busy) return;
-          const target = set.songs.find((item) => item.id === id);
-          if (!target) return;
-          const on = !target.transition;
-          void commitSet({ ...set, songs: set.songs.map((item) => (item.id === id ? { ...item, transition: on, breakAfter: on ? false : item.breakAfter } : item)) }, on ? 'Linked. These songs now play as one.' : 'Unlinked.');
-        } else if (action === 'break') {
-          const id = button.dataset.id;
-          if (!set || !id || busy) return;
-          const target = set.songs.find((item) => item.id === id);
-          if (!target) return;
-          const on = !target.breakAfter;
-          void commitSet({ ...set, songs: set.songs.map((item) => (item.id === id ? { ...item, breakAfter: on, breakLabel: on ? item.breakLabel : undefined, transition: on ? false : item.transition } : item)) }, on ? 'Break added.' : 'Break removed.');
-        } else if (action === 'up' || action === 'down') {
-          const id = button.dataset.id;
-          if (!set || !id || busy) return;
-          const index = set.songs.findIndex((song) => song.id === id);
-          const target = index + (action === 'up' ? -1 : 1);
-          if (index < 0 || target < 0 || target >= set.songs.length) return;
-          const songs = [...set.songs];
-          [songs[index], songs[target]] = [songs[target], songs[index]];
-          void commitSet({ ...set, songs }, 'Order saved.');
-        } else if (action === 'remove-community') {
-          const id = button.dataset.id;
-          const song = set?.community?.find((item) => item.id === id);
-          if (!set || !id || !song || busy || !password) return;
-          if (!window.confirm(`Remove "${song.title || 'Untitled'}" from Singers' songs?`)) return;
-          busy = true;
-          render();
-          void removeCommunitySong(password, id)
-            .then(() => {
-              if (set) set = { ...set, community: (set.community ?? []).filter((item) => item.id !== id) };
-              notice = 'Song removed.';
-            })
-            .catch((caught: unknown) => {
-              error = errorMessage(caught, 'Could not remove the song.');
-            })
-            .finally(() => {
-              busy = false;
+          } else if (action === "accidentals") {
+            const value = button.dataset.value as Accidentals;
+            if (set && set.accidentals !== value) {
+              void commitSet(
+                { ...set, accidentals: value },
+                `Accidentals set to ${value}s.`,
+              );
+            }
+          } else if (action === "save-a4") {
+            if (!set || busy) return;
+            const input = root.querySelector<HTMLInputElement>("#a4-input");
+            const value = Number(input?.value);
+            if (
+              !input ||
+              input.value.trim() === "" ||
+              !Number.isFinite(value) ||
+              value < 400 ||
+              value > 470
+            ) {
+              error = "Reference pitch A4 must be between 400 and 470 Hz.";
               render();
-            });
-        } else if (action === 'hide') {
-          const id = button.dataset.id;
-          if (!set || !id || busy) return;
-          const at = set.songs.findIndex((item) => item.id === id);
-          if (at < 0) return;
-          const song = set.songs[at];
-          const songs = set.songs.filter((item) => item.id !== id);
-          // Its neighbour must not end up linked to a different song; a break after it stays in place.
-          const before = songs[at - 1];
-          if (before) {
-            const breaks = song.breakAfter === true || before.breakAfter === true;
-            songs[at - 1] = { ...before, transition: false, breakAfter: breaks, breakLabel: before.breakLabel ?? song.breakLabel };
+              return;
+            }
+            if (value === set.a4) {
+              error = "";
+              notice = `Reference pitch A4 is already ${value} Hz.`;
+              render();
+              return;
+            }
+            error = "";
+            void commitSet(
+              { ...set, a4: value },
+              `Reference pitch A4 set to ${value} Hz.`,
+            );
+          } else if (action === "tab") {
+            tab = button.dataset.value as Tab;
+            notice = "";
+            error = "";
+            render();
+          } else if (action === "add") {
+            openEditor();
+          } else if (action === "cancel-edit") {
+            cancelUploads();
+            clearAnalysis();
+            editing = null;
+            error = "";
+            render();
+          } else if (
+            action === "remove-track" ||
+            action === "remove-vocals" ||
+            action === "remove-guitar"
+          ) {
+            if (!editing || busy) return;
+            const kind = action.slice("remove-".length) as PartKind;
+            uploadTokens[kind]++;
+            setDraftKey(editing, kind, "");
+            if (kind === "vocals") editing.startPc = undefined;
+            if (kind === REQUIRED_PART) editing.duration = 0;
+            editing.uploads[kind] = idleUpload();
+            if (analysis?.source === kind) clearAnalysis();
+            render();
+          } else if (action === "edit") {
+            const id = button.dataset.id;
+            const song = set?.songs.find((item) => item.id === id);
+            if (song) {
+              openEditor(song);
+              if (editing && editing.duration <= 0) void healDuration(editing);
+            }
+          } else if (action === "link") {
+            const id = button.dataset.id;
+            if (!set || !id || busy) return;
+            const target = set.songs.find((item) => item.id === id);
+            if (!target) return;
+            const on = !target.transition;
+            void commitSet(
+              {
+                ...set,
+                songs: set.songs.map((item) =>
+                  item.id === id
+                    ? {
+                        ...item,
+                        transition: on,
+                        breakAfter: on ? false : item.breakAfter,
+                      }
+                    : item,
+                ),
+              },
+              on ? "Mashup on. These songs now play as one." : "Mashup off.",
+            );
+          } else if (action === "break") {
+            const id = button.dataset.id;
+            if (!set || !id || busy) return;
+            const target = set.songs.find((item) => item.id === id);
+            if (!target) return;
+            const on = !target.breakAfter;
+            void commitSet(
+              {
+                ...set,
+                songs: set.songs.map((item) =>
+                  item.id === id
+                    ? {
+                        ...item,
+                        breakAfter: on,
+                        breakLabel: on ? item.breakLabel : undefined,
+                        transition: on ? false : item.transition,
+                      }
+                    : item,
+                ),
+              },
+              on ? "Break added." : "Break removed.",
+            );
+          } else if (action === "up" || action === "down") {
+            const id = button.dataset.id;
+            if (!set || !id || busy) return;
+            const index = set.songs.findIndex((song) => song.id === id);
+            const target = index + (action === "up" ? -1 : 1);
+            if (index < 0 || target < 0 || target >= set.songs.length) return;
+            const songs = [...set.songs];
+            [songs[index], songs[target]] = [songs[target], songs[index]];
+            void commitSet({ ...set, songs }, "Order saved.");
+          } else if (action === "remove-community") {
+            const id = button.dataset.id;
+            const song = set?.community?.find((item) => item.id === id);
+            if (!set || !id || !song || busy || !password) return;
+            if (
+              !window.confirm(
+                `Remove "${song.title || "Untitled"}" from Singers' songs?`,
+              )
+            )
+              return;
+            busy = true;
+            render();
+            void removeCommunitySong(password, id)
+              .then(() => {
+                if (set)
+                  set = {
+                    ...set,
+                    community: (set.community ?? []).filter(
+                      (item) => item.id !== id,
+                    ),
+                  };
+                notice = "Song removed.";
+              })
+              .catch((caught: unknown) => {
+                error = errorMessage(caught, "Could not remove the song.");
+              })
+              .finally(() => {
+                busy = false;
+                render();
+              });
+          } else if (action === "hide") {
+            const id = button.dataset.id;
+            if (!set || !id || busy) return;
+            const at = set.songs.findIndex((item) => item.id === id);
+            if (at < 0) return;
+            const song = set.songs[at];
+            const songs = set.songs.filter((item) => item.id !== id);
+            // Its neighbour must not end up linked to a different song; a break after it stays in place.
+            const before = songs[at - 1];
+            if (before) {
+              const breaks =
+                song.breakAfter === true || before.breakAfter === true;
+              songs[at - 1] = {
+                ...before,
+                transition: false,
+                breakAfter: breaks,
+                breakLabel: before.breakLabel ?? song.breakLabel,
+              };
+            }
+            const stored = {
+              ...song,
+              transition: false,
+              breakAfter: false,
+              breakLabel: undefined,
+            };
+            void commitSet(
+              { ...set, songs, later: [...(set.later ?? []), stored] },
+              "Saved for later.",
+            );
+          } else if (action === "unhide") {
+            const id = button.dataset.id;
+            const song = set?.later?.find((item) => item.id === id);
+            if (!set || !song || busy) return;
+            void commitSet(
+              {
+                ...set,
+                songs: [...set.songs, song],
+                later: set.later?.filter((item) => item.id !== id),
+              },
+              "Back in the set, at the end.",
+            );
+          } else if (action === "delete") {
+            const id = button.dataset.id;
+            if (!set || !id || busy) return;
+            const song = set.songs.find((item) => item.id === id);
+            if (!song) return;
+            if (!window.confirm(`Delete "${song.title || "Untitled"}"?`))
+              return;
+            void commitSet(
+              { ...set, songs: set.songs.filter((item) => item.id !== id) },
+              "Song deleted.",
+            );
           }
-          const stored = { ...song, transition: false, breakAfter: false, breakLabel: undefined };
-          void commitSet({ ...set, songs, later: [...(set.later ?? []), stored] }, 'Saved for later.');
-        } else if (action === 'unhide') {
-          const id = button.dataset.id;
-          const song = set?.later?.find((item) => item.id === id);
-          if (!set || !song || busy) return;
-          void commitSet(
-            { ...set, songs: [...set.songs, song], later: set.later?.filter((item) => item.id !== id) },
-            'Back in the set, at the end.',
-          );
-        } else if (action === 'delete') {
-          const id = button.dataset.id;
-          if (!set || !id || busy) return;
-          const song = set.songs.find((item) => item.id === id);
-          if (!song) return;
-          if (!window.confirm(`Delete "${song.title || 'Untitled'}"?`)) return;
-          void commitSet(
-            { ...set, songs: set.songs.filter((item) => item.id !== id) },
-            'Song deleted.',
-          );
-        }
+        });
       });
-    });
 
-    const a4Input = root.querySelector<HTMLInputElement>('#a4-input');
-    a4Input?.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
+    const a4Input = root.querySelector<HTMLInputElement>("#a4-input");
+    a4Input?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
         event.preventDefault();
-        root.querySelector<HTMLButtonElement>('[data-action="save-a4"]')?.click();
+        root
+          .querySelector<HTMLButtonElement>('[data-action="save-a4"]')
+          ?.click();
       }
     });
 
-    const form = root.querySelector<HTMLFormElement>('#editor-form');
+    const form = root.querySelector<HTMLFormElement>("#editor-form");
     if (!form || !editing) return;
     const draft = editing;
-    const title = root.querySelector<HTMLInputElement>('#f-title');
-    const singers = root.querySelector<HTMLInputElement>('#f-singers');
-    const lyrics = root.querySelector<HTMLTextAreaElement>('#f-lyrics');
-    const transition = root.querySelector<HTMLInputElement>('#f-transition');
-    const tonic = root.querySelector<HTMLSelectElement>('#f-tonic');
-    const mode = root.querySelector<HTMLSelectElement>('#f-mode');
+    const title = root.querySelector<HTMLInputElement>("#f-title");
+    const singers = root.querySelector<HTMLInputElement>("#f-singers");
+    const lyrics = root.querySelector<HTMLTextAreaElement>("#f-lyrics");
+    const transition = root.querySelector<HTMLInputElement>("#f-transition");
+    const tonic = root.querySelector<HTMLSelectElement>("#f-tonic");
+    const mode = root.querySelector<HTMLSelectElement>("#f-mode");
 
     const refreshWarnings = () => {
-      const el = document.getElementById('editor-warnings');
-      if (el && editing === draft) el.innerHTML = warningsHtml(draftToSong(draft));
+      const el = document.getElementById("editor-warnings");
+      if (el && editing === draft)
+        el.innerHTML = warningsHtml(draftToSong(draft));
     };
 
     attachStartNote(draft);
 
-    title?.addEventListener('input', () => {
+    title?.addEventListener("input", () => {
       draft.title = title.value;
     });
-    singers?.addEventListener('input', () => {
+    singers?.addEventListener("input", () => {
       draft.singersText = singers.value;
       refreshWarnings();
     });
-    transition?.addEventListener('change', () => {
+    transition?.addEventListener("change", () => {
       draft.transition = transition.checked;
     });
-    lyrics?.addEventListener('input', () => {
+    lyrics?.addEventListener("input", () => {
       draft.lyrics = lyrics.value;
     });
-    tonic?.addEventListener('change', () => {
-      draft.tonic = tonic.value === '' ? null : Number(tonic.value);
+    tonic?.addEventListener("change", () => {
+      draft.tonic = tonic.value === "" ? null : Number(tonic.value);
       refreshWarnings();
       refreshAnalysis();
       showStartNote(draft);
     });
-    root.querySelector<HTMLSelectElement>('#f-audio-tonic')?.addEventListener('change', (event) => {
-      const value = (event.target as HTMLSelectElement).value;
-      draft.audioTonic = value === '' ? null : Number(value);
-      refreshAnalysis();
-      showStartNote(draft);
-    });
-    mode?.addEventListener('change', () => {
-      draft.mode = mode.value === 'minor' ? 'minor' : 'major';
+    root
+      .querySelector<HTMLSelectElement>("#f-audio-tonic")
+      ?.addEventListener("change", (event) => {
+        const value = (event.target as HTMLSelectElement).value;
+        draft.audioTonic = value === "" ? null : Number(value);
+        refreshAnalysis();
+        showStartNote(draft);
+      });
+    mode?.addEventListener("change", () => {
+      draft.mode = mode.value === "minor" ? "minor" : "major";
       refreshWarnings();
       refreshAnalysis();
     });
-    root.querySelector<HTMLInputElement>('#f-cut')?.addEventListener('input', (event) => {
-      draft.cutText = (event.target as HTMLInputElement).value;
-    });
+    root
+      .querySelector<HTMLInputElement>("#f-cut")
+      ?.addEventListener("input", (event) => {
+        draft.cutText = (event.target as HTMLInputElement).value;
+      });
     for (const kind of PART_ORDER) {
       const input = root.querySelector<HTMLInputElement>(`#f-file-${kind}`);
-      input?.addEventListener('change', () => {
+      input?.addEventListener("change", () => {
         const chosen = input.files?.[0];
         if (!chosen) return;
-        if (kind === 'vocals') draft.startPc = undefined;
+        if (kind === "vocals") draft.startPc = undefined;
         void handleUpload(chosen, draft, kind);
-        if (kind === 'track') startAnalysis(draft, 'track', async () => [{ bytes: await chosen.arrayBuffer(), weight: 1 }]);
+        if (kind === "track")
+          startAnalysis(draft, "track", async () => [
+            { bytes: await chosen.arrayBuffer(), weight: 1 },
+          ]);
       });
     }
-    form.addEventListener('submit', (event) => {
+    form.addEventListener("submit", (event) => {
       event.preventDefault();
       void saveEditor(draft);
     });
@@ -1071,20 +1333,20 @@ export function mountAdmin(root: HTMLElement): () => void {
   function openEditor(song?: Song): void {
     cancelUploads();
     clearAnalysis();
-    error = '';
-    notice = '';
+    error = "";
+    notice = "";
     editing = song
       ? {
           isNew: false,
           id: song.id,
           title: song.title,
-          singersText: song.singers.join(', '),
+          singersText: song.singers.join(", "),
           tonic: song.tonic,
           audioTonic: song.audioTonic ?? null,
-          mode: song.mode ?? 'major',
+          mode: song.mode ?? "major",
           instrumental: song.instrumental,
-          vocals: song.vocals ?? '',
-          guitar: song.guitar ?? '',
+          vocals: song.vocals ?? "",
+          guitar: song.guitar ?? "",
           duration: song.duration,
           lyrics: song.lyrics,
           transition: song.transition,
@@ -1095,16 +1357,16 @@ export function mountAdmin(root: HTMLElement): () => void {
       : {
           isNew: true,
           id: newId(),
-          title: '',
-          singersText: '',
+          title: "",
+          singersText: "",
           tonic: null,
           audioTonic: null,
-          mode: 'major',
-          instrumental: '',
-          vocals: '',
-          guitar: '',
+          mode: "major",
+          instrumental: "",
+          vocals: "",
+          guitar: "",
           duration: 0,
-          lyrics: '',
+          lyrics: "",
           transition: false,
           uploads: idleUploads(),
         };
@@ -1121,7 +1383,9 @@ export function mountAdmin(root: HTMLElement): () => void {
     if (!key) return;
     try {
       const bytes = await fetchAudioBytes(key);
-      const duration = await decodeDuration(new File([bytes], 'audio.mp3', { type: 'audio/mpeg' }));
+      const duration = await decodeDuration(
+        new File([bytes], "audio.mp3", { type: "audio/mpeg" }),
+      );
       if (!alive || editing !== draft || draft.duration > 0) return;
       draft.duration = Math.round(duration * 1000) / 1000;
       render();
@@ -1130,33 +1394,54 @@ export function mountAdmin(root: HTMLElement): () => void {
     }
   }
 
-  async function handleUpload(chosen: File, draft: Draft, kind: PartKind): Promise<void> {
+  async function handleUpload(
+    chosen: File,
+    draft: Draft,
+    kind: PartKind,
+  ): Promise<void> {
     // The required part sets the song length; any part does when the song has no length yet.
     const readsDuration = kind === REQUIRED_PART || draft.duration <= 0;
     let file = chosen;
-    const cut = parseCutSeconds(draft.cutText ?? '');
+    const cut = parseCutSeconds(draft.cutText ?? "");
     if (Number.isNaN(cut)) {
-      setUpload(draft, kind, { ...idleUpload(), error: 'Cut length must look like 2:30 or 2.5 (minutes).' });
+      setUpload(draft, kind, {
+        ...idleUpload(),
+        error: "Cut length must look like 2:30 or 2.5 (minutes).",
+      });
       render();
       return;
     }
     if (cut > 0) {
       const trimmed = trimMp3(new Uint8Array(await chosen.arrayBuffer()), cut);
-      if (trimmed) file = new File([trimmed.data], chosen.name || 'track.mp3', { type: 'audio/mpeg' });
+      if (trimmed)
+        file = new File([trimmed.data], chosen.name || "track.mp3", {
+          type: "audio/mpeg",
+        });
     }
     if (!password) {
-      setUpload(draft, kind, { ...idleUpload(), error: 'Enter the admin password before uploading.' });
+      setUpload(draft, kind, {
+        ...idleUpload(),
+        error: "Enter the admin password before uploading.",
+      });
       render();
       return;
     }
     if (file.size > MAX_MP3_BYTES) {
-      setUpload(draft, kind, { ...idleUpload(), error: 'MP3 files must be 20 MB or smaller.' });
+      setUpload(draft, kind, {
+        ...idleUpload(),
+        error: "MP3 files must be 20 MB or smaller.",
+      });
       render();
       return;
     }
     const token = ++uploadTokens[kind];
     const currentToken = () => uploadTokens[kind];
-    setUpload(draft, kind, { active: true, progress: 0, message: 'Uploading…', error: '' });
+    setUpload(draft, kind, {
+      active: true,
+      progress: 0,
+      message: "Uploading…",
+      error: "",
+    });
     render();
     try {
       const { key } = await uploadMp3(file, password, (fraction) => {
@@ -1173,7 +1458,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       if (readsDuration) {
         const state = draft.uploads[kind];
         state.progress = 1;
-        state.message = 'Reading duration from audio…';
+        state.message = "Reading duration from audio…";
         const label = document.getElementById(`upload-${kind}-label`);
         if (label) label.textContent = state.message;
         const duration = await decodeDuration(file);
@@ -1183,22 +1468,25 @@ export function mountAdmin(root: HTMLElement): () => void {
         draft.uploads[kind] = {
           active: false,
           progress: 1,
-          message: '',
-          error: '',
+          message: "",
+          error: "",
         };
       } else {
         setDraftKey(draft, kind, key);
         draft.uploads[kind] = {
           active: false,
           progress: 1,
-          message: '',
-          error: '',
+          message: "",
+          error: "",
         };
       }
       render();
     } catch (caught) {
       if (!alive || token !== currentToken() || editing !== draft) return;
-      setUpload(draft, kind, { ...idleUpload(), error: errorMessage(caught, 'Upload failed.') });
+      setUpload(draft, kind, {
+        ...idleUpload(),
+        error: errorMessage(caught, "Upload failed."),
+      });
       render();
     }
   }
@@ -1210,10 +1498,14 @@ export function mountAdmin(root: HTMLElement): () => void {
     const songs = draft.isNew
       ? [...set.songs, song]
       : set.songs.map((item) => (item.id === song.id ? song : item));
-    await commitSet({ ...set, songs }, draft.isNew ? 'Song added.' : 'Song saved.', () => {
-      clearAnalysis();
-      editing = null;
-    });
+    await commitSet(
+      { ...set, songs },
+      draft.isNew ? "Song added." : "Song saved.",
+      () => {
+        clearAnalysis();
+        editing = null;
+      },
+    );
   }
 
   async function commitSet(
@@ -1223,13 +1515,13 @@ export function mountAdmin(root: HTMLElement): () => void {
   ): Promise<void> {
     if (busy) return;
     if (!password) {
-      error = 'Enter the admin password first.';
+      error = "Enter the admin password first.";
       render();
       return;
     }
     busy = true;
-    error = '';
-    notice = '';
+    error = "";
+    notice = "";
     render();
     try {
       const saved = await putSet(password, next);
@@ -1238,7 +1530,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       after?.();
       notice = `${successMessage} Live now (version ${saved.version}).`;
     } catch (caught) {
-      if (alive) error = errorMessage(caught, 'Save failed.');
+      if (alive) error = errorMessage(caught, "Save failed.");
     } finally {
       if (alive) {
         busy = false;

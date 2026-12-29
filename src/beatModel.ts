@@ -138,13 +138,21 @@ async function predict(spec: Float32Array, frames: number, run: Run): Promise<{ 
   return { beat, down };
 }
 
-/** Frames whose logit is positive and the largest within three frames either side; touching peaks become one. */
-function peaks(logits: Float32Array): number[] {
+/** Frames whose logit is over the threshold and the largest within three frames either side; touching peaks become one. */
+function peaks(logits: Float32Array, threshold = 0, smooth = 0): number[] {
+  const width = smooth > 1 ? Math.floor(smooth / 2) : 0;
+  const value = (at: number): number => {
+    if (!width) return logits[at];
+    let sum = 0;
+    for (let k = -width; k <= width; k++) sum += logits[Math.max(0, Math.min(logits.length - 1, at + k))];
+    return sum / (2 * width + 1);
+  };
   const found: number[] = [];
   for (let i = 0; i < logits.length; i++) {
-    if (logits[i] <= 0) continue;
+    const current = value(i);
+    if (current <= threshold) continue;
     let top = true;
-    for (let k = Math.max(0, i - 3); k <= Math.min(logits.length - 1, i + 3); k++) if (logits[k] > logits[i]) top = false;
+    for (let k = Math.max(0, i - 3); k <= Math.min(logits.length - 1, i + 3); k++) if (value(k) > current) top = false;
     if (top) found.push(i);
   }
   const merged: number[] = [];
@@ -172,24 +180,58 @@ export function plausible(map: BeatMap): boolean {
   return map.bars.length >= 4 && bar > beat * 1.8 && bar < beat * 6.5;
 }
 
-/** Beat and bar-start times in seconds. Bars are the downbeats, each moved onto its nearest beat. */
-export async function findBeats(samples: Float32Array, run: Run): Promise<BeatMap | null> {
+export interface BeatLogits {
+  beat: Float32Array;
+  down: Float32Array;
+  frames: number;
+  spectrogram: Float32Array;
+}
+
+export interface DecodeOptions {
+  /** Logit threshold; 0 is a 0.5 probability. */
+  threshold?: number;
+  /** Moving-average window in frames before peak picking; 0 or 1 leaves the logits alone. */
+  smooth?: number;
+  /** Drop bars before the music starts. */
+  trimSilence?: boolean;
+  /** Reject maps that do not look like real music. Off by default: the model's maps beat the quick grid even when uneven. */
+  checkPlausible?: boolean;
+  minBeats?: number;
+}
+
+/** Spectrogram and chunked model output, for comparing post-processing without running the model again. */
+export async function predictLogits(samples: Float32Array, run: Run): Promise<BeatLogits> {
   const { data, frames } = spectrogram(samples);
-  if (frames < 200) return null;
+  if (frames < 200) return { beat: new Float32Array(), down: new Float32Array(), frames, spectrogram: data };
   const out = await predict(data, frames, run);
-  const beats = peaks(out.beat);
-  if (beats.length < 8) return null;
-  let bars = [...new Set(peaks(out.down).map((d) => beats.reduce((best, b) => (Math.abs(b - d) < Math.abs(best - d) ? b : best), beats[0])))].sort((a, b) => a - b);
-  // Bar 1 is the first bar with music in it, not the silence before.
-  const loud = (from: number, to: number): number => {
-    let sum = 0;
-    for (let i = from * MELS; i < Math.min(to, frames) * MELS; i++) sum += data[i];
-    return sum / Math.max(1, (Math.min(to, frames) - from) * MELS);
-  };
-  const levels = bars.map((b, i) => loud(b, bars[i + 1] ?? b + 100));
-  const quiet = 0.5 * median(levels);
-  const first = levels.findIndex((l) => l >= quiet);
-  bars = first > 0 ? bars.slice(first) : bars;
+  return { ...out, frames, spectrogram: data };
+}
+
+/** Beat and bar-start times in seconds. Bars are the downbeats, each moved onto its nearest beat. */
+export function decodeBeats(logits: BeatLogits, options: DecodeOptions = {}): BeatMap | null {
+  const { threshold = 0, smooth = 0, trimSilence = true, checkPlausible = false, minBeats = 8 } = options;
+  const { beat: beatLogits, down: downLogits, frames, spectrogram: data } = logits;
+  if (frames < 200) return null;
+  const beats = peaks(beatLogits, threshold, smooth);
+  if (beats.length < minBeats) return null;
+  let bars = [...new Set(peaks(downLogits, threshold, smooth).map((d) => beats.reduce((best, b) => (Math.abs(b - d) < Math.abs(best - d) ? b : best), beats[0])))].sort((a, b) => a - b);
+  if (trimSilence) {
+    // Bar 1 is the first bar with music in it, not the silence before.
+    const loud = (from: number, to: number): number => {
+      let sum = 0;
+      for (let i = from * MELS; i < Math.min(to, frames) * MELS; i++) sum += data[i];
+      return sum / Math.max(1, (Math.min(to, frames) - from) * MELS);
+    };
+    const levels = bars.map((b, i) => loud(b, bars[i + 1] ?? b + 100));
+    const quiet = 0.5 * median(levels);
+    const first = levels.findIndex((l) => l >= quiet);
+    bars = first > 0 ? bars.slice(first) : bars;
+  }
   const map = { beats: beats.map((f) => f / FPS), bars: bars.map((f) => f / FPS) };
-  return plausible(map) ? map : null;
+  return !checkPlausible || plausible(map) ? map : null;
+}
+
+/** Beat and bar-start times in seconds, or null when the model is unsure or has too little audio. */
+export async function findBeats(samples: Float32Array, run: Run): Promise<BeatMap | null> {
+  return decodeBeats(await predictLogits(samples, run));
 }

@@ -21,9 +21,13 @@ self.onmessage = async (
       ? await ort.InferenceSession.create(new Uint8Array(event.data.model))
       : await ort.InferenceSession.create("/models/beat-small.onnx");
     try {
+      const input = session.inputNames;
+      if (input.length !== 1 || !session.outputNames.includes("beat") || !session.outputNames.includes("downbeat")) {
+        throw new Error(`Unexpected beat model contract: inputs=${input.join(",")} outputs=${session.outputNames.join(",")}`);
+      }
       const map = await findBeats(event.data.samples, async (spec, frames) => {
         const out = await session.run({
-          spectrogram: new ort.Tensor("float32", spec, [1, frames, 128]),
+          [input[0]]: new ort.Tensor("float32", spec, [1, frames, 128]),
         });
         return {
           beat: out.beat.data as Float32Array,

@@ -1,5 +1,6 @@
 // Finds the tempo and where each bar starts, so the chord page can follow the music.
 // A song is saved as {bpm, start}: `start` is the time of the first beat of the first bar.
+export const METERS = [3, 4, 6] as const;
 export interface Grid {
   bpm: number;
   start: number;
@@ -133,6 +134,30 @@ export function detectGrid(buffer: Audio, meter: number): Grid | null {
   while (first < beats && at(first) < 0.3 * bar) first += meter;
   const seconds = (phase + first * tempo) / HOP_PER_SECOND;
   return { bpm: Math.round(((60 * HOP_PER_SECOND) / tempo) * 1000) / 1000, start: Math.round(seconds * 100) / 100 };
+}
+
+/** Turns the beat model's beats and downbeats into a saved grid. Bars keep their own times, so tempo changes carry through. */
+export function gridFromModel(
+  map: { beats: number[]; bars: number[] },
+  fallbackMeter = 4,
+): Grid | null {
+  if (map.beats.length < 2 || !map.bars.length) return null;
+  const middle = (values: number[]): number => {
+    const sorted = [...values].sort((a, b) => a - b);
+    return sorted[Math.floor(sorted.length / 2)] ?? 0;
+  };
+  const gap = (times: number[]): number =>
+    middle(times.slice(1).map((time, i) => time - times[i]));
+  const beat = gap(map.beats);
+  if (!(beat > 0)) return null;
+  const beats = Math.round(gap(map.bars) / beat);
+  const bars = map.bars.map((time) => Math.round(time * 100) / 100);
+  return {
+    bpm: Math.round((60 / beat) * 1000) / 1000,
+    start: bars[0],
+    bars,
+    meter: (METERS as readonly number[]).includes(beats) ? beats : fallbackMeter,
+  };
 }
 
 const KEY = 'orpheus.grids';
