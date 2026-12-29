@@ -145,7 +145,7 @@ export function mountPerform(root: HTMLElement): () => void {
 
   /** A volume row; vocals is one level for the whole show, the others are each song's own mix. */
   function volumeRow(kind: PartKind, level: number): string {
-    return `<label class="mix-row"><span class="mix-label">${PART_LABEL[kind]}</span><input class="mix-slider" type="range" min="0" max="100" step="1" value="${level}" data-volume="${kind}" /></label>`;
+    return `<label class="mix-row"><span class="mix-label">${PART_LABEL[kind]}</span><input class="mix-slider" type="range" min="0" max="100" step="1" value="${level}" data-volume="${kind}" style="--level:${level}%" /></label>`;
   }
 
   function onlyVocals(song: Song): boolean {
@@ -165,6 +165,7 @@ export function mountPerform(root: HTMLElement): () => void {
       slider.addEventListener('input', () => {
         const kind = slider.dataset.volume as PartKind;
         const level = Number(slider.value);
+        slider.style.setProperty('--level', `${level}%`);
         if (kind === 'vocals' && (!song || !onlyVocals(song))) {
           settings = { ...settings, vocals: level };
           writeSettings(settings);
@@ -423,7 +424,7 @@ export function mountPerform(root: HTMLElement): () => void {
     </main>`;
     showChords(song);
     bindVolumes(song);
-    // on a laptop a singer's volumes sit under the set list, clear of the words
+    // on a laptop a singer's volumes stand down the right side, clear of the words
     const mix = root.querySelector('.stage-sing .stage-mix');
     if (mix && window.matchMedia('(min-width: 1000px)').matches) root.querySelector('.stage-live')?.append(mix);
     bindSetList();
