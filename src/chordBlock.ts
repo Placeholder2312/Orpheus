@@ -396,7 +396,7 @@ export function mountChordBlock(
       if (!picked) return;
       picker.innerHTML = `<div class="picker-head"><strong>Bar ${picked.bar + 1}, beat ${picked.beat + 1}</strong><button type="button" class="btn small-btn" data-done>Done</button></div>
         ${chordButtons()}
-        <div class="picker-row"><button type="button" data-clear>${icon(icons.close, 14)} Clear beat</button><button type="button" data-name>${icon(icons.plus, 14)} Name a part here</button></div>`;
+        <div class="picker-row picker-actions"><button type="button" data-clear>${icon(icons.close, 14)} Clear beat</button><button type="button" data-name>${icon(icons.plus, 14)} Name part</button></div>`;
     }
 
     /** Writes the picker's chord on the picked beat, which stays picked so root and type go in either order. */

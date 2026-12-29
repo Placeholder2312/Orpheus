@@ -15,7 +15,7 @@ Merged into `main` (live at https://orpheus-live.pages.dev).
 - One view (`src/chordBlock.ts`), owner's choice of "best of both": main strumming, finger diagrams
   (from the placed chords), then a Moises-style grid: a box per bar split into beats, named parts, chord on
   beat 1 and on each beat where it changes. No Words view, view switch or length picker.
-- Editing: tap a beat, pick type then root; 3, 4 or 6 beats per bar; "Name a part here"; "4 bars".
+- Editing: tap a beat, pick type then root; 3, 4 or 6 beats per bar; "Name part"; "4 bars".
 - Capo (`src/capo.ts`): the sheet stores the capo its shapes are written for (`^2`). The Capo control
   moves the shapes so the sound stays the same; the choice is per phone, per song.
 - Owner wants the guitarist's view simple: capo and grid only by default; Diagrams and Strumming are

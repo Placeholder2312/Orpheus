@@ -4015,3 +4015,11 @@ body:has(.float-player.on) .page {
   flex: 1 1 130px;
   min-height: 44px;
 }
+
+.picker .picker-actions button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
