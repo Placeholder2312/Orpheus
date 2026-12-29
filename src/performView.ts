@@ -196,6 +196,9 @@ export function mountPerform(root: HTMLElement): () => void {
     root.querySelector('[data-song-at][aria-current]')?.scrollIntoView({ block: 'nearest' });
   }
 
+  /** Singing mode has its own laptop styling; guitar mode is left as it is. */
+  const singClass = (): string => (isGuitarMode() ? '' : ' stage-sing');
+
   // ---------- screens ----------
 
   async function renderReady(): Promise<void> {
@@ -215,7 +218,7 @@ export function mountPerform(root: HTMLElement): () => void {
         return row + `<li class="stage-gaprow">${gap}</li>`;
       })
       .join('');
-    root.innerHTML = `<main class="page stage stage-ready">
+    root.innerHTML = `<main class="page stage stage-ready${singClass()}">
       <a class="stage-back" href="/" data-nav>${icon(icons.back, 18)}<span>Goon 2027</span></a>
       <h1 class="stage-h1">Performance</h1>
       <p class="muted" id="ready-meta">${songs.length} song${songs.length === 1 ? '' : 's'} · ${formatTime(total())}. The songs play one after another, in this order.</p>
@@ -334,8 +337,8 @@ export function mountPerform(root: HTMLElement): () => void {
     const line = document.getElementById('stage-saved');
     if (line) {
       line.textContent = missing
-        ? `${missing} song${missing === 1 ? ' is' : 's are'} not saved on this phone yet. Tap Save on the Set screen first.`
-        : 'Every song is saved on this phone.';
+        ? `${missing} song${missing === 1 ? ' is' : 's are'} not saved on this device yet. Tap Save on the Set screen first.`
+        : 'Every song is saved on this device.';
     }
   }
 
@@ -393,7 +396,7 @@ export function mountPerform(root: HTMLElement): () => void {
     const song = songs[index];
     const next = songs[index + 1];
     const lyrics = (song.lyrics ?? '').trim();
-    root.innerHTML = `<main class="stage stage-live${settings.hints ? '' : ' no-hints'}">
+    root.innerHTML = `<main class="stage stage-live${settings.hints ? '' : ' no-hints'}${singClass()}">
       <div class="stage-top">
         <button type="button" class="stage-end" id="end-show">End show</button>
         <span class="muted small" id="stage-left"></span>
@@ -420,6 +423,9 @@ export function mountPerform(root: HTMLElement): () => void {
     </main>`;
     showChords(song);
     bindVolumes(song);
+    // on a laptop a singer's volumes sit under the set list, clear of the words
+    const mix = root.querySelector('.stage-sing .stage-mix');
+    if (mix && window.matchMedia('(min-width: 1000px)').matches) root.querySelector('.stage-live')?.append(mix);
     bindSetList();
     const seek = document.getElementById('st-seek') as HTMLInputElement;
     const crop = readCrop(song);
@@ -450,7 +456,7 @@ export function mountPerform(root: HTMLElement): () => void {
     phase = 'interlude';
     const song = songs[index];
     const key = keyText(song);
-    root.innerHTML = `<main class="stage stage-live stage-between${settings.hints ? '' : ' no-hints'}">
+    root.innerHTML = `<main class="stage stage-live stage-between${settings.hints ? '' : ' no-hints'}${singClass()}">
       <div class="stage-top">
         <button type="button" class="stage-end" id="end-show">End show</button>
         <span class="muted small" id="stage-left"></span>

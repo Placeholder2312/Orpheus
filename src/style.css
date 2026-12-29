@@ -4341,3 +4341,162 @@ body:has(.float-player.on) .page {
   background: var(--panel);
   color: var(--text);
 }
+
+/* Singing mode on a laptop: one accent for what is current or next to press, the words given the room. */
+@media (min-width: 1000px) {
+  .stage-live.stage-sing {
+    grid-template-columns: 280px minmax(0, 1fr);
+    column-gap: 56px;
+    max-width: 1280px;
+    padding: 16px 40px 0;
+  }
+
+  .stage-live.stage-sing > .ribbon {
+    height: 4px;
+    margin: 8px 0 28px;
+  }
+
+  .stage-live.stage-sing > .stage-set {
+    grid-row: 3 / 5;
+    gap: 2px;
+  }
+
+  .stage-sing .stage-set button {
+    align-items: center;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    border-radius: 10px;
+  }
+
+  .stage-sing .stage-set button[aria-current] {
+    border-color: transparent;
+    background: rgba(255, 255, 255, 0.09);
+  }
+
+  .stage-sing .stage-set .stage-name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .stage-sing .stage-set .stage-k {
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  .stage-sing .stage-set [aria-current] .stage-k {
+    color: var(--accent);
+  }
+
+  .stage-live.stage-sing > .stage-mix {
+    grid-column: 1;
+    grid-row: 5;
+    align-self: center;
+    gap: 6px;
+  }
+
+  .stage-live.stage-sing .stage-count {
+    display: none;
+  }
+
+  .stage-live.stage-sing .stage-title {
+    margin: 0;
+    font-size: 40px;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .stage-live.stage-sing .stage-keyline {
+    margin: 4px 0 8px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stage-live.stage-sing .stage-now .stage-key {
+    font-size: 22px;
+  }
+
+  .stage-live.stage-sing > .stage-lyrics {
+    font-size: clamp(22px, 1.9vw, 30px);
+    line-height: 1.6;
+    border: 0;
+    padding-block: 20px 56px;
+    scrollbar-width: thin;
+    mask-image: linear-gradient(transparent, #000 20px, #000 calc(100% - 64px), transparent);
+  }
+
+  .stage-live.stage-sing > .stage-bar {
+    border: 0;
+    padding-block: 8px 18px;
+    text-align: center;
+  }
+
+  .stage-sing .stage-controls {
+    justify-content: center;
+  }
+
+  .stage-sing .stage-controls.two {
+    width: min(100%, 520px);
+    margin-inline: auto;
+  }
+
+  .stage-live.stage-sing > .stage-wait {
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .stage-sing .stage-wait .stage-title {
+    font-size: 48px;
+  }
+
+  /* start screen: the set on the left, what you decide before starting on the right */
+  .stage-ready.stage-sing {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-rows: repeat(8, auto) 1fr auto;
+    column-gap: 56px;
+    max-width: 1100px;
+  }
+
+  .stage-ready.stage-sing > * {
+    grid-column: 1 / -1;
+  }
+
+  .stage-ready.stage-sing > .stage-list {
+    grid-column: 1;
+    grid-row: 5 / 10;
+    margin-top: 20px;
+  }
+
+  .stage-ready.stage-sing > .stage-trim {
+    grid-column: 1;
+    grid-row: 10;
+  }
+
+  .stage-ready.stage-sing > [data-usual] {
+    grid-column: 2;
+    grid-row: 5;
+    margin-top: 20px;
+  }
+
+  .stage-ready.stage-sing > .stage-mix {
+    grid-column: 2;
+    grid-row: 6;
+  }
+
+  .stage-ready.stage-sing > #stage-saved {
+    grid-column: 2;
+    grid-row: 7;
+  }
+
+  .stage-ready.stage-sing > #begin {
+    grid-column: 2;
+    grid-row: 8;
+  }
+
+  .stage-ready.stage-sing > .stage-settings {
+    grid-column: 2;
+    grid-row: 9;
+    align-self: start;
+  }
+}
