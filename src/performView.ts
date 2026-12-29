@@ -8,6 +8,7 @@ import { mountStrip, type Strip } from './chordStrip';
 import { clampCrop, playLength, readCrop, writeCrop } from './crop';
 import { onKeys } from './keys';
 import { mountTrim } from './trimView';
+import { countIn, countInOn, setCountIn } from './countIn';
 import { fetchAudioBytes, isSongAudioCached, loadSet } from './data';
 import { chordSteps, isGuitarMode } from './guitar';
 import { formatTime } from './layout';
@@ -83,6 +84,8 @@ export function mountPerform(root: HTMLElement): () => void {
   let chordGrid: Grid | null = null;
   let chordMeter = 4;
   let chordBar = -1;
+  /** Cancels the count-in that is running, if one is. */
+  let counting: (() => void) | null = null;
   let playerState: PlayerState = 'idle';
   let countdown = 0;
   let gapTotal = 0;
@@ -235,6 +238,7 @@ export function mountPerform(root: HTMLElement): () => void {
         <summary>Settings</summary>
         <label class="check-field"><input type="checkbox" id="opt-hints" ${settings.hints ? 'checked' : ''}><span>Show hints (next song, button names)</span></label>
         <label class="check-field"><input type="checkbox" id="opt-lyrics" ${settings.lyrics ? 'checked' : ''}><span>Show lyrics on screen</span></label>
+        <label class="check-field"><input type="checkbox" id="opt-count" ${countInOn() ? 'checked' : ''}><span>Count in before each song</span></label>
         <label class="check-field"><input type="checkbox" id="opt-note" ${settings.note ? 'checked' : ''}><span>Play the starting note before each song</span></label>
       </details>
     </main>`;
@@ -245,6 +249,7 @@ export function mountPerform(root: HTMLElement): () => void {
         writeSettings(settings);
       });
     }
+    document.getElementById('opt-count')?.addEventListener('change', (e) => setCountIn((e.target as HTMLInputElement).checked));
     document.getElementById('opt-note')?.addEventListener('change', (e) => {
       settings = { ...settings, note: (e.target as HTMLInputElement).checked };
       writeSettings(settings);
@@ -508,7 +513,13 @@ export function mountPerform(root: HTMLElement): () => void {
 
   // ---------- playback ----------
 
+  function stopCount(): void {
+    counting?.();
+    counting = null;
+  }
+
   function clearTimers(): void {
+    stopCount();
     metronome?.dispose();
     metronome = null;
     window.clearInterval(tick);
@@ -535,6 +546,33 @@ export function mountPerform(root: HTMLElement): () => void {
     if (!el) return;
     el.textContent = message;
     el.hidden = !message;
+  }
+
+  /** Starts the song from `from`, after a count of one bar when that is turned on. */
+  function begin(song: Song): void {
+    const current = player;
+    if (!current) return;
+    if (!countInOn()) {
+      void current.toggle(loaders(song));
+      return;
+    }
+    counting = countIn({
+      player: current,
+      load: loaders(song),
+      songId: song.id,
+      show: showCount,
+      play: () => {
+        counting = null;
+        void current.toggle(loaders(song));
+      },
+    });
+  }
+
+  function showCount(count: number): void {
+    const button = document.getElementById('st-play');
+    if (!button) return;
+    button.innerHTML = `<span class="stage-count-num">${count || '…'}</span><span class="stage-cap">Cancel</span>`;
+    button.setAttribute('aria-label', 'Cancel the count-in');
   }
 
   function setPlayIcon(): void {
@@ -626,11 +664,12 @@ export function mountPerform(root: HTMLElement): () => void {
   let cutDone = false;
   let faded = 1;
 
-  function startSong(i: number): void {
+  function startSong(i: number, straightOn = false): void {
     onBreak = false;
     clearTimers();
     player?.destroy();
     player = null;
+    playerState = 'idle';
     index = Math.max(0, Math.min(songs.length - 1, i));
     const song = songs[index];
     renderLive();
@@ -643,8 +682,9 @@ export function mountPerform(root: HTMLElement): () => void {
     faded = 1;
     const crop = readCrop(song);
     if (crop && crop.start > 0) player.seek(crop.start);
-    void player.toggle(loaders(song));
     setMediaMetadata(song);
+    if (straightOn) void player.toggle(loaders(song));
+    else begin(song);
     // Warm the next song so the change is quick, without decoding it yet.
     const next = songs[index + 1];
     if (next) {
@@ -657,6 +697,17 @@ export function mountPerform(root: HTMLElement): () => void {
 
   async function togglePlay(): Promise<void> {
     if (!player) return;
+    if (counting) {
+      stopCount();
+      setPlayIcon();
+      return;
+    }
+    const from = readCrop(songs[index])?.start ?? 0;
+    if (playerState !== 'playing' && playerState !== 'loading' && player.currentTime() <= from + 0.3) {
+      player.seek(from);
+      begin(songs[index]);
+      return;
+    }
     if (playerState === 'playing' || playerState === 'loading') player.pause();
     else await player.toggle(loaders(songs[index]));
   }
@@ -679,7 +730,7 @@ export function mountPerform(root: HTMLElement): () => void {
     player = null;
     clearTimers();
     if (wait === 0 && !onBreak) {
-      startSong(target);
+      startSong(target, songs[index]?.transition === true);
       return;
     }
     index = target;

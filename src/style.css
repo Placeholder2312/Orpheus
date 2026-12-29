@@ -4261,3 +4261,10 @@ body:has(.float-player.on) .page {
     display: none;
   }
 }
+
+.stage-count-num {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}

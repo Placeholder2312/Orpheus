@@ -17,6 +17,18 @@ const MAX = 260;
 const AHEAD = 0.15;
 const clamp = (bpm: number): number => Math.min(MAX, Math.max(MIN, Math.round(bpm)));
 
+/** One metronome click at clock time `at`; the first beat of a bar is higher. */
+export function clickAt(context: AudioContext, at: number, first: boolean): void {
+  const tone = context.createOscillator();
+  const gain = context.createGain();
+  tone.frequency.value = first ? 1600 : 1000;
+  gain.gain.setValueAtTime(0.6, at);
+  gain.gain.exponentialRampToValueAtTime(0.001, at + 0.05);
+  tone.connect(gain).connect(context.destination);
+  tone.start(at);
+  tone.stop(at + 0.06);
+}
+
 export function mountMetronome(container: Element, { songId, playing, time }: Options): Metronome {
   const key = `orpheus.metro.${songId}`;
   let mine: number | null = null;
@@ -53,18 +65,6 @@ export function mountMetronome(container: Element, { songId, playing, time }: Op
 
   const bpm = (): number => mine ?? clamp(grid?.bpm ?? 80);
 
-  function click(at: number, first: boolean): void {
-    if (!context) return;
-    const tone = context.createOscillator();
-    const gain = context.createGain();
-    tone.frequency.value = first ? 1600 : 1000;
-    gain.gain.setValueAtTime(0.6, at);
-    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.05);
-    tone.connect(gain).connect(context.destination);
-    tone.start(at);
-    tone.stop(at + 0.06);
-  }
-
   function paint(following: boolean): void {
     const value = String(following ? Math.round(grid!.bpm) : bpm());
     if (document.activeElement !== input && input.value !== value) input.value = value;
@@ -89,7 +89,7 @@ export function mountMetronome(container: Element, { songId, playing, time }: Op
       const meter = grid!.meter ?? 4;
       let beat = nextBeat(grid!, meter, Math.max(now, last + 0.05));
       while (beat.time < now + AHEAD) {
-        click(clock + Math.max(0, beat.time - now), beat.first);
+        clickAt(context, clock + Math.max(0, beat.time - now), beat.first);
         last = beat.time;
         beat = nextBeat(grid!, meter, last + 0.05);
       }
@@ -102,7 +102,7 @@ export function mountMetronome(container: Element, { songId, playing, time }: Op
       count = 0;
     }
     while (due < clock + AHEAD) {
-      click(due, count++ % (grid?.meter ?? 4) === 0);
+      clickAt(context, due, count++ % (grid?.meter ?? 4) === 0);
       due += 60 / bpm();
     }
   }
