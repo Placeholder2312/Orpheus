@@ -95,7 +95,7 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
 
   function paintRow(): void {
     strip.show(shownSheet, grid);
-    const working = status === WORKING || status === HEARING;
+    const working = status === WORKING || status === HEARING || status.startsWith('Getting');
     row.hidden = !status;
     row.querySelector('.follow-state')!.innerHTML = working ? `${icon(icons.loader, 14)} ${status}` : esc(status);
     row.querySelector<HTMLElement>('[data-f="stop"]')!.hidden = !working;
@@ -167,7 +167,11 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
     // The beat model follows the band through tempo changes and finds the bars itself. It has to agree with the quick method on the tempo.
     try {
       const { modelBeats } = await import('./beatRun');
-      const map = await modelBeats(buffer!);
+      const map = await modelBeats(buffer!, (text) => {
+        status = text;
+        paintRow();
+      });
+      status = WORKING;
       if (map) {
         const middle = (gaps: number[]): number => gaps.sort((x, y) => x - y)[Math.floor(gaps.length / 2)];
         const gap = middle(map.beats.slice(1).map((b, i) => b - map.beats[i]));
