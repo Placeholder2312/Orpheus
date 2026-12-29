@@ -167,6 +167,26 @@ export function mountPerform(root: HTMLElement): () => void {
     );
   }
 
+  /** Laptop only: the whole set beside the song, any of them one click away. */
+  function setListHtml(current: number): string {
+    return `<nav class="stage-set" aria-label="Set list">${songs
+      .map(
+        (song, i) =>
+          `<button type="button" data-song-at="${i}"${i === current ? ' aria-current="true"' : ''}><span class="stage-n">${i + 1}</span><span class="stage-name">${esc(song.title || 'Untitled')}</span><span class="stage-k">${esc(keyText(song))}</span></button>`,
+      )
+      .join('')}</nav>`;
+  }
+
+  function bindSetList(): void {
+    root.querySelectorAll<HTMLButtonElement>('[data-song-at]').forEach((button) =>
+      button.addEventListener('click', () => {
+        const i = Number(button.dataset.songAt);
+        if (!(phase === 'live' && i === index)) startSong(i);
+      }),
+    );
+    root.querySelector('[data-song-at][aria-current]')?.scrollIntoView({ block: 'nearest' });
+  }
+
   // ---------- screens ----------
 
   async function renderReady(): Promise<void> {
@@ -331,10 +351,12 @@ export function mountPerform(root: HTMLElement): () => void {
         <span class="muted small" id="stage-left"></span>
       </div>
       ${ribbonHtml(index)}
+      ${setListHtml(index)}
       <section class="stage-now">
         <p class="stage-count muted">${index + 1} of ${songs.length}</p>
         <h1 class="stage-title">${esc(song.title || 'Untitled')}</h1>
         <div class="stage-keyline"><span class="stage-key">${esc(keyText(song) || 'No key')}</span><span class="stage-time"><span id="st-cur">0:00</span> / ${formatTime(playLength(song))}</span></div>
+        <input class="mix-slider stage-seek" id="st-seek" type="range" step="0.1" aria-label="Position in the song" />
         <p class="stage-notice" id="stage-notice" hidden></p>
       </section>
       ${settings.lyrics ? `<section class="stage-lyrics" id="stage-lyrics" tabindex="0">${lyrics ? lyricsBodyHtml(lyrics) : '<p class="muted">No lyrics for this song.</p>'}</section>` : '<div class="stage-lyrics-off"></div>'}
@@ -350,6 +372,20 @@ export function mountPerform(root: HTMLElement): () => void {
     </main>`;
     showChords(song);
     bindVolumes(song);
+    bindSetList();
+    const seek = document.getElementById('st-seek') as HTMLInputElement;
+    const crop = readCrop(song);
+    seek.min = String(crop?.start ?? 0);
+    seek.max = String(crop?.end ?? (song.duration || 0));
+    seek.value = seek.min;
+    seek.addEventListener('input', () => {
+      if (!player) return;
+      player.seek(Number(seek.value));
+      // moving back out of a trim's fade brings the sound back
+      cutDone = false;
+      faded = 1;
+      setLevels(player, song, 1);
+    });
     document.getElementById('end-show')?.addEventListener('click', () => {
       if (confirm('End the show?')) finish();
     });
@@ -372,6 +408,7 @@ export function mountPerform(root: HTMLElement): () => void {
         <span class="muted small" id="stage-left"></span>
       </div>
       ${ribbonHtml(index)}
+      ${setListHtml(index)}
       <section class="stage-wait">
         ${onBreak ? `<h2 class="stage-break">${esc(songs[index - 1]?.breakLabel || 'Break')}</h2>` : ''}
         <p class="muted">Next song</p>
@@ -397,6 +434,7 @@ export function mountPerform(root: HTMLElement): () => void {
     document.getElementById('end-show')?.addEventListener('click', () => {
       if (confirm('End the show?')) finish();
     });
+    bindSetList();
     document.getElementById('go-now')?.addEventListener('click', () => startSong(index));
     document.getElementById('hold')?.addEventListener('click', () => {
       held = !held;
@@ -500,6 +538,11 @@ export function mountPerform(root: HTMLElement): () => void {
         const from = crop?.start ?? 0;
         const length = crop ? crop.end - crop.start : duration || song.duration || 0;
         strip?.tick(time);
+        const seek = document.getElementById('st-seek') as HTMLInputElement | null;
+        if (seek) {
+          if (!song.duration && !crop && duration) seek.max = String(duration);
+          if (document.activeElement !== seek || !seek.matches(':active')) seek.value = String(time);
+        }
         const cur = document.getElementById('st-cur');
         if (cur) cur.textContent = formatTime(Math.max(0, time - from));
         paintRibbon(length > 0 ? Math.max(0, time - from) / length : 0);

@@ -4095,3 +4095,101 @@ body:has(.float-player.on) .page {
 .stage-mix .mix-row {
   margin: 0;
 }
+
+/* Performance on a laptop: the set on the left, the song across the rest. */
+.stage-set,
+.stage-seek {
+  display: none;
+}
+
+@media (min-width: 1000px) {
+  .stage-live {
+    display: grid;
+    grid-template-columns: 250px minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    column-gap: 28px;
+    height: 100dvh;
+    max-width: 1500px;
+    padding: 14px 28px 0;
+  }
+
+  .stage-live > .stage-top,
+  .stage-live > .ribbon {
+    grid-column: 1 / -1;
+  }
+
+  .stage-live > .stage-set {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    grid-column: 1;
+    grid-row: 3 / -1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 14px;
+  }
+
+  .stage-set button {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    flex: none;
+    align-items: baseline;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 10px;
+    background: transparent;
+    border-color: transparent;
+    text-align: left;
+  }
+
+  .stage-set button[aria-current] {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: var(--accent);
+  }
+
+  .stage-set .stage-k {
+    font-size: 13px;
+  }
+
+  .stage-live > .stage-now,
+  .stage-live > .stage-lyrics,
+  .stage-live > .stage-lyrics-off,
+  .stage-live > .stage-wait,
+  .stage-live > .stage-bar {
+    grid-column: 2;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+
+  .stage-live > .stage-now {
+    grid-row: 3;
+  }
+
+  .stage-live > .stage-lyrics,
+  .stage-live > .stage-lyrics-off {
+    grid-row: 4;
+    min-height: 0;
+  }
+
+  .stage-live > .stage-wait {
+    grid-row: 3 / 5;
+  }
+
+  .stage-live > .stage-bar {
+    grid-row: 5;
+  }
+
+  .stage-seek {
+    display: block;
+    width: 100%;
+  }
+
+  .stage-bar .stage-mix {
+    flex-direction: row;
+    gap: 28px;
+  }
+
+  .stage-bar .stage-mix .mix-row {
+    flex: 1;
+  }
+}
