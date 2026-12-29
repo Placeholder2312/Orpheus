@@ -291,7 +291,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       }
       action = run("Detect again");
     } else {
-      result = '<span class="muted">Key not checked</span>';
+      result = '<span class="muted">Not checked</span>';
     }
     const file = `<a class="icon-btn" href="${esc(audioUrl(songPartKey(song, kind)))}" download="${esc(`${song.title || "Untitled"} - ${name}.mp3`)}" aria-label="Download ${name} MP3" title="Download MP3">${icon(icons.download, 18)}</a>`;
     return `<div class="track-row" data-detect="${id}|${kind}">
