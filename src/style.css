@@ -4500,3 +4500,76 @@ body:has(.float-player.on) .page {
     align-self: start;
   }
 }
+
+@media (min-width: 1000px) {
+  /* a long title gets a second line instead of being cut */
+  .stage-sing .stage-set .stage-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+
+  .stage-live.stage-sing > .stage-mix {
+    padding-bottom: 12px;
+  }
+
+  /* the next song stays in view on short screens too, unless hints are off */
+  .stage-live.stage-sing:not(.no-hints) .stage-next {
+    display: block;
+    margin: 0 0 10px;
+    font-size: 14px;
+  }
+}
+
+@media (min-width: 1000px) {
+  /* singing mode: the volumes are upright faders in the corner under the set list */
+  .stage-live.stage-sing {
+    position: relative;
+  }
+
+  .stage-live.stage-sing > .stage-set {
+    grid-row: 3 / -1;
+  }
+
+  .stage-live.stage-sing:has(> .stage-mix) > .stage-set {
+    padding-bottom: 220px;
+  }
+
+  .stage-live.stage-sing > .stage-mix {
+    position: absolute;
+    left: 40px;
+    bottom: 16px;
+    width: 280px;
+    flex-flow: row;
+    justify-content: center;
+    gap: 24px;
+    padding: 0;
+  }
+
+  .stage-live.stage-sing > .stage-mix .mix-row {
+    flex: 0 0 56px;
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .stage-sing > .stage-mix .mix-label {
+    width: auto;
+    text-align: center;
+  }
+
+  .stage-sing > .stage-mix .mix-slider {
+    flex: none;
+    width: 44px;
+    height: 168px;
+    writing-mode: vertical-lr;
+    direction: rtl;
+  }
+}
+
+@media (min-width: 1000px) and (max-height: 720px) {
+  .stage-sing > .stage-mix .mix-slider {
+    height: 140px;
+  }
+}
