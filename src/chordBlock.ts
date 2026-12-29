@@ -236,11 +236,14 @@ export function mountChordBlock(
     const capo = phoneCapo(song.id, saved.capo);
     const shown = atCapo(saved, capo, keySteps(tonic, shift), flats);
     const view = chordViewHtml(shown, song.id, true);
-    const note = heard
-      ? '<p class="muted small">Heard from the song. Edit to correct and save.</p>'
+    // Chords only heard so far are not saved yet: the button says what is left to do, and Auto fill has nothing to add.
+    const action = !view ? "Add chords" : heard ? "Check and save" : "Edit chords";
+    const fill = detect && !heard
+      ? `<button type="button" class="lyrics-edit-btn" data-chords="auto"${detecting ? " disabled" : ""}>${icon(detecting ? icons.loader : icons.listen, 14)} <span>Auto fill</span></button>`
       : "";
-    el.innerHTML = `${heading}${view ? note + capoHtml(capo) + view : '<p class="muted small">No chords yet.</p>'}
-      <div class="lyrics-head">${view ? extrasHtml() : ""}${detect ? `<button type="button" class="lyrics-edit-btn" data-chords="auto"${detecting ? " disabled" : ""}>${icon(detecting ? icons.loader : icons.listen, 14)} <span>Auto fill</span></button>` : ""}<button type="button" class="lyrics-edit-btn" data-chords="edit">${icon(icons.edit, 14)} <span>${view ? "Edit chords" : "Add chords"}</span></button></div>`;
+    el.innerHTML = `${heading}${view ? capoHtml(capo) + view : '<p class="muted small">No chords yet.</p>'}
+      ${view ? extrasHtml() : ""}
+      <div class="lyrics-head">${fill}<button type="button" class="lyrics-edit-btn" data-chords="edit">${icon(icons.edit, 14)} <span>${action}</span></button></div>`;
     el.querySelector('[data-chords="edit"]')?.addEventListener("click", () =>
       edit(),
     );
@@ -319,7 +322,7 @@ export function mountChordBlock(
       choice.type = (TYPES as readonly string[]).includes(type) ? type : "";
     };
 
-    el.innerHTML = `${heading}<p class="label">${filled ? "Filled from the song. Check, then Save." : "Tap a box to add a chord."}</p>
+    el.innerHTML = `${heading}<p class="label">${filled ? "Check the chords, then Save." : "Tap a box to add a chord."}</p>
       <div class="capo-slot"></div>
       <div class="place"></div>
       <div class="grid-tools">

@@ -48,10 +48,22 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
   row.className = 'follow';
   row.hidden = true;
   row.innerHTML = `<span class="follow-state" role="status"></span>
-    <button type="button" data-f="here">Bar 1 starts here</button>
-    <button type="button" data-f="again">Detect again</button>
+    <button type="button" data-f="again">Try again</button>
     <button type="button" data-f="stop">Stop</button>`;
   card.prepend(row);
+
+  const menu = document.createElement('details');
+  menu.className = 'timing';
+  menu.innerHTML = `<summary>${icon(icons.timing, 14)} <span>Timing</span></summary>
+    <div class="timing-menu">
+      <p class="muted small"></p>
+      <button type="button" data-f="here">Bar 1 starts here</button>
+      <button type="button" data-f="again">Detect again</button>
+    </div>`;
+  const outside = (event: Event): void => {
+    if (!menu.contains(event.target as Node)) menu.open = false;
+  };
+  document.addEventListener('click', outside);
 
   // The strip sits right above the play button.
   const strip = mountStrip((el) => (card.closest('.page') ?? document).querySelector('#play-button')?.before(el), seek);
@@ -82,19 +94,16 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
   function paintRow(): void {
     strip.show(shownSheet, grid);
     const working = status === WORKING || status === HEARING;
-    const html = working
-      ? `${icon(icons.loader, 14)} ${status}`
-      : status
-        ? esc(status)
-        : grid
-          ? `${icon(icons.check, 14)} ${readHeard(songId) ? 'Chords ready' : 'Bars ready'} · ${Math.round(grid.bpm)} BPM`
-          : '';
-    row.hidden = !html;
-    row.querySelector('.follow-state')!.innerHTML = html;
-    row.querySelectorAll('button').forEach((b) => {
-      b.hidden = b.dataset.f === 'stop' ? !working : false;
-      b.disabled = b.dataset.f !== 'stop' && (working || (!grid && b.dataset.f === 'here'));
-    });
+    row.hidden = !status;
+    row.querySelector('.follow-state')!.innerHTML = working ? `${icon(icons.loader, 14)} ${status}` : esc(status);
+    row.querySelector<HTMLElement>('[data-f="stop"]')!.hidden = !working;
+    row.querySelector<HTMLElement>('[data-f="again"]')!.hidden = working;
+    const head = card.querySelector('.lyrics-head');
+    if (!grid || working) menu.remove();
+    else if (head) {
+      menu.querySelector('p')!.textContent = `${Math.round(grid.bpm)} BPM. For the first button, tap as bar 1 begins.`;
+      if (menu.parentElement !== head) head.append(menu);
+    }
   }
 
   function mark(el: HTMLElement | null): void {
@@ -124,7 +133,7 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
     }
     if (gone) return;
     if (stopped) {
-      status = 'Stopped. Tap Detect again to retry.';
+      status = 'Stopped.';
       paintRow();
       return;
     }
@@ -136,7 +145,7 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
         writeGrid(songId, grid);
       }
     }
-    status = result ? '' : 'Could not hear the chords. Tap Detect again.';
+    status = result ? '' : 'Could not hear the chords.';
     paintRow();
     if (result) changed();
   }
@@ -185,7 +194,7 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
       await load();
       if (gone) return;
       if (!buffer) {
-        status = 'The song is not loaded yet. Try again in a moment.';
+        status = 'The song is not loaded yet.';
         paintRow();
         return;
       }
@@ -217,12 +226,13 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
     seek(Math.max(0, from + (beat / m) * (barStart(grid, m, i + 1) - from)));
   });
 
-  row.addEventListener('click', (event) => {
+  card.addEventListener('click', (event) => {
     const action = (event.target as HTMLElement).closest<HTMLElement>('[data-f]')?.dataset.f;
     if (action === 'stop') {
       stopped = true;
       stopAnalysis();
     } else if (action === 'again') {
+      menu.open = false;
       stopped = false;
       writeGrid(songId, null);
       writeHeard(songId, null);
@@ -230,6 +240,7 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
       changed();
       void detect();
     } else if (action === 'here' && grid) {
+      menu.open = false;
       grid = startHere(grid, time());
       writeGrid(songId, grid);
       mark(null);
@@ -270,6 +281,8 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
       window.removeEventListener('wheel', userScroll);
       window.removeEventListener('touchmove', userScroll);
       row.remove();
+      menu.remove();
+      document.removeEventListener('click', outside);
       strip.remove();
     },
   };

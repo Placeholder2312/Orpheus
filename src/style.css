@@ -3965,3 +3965,53 @@ body:has(.float-player.on) .page {
 .full-grid[open] > summary .icon {
   transform: rotate(180deg);
 }
+
+.chord-block > .chord-extras {
+  margin-top: 12px;
+}
+
+.timing {
+  margin-left: auto;
+}
+
+.timing > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 14px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.timing > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Opens in the page, under the buttons, so nothing covers or gets cut off. */
+.timing[open] {
+  flex-basis: 100%;
+}
+
+.timing[open] > summary {
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.timing-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.timing-menu p {
+  width: 100%;
+  margin: 0;
+}
+
+.timing-menu button {
+  flex: 1 1 130px;
+  min-height: 44px;
+}

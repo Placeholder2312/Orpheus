@@ -37,7 +37,7 @@ Not tried on a real phone or against the live Cloudflare storage.
 ## Following the song (added 28 Dec 2026)
 - Beat and bars: `src/beats.ts`, `src/beatModel.ts` (Beat This small, `public/models/beat-small.onnx`).
 - Chords: BTC model (`public/models/btc-majmin.onnx`, MIT), `src/chordListen.ts`, run in `src/chordWorker.ts`.
-  Major and minor only. Runs only when asked (Auto fill, or Detect again), once per song; kept in `localStorage` (`orpheus.heard`, `orpheus.grids`).
+  Major and minor only. Runs only when asked (Auto fill, or Timing > Detect again), once per song; kept in `localStorage` (`orpheus.heard`, `orpheus.grids`).
 - Where the beat model finds no bars (seen on a lone guitar), `src/chordBeats.ts` finds beats from note
   onsets and puts bar lines where the chords change.
 - Heard chords show until chords are saved; they are never saved by themselves. "Auto fill"
@@ -56,3 +56,6 @@ push in small batches; several agents work on this repo, so pull before editing.
 
 ## Full chord grid
 On the song page the bar grid starts closed under "Full chords". While open, the page scrolls to keep the bar being played mid-screen (paused for 4 s after the reader scrolls). The chord sheet page shows the grid always.
+
+## Chord card buttons
+"Bar 1 starts here", "Detect again" and the BPM are in the "Timing" menu (chordFollow.ts). The line above the chords shows only work in progress (with Stop) or a failure (with Try again). Heard but unsaved chords show "Check and save" and no Auto fill.
