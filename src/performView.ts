@@ -866,6 +866,8 @@ export function mountPerform(root: HTMLElement): () => void {
   const removeKeys = onKeys({
     Space: () => {
       if (phase === 'live') void togglePlay();
+      // between songs: a countdown is held or resumed; a break, having none, starts the next song
+      else if (phase === 'interlude') document.getElementById(onBreak ? 'go-now' : 'hold')?.click();
     },
   });
 
