@@ -59,3 +59,6 @@ On the song page the bar grid starts closed under "Full chords". While open, the
 
 ## Chord card buttons
 "Bar 1 starts here", "Detect again" and the BPM are in the "Timing" menu (chordFollow.ts). The line above the chords shows only work in progress (with Stop) or a failure (with Try again). Heard but unsaved chords show "Check and save" and no Auto fill.
+
+## Metronome
+Song page, under the times (src/metronome.ts). While the song plays and its beat is known, clicks land on the song's beats; otherwise they run at the BPM shown (typed or −/+, kept per song on the phone, default the song's tempo, else 80).

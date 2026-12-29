@@ -4023,3 +4023,57 @@ body:has(.float-player.on) .page {
   justify-content: center;
   gap: 6px;
 }
+
+.metronome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.metro-tempo p {
+  margin: 0;
+}
+
+.metro-tempo button[hidden] {
+  display: none;
+}
+
+.metronome button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+}
+
+.metro-toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+
+.metro-tempo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.metro-tempo[hidden] {
+  display: none;
+}
+
+.metro-tempo label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.metro-tempo input {
+  width: 4.5em;
+  min-height: 44px;
+  text-align: center;
+}

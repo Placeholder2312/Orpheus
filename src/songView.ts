@@ -8,6 +8,7 @@ import { seedAnalysis, shareAnalysis } from './analysisSync';
 import { mountFollow, type Follow } from './chordFollow';
 import { mountFloat, type Float } from './floatPlayer';
 import { isGuitarMode } from './guitar';
+import { mountMetronome, type Metronome } from './metronome';
 import { shiftKey } from './key';
 import { formatTime } from './layout';
 import {
@@ -111,6 +112,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let chordBlocks: ChordBlock[] = [];
   let follow: Follow | null = null;
   let mini: Float | null = null;
+  let metronome: Metronome | null = null;
   let marks: { t: number }[] = [];
   let markNear = false;
   let cut: Crop | null = null;
@@ -755,6 +757,12 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const playerCard = document.getElementById('seek');
     mini = isGuitarMode() && playerCard ? mountFloat(playerCard, togglePlayback, (t) => player?.seek(t)) : null;
 
+    metronome?.dispose();
+    metronome = null;
+    const timeRow = document.querySelector('.player .time-row');
+    if (isGuitarMode() && timeRow)
+      metronome = mountMetronome(timeRow, { songId, playing: () => !!player?.isPlaying, time: () => player?.currentTime() ?? 0 });
+
     playButton.addEventListener('click', togglePlayback);
     shiftDown?.addEventListener('click', () => applyShift(shift - 1));
     shiftUp?.addEventListener('click', () => applyShift(shift + 1));
@@ -1123,6 +1131,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
   return () => {
     follow?.dispose();
+    metronome?.dispose();
     mini?.remove();
     onPageHide();
     window.removeEventListener('pagehide', onPageHide);
