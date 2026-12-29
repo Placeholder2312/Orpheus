@@ -4268,3 +4268,7 @@ body:has(.float-player.on) .page {
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+
+.count-space {
+  flex: 1;
+}

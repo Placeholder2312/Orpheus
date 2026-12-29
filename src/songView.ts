@@ -9,6 +9,7 @@ import { mountFollow, type Follow } from './chordFollow';
 import { mountFloat, type Float } from './floatPlayer';
 import { canGenerate, isGuitarMode } from './guitar';
 import { mountMetronome, type Metronome } from './metronome';
+import { countIn, countInOn, setCountIn } from './countIn';
 import { shiftKey } from './key';
 import { formatTime } from './layout';
 import {
@@ -113,6 +114,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let follow: Follow | null = null;
   let mini: Float | null = null;
   let metronome: Metronome | null = null;
+  /** Cancels the count-in that is running, if one is. */
+  let counting: (() => void) | null = null;
+  /** False until the song has been started on this visit; a count-in then begins at its in point, not where it was left. */
+  let played = false;
   let marks: { t: number }[] = [];
   let markNear = false;
   let cut: Crop | null = null;
@@ -487,9 +492,46 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     updateRootToneButton();
   }
 
+  function stopCount(): void {
+    counting?.();
+    counting = null;
+  }
+
+  /** Plays through `start`, after a count of one bar from the song's in point when that is on and the song is at its start. */
+  function playCounted(current: TrackPlayer, load: PlayerLoad, id: string, start: () => void): void {
+    const from = cut?.start ?? 0;
+    const at = current.currentTime();
+    const fresh = !played || at <= from + 0.3 || (current.duration > 0 && at >= current.duration - 0.2);
+    played = true;
+    if (current.isPlaying || !countInOn() || !fresh) return start();
+    current.seek(from);
+    const button = document.getElementById('play-button') as HTMLButtonElement | null;
+    counting = countIn({
+      player: current,
+      load,
+      songId: id,
+      show: (count) => {
+        const face = document.getElementById('play-icon');
+        const text = document.getElementById('play-text');
+        if (face) face.innerHTML = `<span class="stage-count-num">${count || '…'}</span>`;
+        if (text) text.textContent = 'Cancel';
+        if (button) button.disabled = false;
+      },
+      play: () => {
+        counting = null;
+        start();
+      },
+    });
+  }
+
   function togglePlayback(): void {
     if (!player || !song) return;
     if (player.isBusy) return;
+    if (counting) {
+      stopCount();
+      updateControls('idle');
+      return;
+    }
     const errorEl = document.getElementById('player-error');
     if (errorEl) {
       errorEl.hidden = true;
@@ -499,14 +541,17 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       const current = player;
       if (!current.duration) markLoading(medley.id, true);
       const playing = medley;
-      void current.toggle(medleyLoaders(playing, () => current.setPlan(medleyPlan(playing))));
+      const load = medleyLoaders(playing, () => current.setPlan(medleyPlan(playing)));
+      playCounted(current, load, playing.id, () => void current.toggle(load));
       return;
     }
     if (cut && !player.isPlaying) {
       const at = player.currentTime();
       if (at < cut.start - 0.05 || at >= cut.end - 0.2) player.seek(cut.start);
     }
-    void player.toggle(songLoaders());
+    const current = player;
+    const load = songLoaders();
+    playCounted(current, load, song.id, () => void current.toggle(load));
   }
 
   function songLoaders(): PlayerLoad {
@@ -763,6 +808,24 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (isGuitarMode() && mixer)
       metronome = mountMetronome(mixer, { songId, playing: () => !!player?.isPlaying, time: () => player?.currentTime() ?? 0 });
 
+    // the count-in switch is the last row under the volumes
+    if (mixer) {
+      const row = document.createElement('div');
+      row.className = 'mix-row count-row';
+      row.innerHTML = `<span class="mix-label">Start</span><span class="count-space"></span><button type="button" class="mix-mute metro-toggle" aria-pressed="${countInOn()}" aria-label="Count in before the song">${icon(icons.timing, 18)}<span>Count in</span></button>`;
+      mixer.append(row);
+      const toggle = row.querySelector('button')!;
+      toggle.addEventListener('click', () => {
+        const on = !countInOn();
+        setCountIn(on);
+        toggle.setAttribute('aria-pressed', String(on));
+        if (!on && counting) {
+          stopCount();
+          updateControls('idle');
+        }
+      });
+    }
+
     playButton.addEventListener('click', togglePlayback);
     shiftDown?.addEventListener('click', () => applyShift(shift - 1));
     shiftUp?.addEventListener('click', () => applyShift(shift + 1));
@@ -873,7 +936,9 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
   function playFrom(seconds: number): void {
     if (!player || player.isBusy) return;
+    stopCount();
     player.seek(seconds);
+    played = true;
     if (!player.isPlaying) togglePlayback();
   }
 
@@ -1111,6 +1176,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   }
 
   function start(): void {
+    stopCount();
+    played = false;
     player?.destroy();
     player = null;
     lowMemory = '';
@@ -1130,6 +1197,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   void load();
 
   return () => {
+    stopCount();
     follow?.dispose();
     metronome?.dispose();
     mini?.remove();
