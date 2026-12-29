@@ -1,34 +1,53 @@
 // Guitar mode's chord sheet: every song's chords in set order on one page.
-import { phoneCapo } from './capo';
-import { bindExtras, bindShapes, chordViewHtml, extrasHtml } from './chordBlock';
-import { atCapo, parseChords, songChords } from './chordModel';
-import { loadSet } from './data';
-import { chordSteps } from './guitar';
-import { getStoredShift, keyLabel, songKey } from './music';
-import type { OrpheusSet, Song } from './types';
-import { esc, icon, icons, topBar } from './ui';
-import { WakeLockHolder } from './wakeLock';
+import { phoneCapo } from "./capo";
+import {
+  bindExtras,
+  bindShapes,
+  chordViewHtml,
+  extrasHtml,
+} from "./chordBlock";
+import { atCapo, parseChords } from "./chordModel";
+import { loadSet } from "./data";
+import { chordSteps } from "./guitar";
+import { getStoredShift, keyLabel, songKey } from "./music";
+import type { OrpheusSet, Song } from "./types";
+import { esc, icon, icons, topBar } from "./ui";
+import { WakeLockHolder } from "./wakeLock";
 
 export function mountChords(root: HTMLElement): () => void {
   let alive = true;
   const awake = new WakeLockHolder();
-  root.innerHTML = `${topBar('set')}<main class="page"><div class="card row muted">${icon(icons.loader)} Loading chords…</div></main>`;
+  root.innerHTML = `${topBar("set")}<main class="page"><div class="card row muted">${icon(icons.loader)} Loading chords…</div></main>`;
 
   function songHtml(set: OrpheusSet, song: Song): string {
-    const flats = set.accidentals === 'flat';
+    const flats = set.accidentals === "flat";
     const shift = getStoredShift(song.id);
     const key = songKey(song);
-    const playing = key ? keyLabel({ ...key, tonic: (((key.tonic + shift) % 12) + 12) % 12 }, set.accidentals) : '';
+    const playing = key
+      ? keyLabel(
+          { ...key, tonic: (((key.tonic + shift) % 12) + 12) % 12 },
+          set.accidentals,
+        )
+      : "";
     const entry = set.chords?.[song.id];
     const href = `/song/${encodeURIComponent(song.id)}`;
-    const written = parseChords(entry?.text ?? '');
+    const written = parseChords(entry?.text ?? "");
     const capo = phoneCapo(song.id, written.capo);
-    const view = entry ? chordViewHtml(atCapo(written, capo, chordSteps(entry.tonic, song.tonic, shift), flats), song.id) : '';
+    const view = entry
+      ? chordViewHtml(
+          atCapo(
+            written,
+            capo,
+            chordSteps(entry.tonic, song.tonic, shift),
+            flats,
+          ),
+          song.id,
+          true,
+        )
+      : "";
     return `<section class="card sheet-song" id="c-${esc(song.id)}">
-      <a class="sheet-head" href="${href}" data-nav><span class="chord-title">${esc(song.title || 'Untitled')}</span><span class="sheet-key">${esc(playing)}${view && capo ? ` · Capo ${capo}` : ''}</span></a>
-      ${view ? `<p class="sheet-essentials">${songChords(atCapo(written, capo, chordSteps(entry!.tonic, song.tonic, shift), flats)).map(esc).join(' &nbsp; ')}</p>` : ''}
-      ${view ? `<details class="sheet-bars"><summary>Bars</summary>${view}</details>` : ''}
-      ${view ? '' : `<a class="muted small" href="${href}" data-nav>Add chords</a>`}
+      <a class="sheet-head" href="${href}" data-nav><span class="chord-title">${esc(song.title || "Untitled")}</span><span class="sheet-key">${esc(playing)}${view && capo ? ` · Capo ${capo}` : ""}</span></a>
+      ${view || `<a class="muted small" href="${href}" data-nav>Add chords</a>`}
     </section>`;
   }
 
@@ -36,21 +55,40 @@ export function mountChords(root: HTMLElement): () => void {
     if (!alive) return;
     const extras = [...(set.later ?? []), ...(set.community ?? [])];
     const all = [...set.songs, ...extras];
-    const jumps = all.map((song) => `<button type="button" data-jump="c-${esc(song.id)}">${esc(song.title || 'Untitled')}</button>`).join('');
+    const jumps = all
+      .map(
+        (song) =>
+          `<button type="button" data-jump="c-${esc(song.id)}">${esc(song.title || "Untitled")}</button>`,
+      )
+      .join("");
     const main = set.songs
-      .map((song, i) => songHtml(set, song) + (song.breakAfter && i < set.songs.length - 1 ? `<div class="sheet-break">${esc(song.breakLabel || 'Break')}</div>` : ''))
-      .join('');
-    root.innerHTML = `${topBar('set')}<main class="page">
+      .map(
+        (song, i) =>
+          songHtml(set, song) +
+          (song.breakAfter && i < set.songs.length - 1
+            ? `<div class="sheet-break">${esc(song.breakLabel || "Break")}</div>`
+            : ""),
+      )
+      .join("");
+    root.innerHTML = `${topBar("set")}<main class="page">
       <h1>Chord sheet</h1>${extrasHtml()}
       ${all.length ? `<nav class="sheet-jumps" aria-label="Jump to a song">${jumps}</nav>` : '<p class="muted">No songs yet.</p>'}
       ${main}
-      ${extras.length ? `<div class="sheet-break">Extra songs</div>${extras.map((song) => songHtml(set, song)).join('')}` : ''}
+      ${extras.length ? `<div class="sheet-break">Extra songs</div>${extras.map((song) => songHtml(set, song)).join("")}` : ""}
     </main>`;
     bindExtras(root);
-    root.querySelectorAll<HTMLElement>('.sheet-song').forEach((section) => bindShapes(section, section.id.slice(2)));
-    root.querySelectorAll<HTMLButtonElement>('[data-jump]').forEach((button) =>
-      button.addEventListener('click', () => document.getElementById(button.dataset.jump ?? '')?.scrollIntoView({ block: 'start' })),
-    );
+    root
+      .querySelectorAll<HTMLElement>(".sheet-song")
+      .forEach((section) => bindShapes(section, section.id.slice(2)));
+    root
+      .querySelectorAll<HTMLButtonElement>("[data-jump]")
+      .forEach((button) =>
+        button.addEventListener("click", () =>
+          document
+            .getElementById(button.dataset.jump ?? "")
+            ?.scrollIntoView({ block: "start" }),
+        ),
+      );
     awake.set(true);
   });
 

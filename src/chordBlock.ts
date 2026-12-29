@@ -153,8 +153,10 @@ export function chordViewHtml(sheet: Sheet, songId: string, fold = false): strin
             )
             .join(""),
   );
-  const full = fold && grid ? `<details class="full-grid"><summary>${icon(icons.down, 16)} <span>Full chords</span></summary>${grid}</details>` : grid;
-  return `${sheet.strum ? `<div class="strum-main">${strumHtml(sheet.strum)}</div>` : ""}${shapes ? `<div class="shapes">${shapes}<div class="shape-choices" hidden></div></div>` : ""}${full}`;
+  const full = fold && grid ? `<details class="full-grid"><summary>${icon(icons.down, 16)} <span>Bars</span></summary>${grid}</details>` : grid;
+  // The few chords the song uses, readable at a glance; the same line heads the chord sheet.
+  const essentials = fold && sheet.bars.length ? `<p class="sheet-essentials">${songChords(sheet).map(esc).join(" &nbsp; ")}</p>` : "";
+  return `${essentials}${sheet.strum ? `<div class="strum-main">${strumHtml(sheet.strum)}</div>` : ""}${shapes ? `<div class="shapes">${shapes}<div class="shape-choices" hidden></div></div>` : ""}${full}`;
 }
 
 /** Tap a diagram to see other places to hold that chord; the one chosen stays for this song. */

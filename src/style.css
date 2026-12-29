@@ -4084,17 +4084,3 @@ body:has(.float-player.on) .page {
   border-radius: 0;
   background: none;
 }
-
-.sheet-bars > summary {
-  display: flex;
-  align-items: center;
-  min-height: 40px;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.sheet-bars[open] > summary {
-  margin-bottom: 4px;
-}
