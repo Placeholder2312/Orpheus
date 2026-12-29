@@ -68,7 +68,7 @@ function processTreeBytes(rootPid) {
   }
 }
 
-const server = await createServer({ logLevel: "error", server: { host: "127.0.0.1", port: 0 } });
+const server = await createServer({ logLevel: "error", server: { host: "127.0.0.1", port: 0, watch: null } });
 await server.listen();
 const port = server.httpServer.address().port;
 const browserServer = await chromium.launchServer({ executablePath: findChromium(), headless: true });

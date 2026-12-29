@@ -195,6 +195,8 @@ for (const r of records) {
 lines.push("");
 lines.push("## Post-processing variants on final0-v2 (each scored on all 8 tracks; null counts as 0)");
 lines.push("");
+lines.push("Production is threshold 0, no smoothing, silence trim on, no plausibility filter.");
+lines.push("");
 lines.push("| Variant | Maps returned | Beat F | Beat P | Beat R | Downbeat F | Downbeat P | Downbeat R |");
 lines.push("|---|---|---|---|---|---|---|---|");
 const accurateRows = records.filter((r) => r.model === "final0-v2");
@@ -211,17 +213,16 @@ for (const name of variantNames) {
 
 // ---- Tempo gate ----
 lines.push("");
-lines.push("## Tempo gate: model tempo vs quick onset grid");
+lines.push("## Old tempo gate: model tempo vs quick onset grid");
 lines.push("");
-lines.push("The app's gate uses the model map only when `model BPM / quick BPM` is within 8% of 1, 2, 0.5, 1.5 or 2/3.");
+lines.push("The old gate used the model map only when `model BPM / quick BPM` was within 8% of 1, 2, 0.5, 1.5 or 2/3. The app now drops that gate and keeps the quick grid only as a fallback.");
 lines.push("");
 lines.push("| Track | Meter | Quick BPM | Model BPM | Ratio | Gate | Model Beat F | Quick Beat F | Gated Beat F | Model Down F | Quick Down F | Gated Down F |");
 lines.push("|---|---|---|---|---|---|---|---|---|---|---|---|");
 const gateRows = [];
 for (const track of tracks) {
   const accurate = records.find((r) => r.id === track.id && r.model === "final0-v2");
-  const small = records.find((r) => r.id === track.id && r.model === "small0-v2");
-  const modelMap = accurate.variants.production ?? small?.variants.production ?? null;
+  const modelMap = accurate.variants.production ?? null;
   const meter = track.meter;
   const quick = quickMap(accurate.quick, meter, accurate.duration);
   const accepted = gateAccepts(modelMap, accurate.quick);

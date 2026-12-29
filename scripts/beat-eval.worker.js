@@ -14,13 +14,13 @@ const sessions = new Map();
 
 export const VARIANTS = {
   production: {},
-  "no-plausible": { checkPlausible: false },
-  "no-trim": { trimSilence: false },
-  upstream: { trimSilence: false, checkPlausible: false, minBeats: 1 },
-  "threshold+0.5": { threshold: 0.5, checkPlausible: false },
-  "threshold+1": { threshold: 1, checkPlausible: false },
-  smoothing3: { smooth: 3, checkPlausible: false },
-  smoothing5: { smooth: 5, checkPlausible: false },
+  "old plausibility filter": { checkPlausible: true },
+  "no silence trim": { trimSilence: false },
+  upstream: { trimSilence: false, minBeats: 1 },
+  "threshold+0.5": { threshold: 0.5 },
+  "threshold+1": { threshold: 1 },
+  smoothing3: { smooth: 3 },
+  smoothing5: { smooth: 5 },
 };
 
 async function getSession(url) {
