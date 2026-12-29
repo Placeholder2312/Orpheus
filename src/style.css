@@ -747,19 +747,65 @@ h3 {
   text-align: center;
 }
 
-.root-tone-btn {
-  width: 100%;
-  display: inline-flex;
+/* One box split by a slanted line: the note (hold) on the left, the tanpura (tap) on the right. */
+.tone-split {
+  position: relative;
+  height: 84px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--border);
+  overflow: hidden;
+}
+.tone-half {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  min-height: 72px;
-  font-size: 18px;
-  font-weight: 650;
+  gap: 4px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--panel-2);
+  color: var(--text);
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  outline-offset: -4px;
+}
+.tone-note {
+  padding: 0 50% 0 8px;
+  clip-path: polygon(0 0, calc(60% - 1px) 0, calc(40% - 1px) 100%, 0 100%);
+}
+.tone-tanpura {
+  padding: 0 8px 0 50%;
+  touch-action: manipulation;
+  clip-path: polygon(calc(60% + 1px) 0, 100% 0, 100% 100%, calc(40% + 1px) 100%);
+}
+.tone-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 650;
+}
+.tone-sub {
+  font-size: 13px;
+  color: var(--muted);
+}
+.tone-note:active:not(:disabled),
+.tone-tanpura[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.tone-note:active:not(:disabled) .tone-sub,
+.tone-tanpura[aria-pressed='true'] .tone-sub {
+  color: var(--accent-text);
+}
+.tone-half:disabled {
+  opacity: 0.5;
 }
 
 .note-picker {

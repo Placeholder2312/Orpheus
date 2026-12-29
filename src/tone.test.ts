@@ -26,8 +26,10 @@ describe('pitch pipe root note', () => {
 });
 
 describe('tone shape', () => {
-  it('is a pure sine: only the fundamental', () => {
-    expect(toneHarmonics()).toEqual([0, 1]);
+  it('keeps a strong fundamental with soft overtones, none louder than the note itself', () => {
+    const terms = toneHarmonics();
+    expect(terms[1]).toBe(1);
+    expect(terms.slice(2).every((term, i, all) => term > 0 && term < 0.5 && (i === 0 || term < all[i - 1]))).toBe(true);
   });
 
   it('releases smoothly: the tail is silent long before the parked oscillator is removed', () => {

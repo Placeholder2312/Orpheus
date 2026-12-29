@@ -27,7 +27,7 @@ import {
 import { TrackPlayer, type PlayerLoad, type PlayerState } from './player';
 import { defaultMix, readMix, volumeToGain, writeMix, type MixLevels } from './mix';
 import { PART_LABEL, PART_ORDER, partKey, type PartKind } from './parts';
-import { RootTone, rootFrequency, rootNoteName } from './tone';
+import { RootTone, Tanpura, rootFrequency, rootNoteName } from './tone';
 import type { OrpheusSet, Song } from './types';
 import { sectionAt } from './medley';
 import { MEDLEY_RATE } from './medley';
@@ -86,9 +86,10 @@ function lyricsCardHtml(raw: string): string {
   </section>`;
 }
 
-function rootButtonHtml(label: string): string {
-  return `${icon(icons.volume, 20)}<span>${esc(label)}</span>`;
+function toneHalfHtml(iconNode: typeof icons.volume, main: string, sub: string): string {
+  return `<span class="tone-main">${icon(iconNode, 20)}<span>${esc(main)}</span></span><span class="tone-sub">${esc(sub)}</span>`;
 }
+const tanpuraHtml = (on: boolean): string => toneHalfHtml(icons.music, 'Tanpura', on ? 'Tap to stop' : 'Tap to start');
 
 export function mountSong(root: HTMLElement, songId: string): () => void {
   let alive = true;
@@ -125,6 +126,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let beatAudio: [AudioBuffer, AudioBuffer[]] | null = null;
   const pitchHref = `/pitch?song=${encodeURIComponent(songId)}`;
   const rootTone = new RootTone();
+  const tanpura = new Tanpura();
   let tonePointer: number | null = null;
 
   root.innerHTML = `${topBar('set', pitchHref)}<main class="page"><div class="card row muted">${icon(icons.loader)} Loading song…</div></main>`;
@@ -263,8 +265,26 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     return (((current.startPc + baseShift(current) + currentShift()) % 12) + 12) % 12;
   }
 
-  function rootLabelText(pc: number): string {
-    return startPitchClass() === null ? `Hold to hear ${rootNoteName(pc, accidentals)}` : 'Hold to hear the first note';
+  function noteHalfHtml(pc: number | null): string {
+    if (pc === null) return toneHalfHtml(icons.volume, 'Note', 'No key set');
+    return toneHalfHtml(icons.volume, rootNoteName(pc, accidentals), startPitchClass() === null ? 'Hold · key note' : 'Hold · first note');
+  }
+
+  /** Sa for the tanpura: the key's own note, not the first sung note. */
+  function tanpuraPitchClass(): number | null {
+    const current = keySong();
+    const key = current ? songKey(current) : null;
+    return key ? shiftKey(key, currentShift()).tonic : rootPitchClass();
+  }
+
+  function stopTanpura(): void {
+    if (!tanpura.playing) return;
+    tanpura.stop();
+    const button = document.getElementById('tanpura-button');
+    if (button) {
+      button.innerHTML = tanpuraHtml(false);
+      button.setAttribute('aria-pressed', 'false');
+    }
   }
 
   function rootPitchClass(): number | null {
@@ -296,14 +316,21 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (!button) return;
     const pc = rootPitchClass();
     const hint = document.getElementById('root-tone-hint');
+    const drone = document.getElementById('tanpura-button') as HTMLButtonElement | null;
     if (pc === null) {
-      button.innerHTML = rootButtonHtml('Hold to hear —');
+      button.innerHTML = noteHalfHtml(null);
       button.disabled = true;
-      if (hint) hint.textContent = 'No key set for this song.';
+      if (drone) drone.disabled = true;
+      stopTanpura();
+      if (hint) hint.textContent = '';
       return;
     }
-    button.innerHTML = rootButtonHtml(rootLabelText(pc));
-    button.disabled = !player || player.isBusy || player.isPlaying;
+    button.innerHTML = noteHalfHtml(pc);
+    const idle = !!player && !player.isBusy && !player.isPlaying;
+    button.disabled = !idle;
+    if (drone) drone.disabled = !idle && !tanpura.playing;
+    const sa = tanpuraPitchClass();
+    if (tanpura.playing && sa !== null) tanpura.retune(rootFrequency(sa, a4));
     if (hint) hint.textContent = '';
   }
 
@@ -476,7 +503,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   function updateControls(state?: PlayerState): void {
     if (!alive || !player || !song) return;
     if (!state) return;
-    if (state === 'loading' || state === 'playing') stopRootTone();
+    if (state === 'loading' || state === 'playing') {
+      stopRootTone();
+      stopTanpura();
+    }
     mini?.state(state === 'playing', state === 'loading');
     const button = document.getElementById('play-button') as HTMLButtonElement | null;
     const playIcon = document.getElementById('play-icon');
@@ -755,8 +785,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     // One recording at a time: the others show as muted until chosen, like a normal song's mixer.
     if (medley && !fullMix(medley)) for (const kind of medley.parts) muted[kind] = kind !== medley.chosen;
     const rootPc = rootPitchClass();
-    const rootLabel = rootPc === null ? 'Hold to hear —' : rootLabelText(rootPc);
-    const rootHint = rootPc === null ? 'No key set for this song.' : '';
+    const rootHint = '';
     root.innerHTML = `${topBar('set', pitchHref)}
       <main class="page">
         <section class="song-head">
@@ -774,7 +803,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           <div id="shift-notice" class="warning-line" role="status" hidden></div>
         </section>
         <section class="card root-tone-card">
-          <button type="button" class="root-tone-btn" id="root-tone-button" aria-describedby="root-tone-hint" ${rootPc === null ? 'disabled' : ''}>${rootButtonHtml(rootLabel)}</button>
+          <div class="tone-split" role="group" aria-label="Reference sounds">
+            <button type="button" class="tone-half tone-note" id="root-tone-button" aria-describedby="root-tone-hint" ${rootPc === null ? 'disabled' : ''}>${noteHalfHtml(rootPc)}</button>
+            <button type="button" class="tone-half tone-tanpura" id="tanpura-button" aria-pressed="false" ${rootPc === null ? 'disabled' : ''}>${tanpuraHtml(false)}</button>
+          </div>
           <div id="root-tone-hint" class="muted small">${esc(rootHint)}</div>
         </section>
         <section class="card player">
@@ -836,6 +868,19 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     playButton.addEventListener('click', togglePlayback);
     shiftDown?.addEventListener('click', () => applyShift(shift - 1));
     shiftUp?.addEventListener('click', () => applyShift(shift + 1));
+
+    const tanpuraButton = document.getElementById('tanpura-button') as HTMLButtonElement | null;
+    tanpuraButton?.addEventListener('click', () => {
+      if (tanpura.playing) {
+        stopTanpura();
+        return;
+      }
+      const sa = tanpuraPitchClass();
+      if (sa === null) return;
+      tanpuraButton.innerHTML = tanpuraHtml(true);
+      tanpuraButton.setAttribute('aria-pressed', 'true');
+      void tanpura.start(rootFrequency(sa, a4)).catch(stopTanpura);
+    });
 
     if (rootButton) {
       rootButton.addEventListener('contextmenu', (event) => event.preventDefault());
@@ -1216,6 +1261,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (song && player) storePosition(song.id, player.currentTime(), player.duration || song.duration);
     stopRootTone();
     rootTone.destroy();
+    tanpura.stop();
     void releaseWakeLock();
     clearMediaSession();
     player?.destroy();

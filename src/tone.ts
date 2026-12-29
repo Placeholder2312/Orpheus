@@ -3,23 +3,22 @@ import type { Accidentals } from './types';
 const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const FLAT_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
 
-export const FADE_SECONDS = 0.04;
+/** Soft attack, so the note comes in gently instead of with a click. */
+export const FADE_SECONDS = 0.07;
 /** Release is a smooth exponential tail so letting go never clicks. */
 export const RELEASE_TIME_CONSTANT = 0.04;
 /** After letting go, the silent oscillator keeps running this long so the speaker stays awake (no power-down pop). */
 export const PARK_SECONDS = 20;
-const TONE_LEVEL = 1;
-/** Pure sine, like the F-Droid Pitch Pipe: only the fundamental. */
-export const HARMONIC_COUNT = 1;
+const TONE_LEVEL = 0.32;
+/** A warm, harmonium-like note: a strong fundamental (easy to match) with a little of the next few overtones. */
+const NOTE_PARTIALS = [0, 1, 0.3, 0.12, 0.05];
+/** Overtones above this are rolled off, which is what made the bare sine sound sharp on small speakers. */
+const NOTE_BRIGHTNESS_HZ = 1800;
+export const HARMONIC_COUNT = NOTE_PARTIALS.length - 1;
 
-/**
- * Sine terms for the tone. The fundamental is the pitch; the odd harmonics make it far
- * louder on phone speakers, which barely reproduce a bare C4 to B4 sine.
- */
+/** Sine terms for the note: index n is the strength of the nth harmonic. */
 export function toneHarmonics(): number[] {
-  const terms = new Array<number>(HARMONIC_COUNT + 1).fill(0);
-  for (let n = 1; n <= HARMONIC_COUNT; n += 2) terms[n] = 1 / n;
-  return terms;
+  return [...NOTE_PARTIALS];
 }
 
 function pitchClassIndex(pitchClass: number): number {
@@ -100,7 +99,11 @@ export class RootTone {
     const terms = toneHarmonics();
     oscillator.setPeriodicWave(context.createPeriodicWave(new Float32Array(terms.length), Float32Array.from(terms)));
     gain.gain.setValueAtTime(0, context.currentTime);
-    oscillator.connect(gain);
+    const soften = context.createBiquadFilter();
+    soften.type = 'lowpass';
+    soften.frequency.value = NOTE_BRIGHTNESS_HZ;
+    oscillator.connect(soften);
+    soften.connect(gain);
     gain.connect(context.destination);
     oscillator.start();
     this.oscillator = oscillator;
@@ -135,5 +138,102 @@ export class RootTone {
     } catch {
       // already disconnected
     }
+  }
+}
+
+/** Pa, Sa, Sa, low Sa: the four strings of a tanpura, as multiples of Sa. */
+const STRINGS = [0.75, 1, 1, 0.5];
+const PLUCK_GAP = 0.9;
+const PLUCK_RING = 4;
+/** Strong middle harmonics give the pluck its buzzing shimmer (the jivari). */
+const PLUCK_PARTIALS = [0, 1, 0.7, 0.5, 0.45, 0.5, 0.4, 0.25, 0.15, 0.1, 0.06];
+
+/** A soft, looping tanpura drone built from plucked strings, tuned to Sa. */
+export class Tanpura {
+  private context: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private wave: PeriodicWave | null = null;
+  private timer = 0;
+  private nextAt = 0;
+  private index = 0;
+  private sa = 261.63;
+  private token = 0;
+  private on = false;
+
+  get playing(): boolean {
+    return this.on;
+  }
+
+  async start(sa: number): Promise<void> {
+    this.sa = sa;
+    if (this.on) return;
+    this.on = true;
+    const token = ++this.token;
+    const context = new AudioContext();
+    if (context.state === 'suspended') await context.resume();
+    if (token !== this.token) {
+      void context.close().catch(() => {});
+      return;
+    }
+    this.context = context;
+    this.wave = context.createPeriodicWave(new Float32Array(PLUCK_PARTIALS.length), Float32Array.from(PLUCK_PARTIALS));
+    const master = context.createGain();
+    master.gain.setValueAtTime(0, context.currentTime);
+    master.gain.linearRampToValueAtTime(1, context.currentTime + 0.4);
+    const soften = context.createBiquadFilter();
+    soften.type = 'lowpass';
+    soften.frequency.value = 3200;
+    master.connect(soften);
+    soften.connect(context.destination);
+    this.master = master;
+    this.index = 0;
+    this.nextAt = context.currentTime + 0.05;
+    this.tick();
+  }
+
+  /** Moves the drone to a new Sa while it plays: the next plucks use it. */
+  retune(sa: number): void {
+    this.sa = sa;
+  }
+
+  stop(): void {
+    if (!this.on) return;
+    this.on = false;
+    this.token++;
+    window.clearTimeout(this.timer);
+    const context = this.context;
+    const master = this.master;
+    this.context = null;
+    this.master = null;
+    if (!context || !master) return;
+    master.gain.setTargetAtTime(0, context.currentTime, 0.15);
+    window.setTimeout(() => void context.close().catch(() => {}), 1500);
+  }
+
+  private tick = (): void => {
+    const context = this.context;
+    if (!this.on || !context) return;
+    while (this.nextAt < context.currentTime + 0.5) {
+      this.pluck(context, this.nextAt, this.sa * STRINGS[this.index % STRINGS.length]);
+      this.nextAt += PLUCK_GAP + (this.index % STRINGS.length === STRINGS.length - 1 ? 0.35 : 0);
+      this.index++;
+    }
+    this.timer = window.setTimeout(this.tick, 150);
+  };
+
+  private pluck(context: AudioContext, at: number, frequency: number): void {
+    if (!this.wave || !this.master) return;
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.setPeriodicWave(this.wave);
+    oscillator.frequency.value = frequency;
+    oscillator.detune.value = (Math.random() - 0.5) * 4;
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(0.16, at + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0008, at + PLUCK_RING);
+    oscillator.connect(gain);
+    gain.connect(this.master);
+    oscillator.start(at);
+    oscillator.stop(at + PLUCK_RING + 0.1);
   }
 }
