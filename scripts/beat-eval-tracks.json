@@ -1,0 +1,66 @@
+[
+  {
+    "id": "classical.00058",
+    "meter": 3,
+    "bpm": 67.3,
+    "note": "3/4, quiet opening",
+    "audio": "https://huggingface.co/datasets/m-a-p/GTZAN/resolve/3b38eca127a9d82ab91ea1b5740add78f4cd9305/genres/classical/classical.00058.wav",
+    "jams": "https://huggingface.co/datasets/m-a-p/GTZAN/resolve/3b38eca127a9d82ab91ea1b5740add78f4cd9305/GTZAN-Rhythm_v2_ismir2015_lbd/jams/classical.00058.wav.jams"
+  },
+  {
+    "id": "country.00032",
+    "meter": 3,
+    "bpm": 98.4,
+    "note": "3/4",
+    "audio": "https://huggingface.co/datasets/m-a-p/GTZAN/resolve/3b38eca127a9d82ab91ea1b5740add78f4cd9305/genres/country/country.00032.wav",
+    "jams": "https://huggingface.co/datasets/m-a-p/GTZAN/resolve/3b38eca127a9d82ab91ea1b5740add78f4cd9305/GTZAN-Rhythm_v2_ismir2015_lbd/jams/country.00032.wav.jams"
+  },
+  {
+    "id": "classical.00064",
+    "meter": 3,
+    "bpm": 91.7,
+    "note": "3/4, tempo change -6.2%",
+    "audio": "https://huggingface.co/datasets/m-a-p/GTZAN/resolve/3b38eca127a9d82ab91ea1b5740add78f4cd9305/genres/classical/classical.00064.wav",
+    "jams": "https://huggingface.co/datasets/m-a-p/GTZAN/resolve/3b38eca127a9d82ab91ea1b5740add78f4cd9305/GTZAN-Rhythm_v2_ismir2015_lbd/jams/classical.00064.wav.jams"
+  },
+  {
+    "id": "jazz.00005",
+    "meter": 3,
+    "bpm": 108.8,
+    "note": "3/4, tempo change +6.9%",
+    "audio": "https://huggingface.co/datasets/m-a-p/GTZAN/resolve/3b38eca127a9d82ab91ea1b5740add78f4cd9305/genres/jazz/jazz.00005.wav",
+    "jams": "https://huggingface.co/datasets/m-a-p/GTZAN/resolve/3b38eca127a9d82ab91ea1b5740add78f4cd9305/GTZAN-Rhythm_v2_ismir2015_lbd/jams/jazz.00005.wav.jams"
+  },
+  {
+    "id": "classical.00051",
+    "meter": 4,
+    "bpm": 137.8,
+    "note": "4/4, tempo change -50.0%",
+    "audio": "https://huggingface.co/datasets/m-a-p/GTZAN/resolve/3b38eca127a9d82ab91ea1b5740add78f4cd9305/genres/classical/classical.00051.wav",
+    "jams": "https://huggingface.co/datasets/m-a-p/GTZAN/resolve/3b38eca127a9d82ab91ea1b5740add78f4cd9305/GTZAN-Rhythm_v2_ismir2015_lbd/jams/classical.00051.wav.jams"
+  },
+  {
+    "id": "classical.00063",
+    "meter": 4,
+    "bpm": 93.2,
+    "note": "4/4, tempo change +13.1%",
+    "audio": "https://huggingface.co/datasets/m-a-p/GTZAN/resolve/3b38eca127a9d82ab91ea1b5740add78f4cd9305/genres/classical/classical.00063.wav",
+    "jams": "https://huggingface.co/datasets/m-a-p/GTZAN/resolve/3b38eca127a9d82ab91ea1b5740add78f4cd9305/GTZAN-Rhythm_v2_ismir2015_lbd/jams/classical.00063.wav.jams"
+  },
+  {
+    "id": "classical.00077",
+    "meter": 4,
+    "bpm": 95.2,
+    "note": "4/4, tempo change -6.5%",
+    "audio": "https://huggingface.co/datasets/m-a-p/GTZAN/resolve/3b38eca127a9d82ab91ea1b5740add78f4cd9305/genres/classical/classical.00077.wav",
+    "jams": "https://huggingface.co/datasets/m-a-p/GTZAN/resolve/3b38eca127a9d82ab91ea1b5740add78f4cd9305/GTZAN-Rhythm_v2_ismir2015_lbd/jams/classical.00077.wav.jams"
+  },
+  {
+    "id": "hiphop.00038",
+    "meter": 4,
+    "bpm": 91.5,
+    "note": "4/4, silent opening",
+    "audio": "https://huggingface.co/datasets/m-a-p/GTZAN/resolve/3b38eca127a9d82ab91ea1b5740add78f4cd9305/genres/hiphop/hiphop.00038.wav",
+    "jams": "https://huggingface.co/datasets/m-a-p/GTZAN/resolve/3b38eca127a9d82ab91ea1b5740add78f4cd9305/GTZAN-Rhythm_v2_ismir2015_lbd/jams/hiphop.00038.wav.jams"
+  }
+]

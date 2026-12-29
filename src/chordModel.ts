@@ -4,8 +4,10 @@
 //   {D.DU.UDU}       strumming: eight half-beats of D (down), U (up) or . (rest)
 //   #Verse           names the part that starts at the next bar
 //   |D . . .|Bm . G .
+import { METERS } from './beats';
 import { isChordName, moveChord } from './guitar';
 import { fromWords } from './chordLegacy';
+export { METERS };
 
 export interface Bar {
   beats: string[];
@@ -16,7 +18,6 @@ export interface Sheet {
   strum: string;
   bars: Bar[];
 }
-export const METERS = [3, 4, 6] as const;
 export const STRUM_PRESETS = [
   { name: 'Folk', steps: 'D.DU.UDU' },
   { name: 'Ballad', steps: 'D.D.DUDU' },

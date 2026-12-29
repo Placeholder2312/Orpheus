@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { findBeats, MODEL_RATE, type Run } from './beatModel';
+import { decodeBeats, findBeats, MODEL_RATE, type Run } from './beatModel';
 
 const FILE = 'public/models/beat-small.onnx';
 
@@ -22,6 +22,33 @@ function song(bpm: number, intro: number, seconds: number): Float32Array {
   }
   return data;
 }
+
+describe('decodeBeats', () => {
+  const frames = 600;
+  const beats = [20, 60, 85, 130, 150, 200, 225, 280, 310, 360, 390, 450];
+  const bars = [20, 150, 280, 390];
+  const logits = () => {
+    const beat = new Float32Array(frames);
+    const down = new Float32Array(frames);
+    for (const f of beats) beat[f] = 2;
+    for (const f of bars) down[f] = 2;
+    return { beat, down, frames, spectrogram: new Float32Array(frames * 128) };
+  };
+
+  it('keeps uneven real music instead of rejecting it as implausible', () => {
+    const map = decodeBeats(logits());
+    expect(map?.beats).toHaveLength(beats.length);
+    expect(map?.bars).toHaveLength(bars.length);
+    expect(decodeBeats(logits(), { checkPlausible: true })).toBeNull();
+  });
+
+  it('raises the threshold to drop weak peaks', () => {
+    const quiet = logits();
+    for (const f of [60, 150, 225, 310, 450]) quiet.beat[f] = 0.2;
+    expect(decodeBeats(quiet)?.beats.length).toBe(beats.length);
+    expect(decodeBeats(quiet, { threshold: 0.5, minBeats: 1 })?.beats.length).toBe(beats.length - 5);
+  });
+});
 
 describe.skipIf(!existsSync(FILE))('the beat model', () => {
   it('is right or says nothing', async () => {

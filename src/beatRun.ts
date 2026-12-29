@@ -1,7 +1,7 @@
 // Asks the beat model about a song. Loaded only when guitar mode looks for a song's beat.
 import { accurateModel } from './accurateModel';
 import { track, untrack } from './analysisStop';
-import { MODEL_RATE, type BeatMap } from "./beatModel";
+import { MODEL_RATE, type BeatMap } from './beatModel';
 
 async function mono(buffer: AudioBuffer): Promise<Float32Array> {
   const context = new OfflineAudioContext(
@@ -20,8 +20,8 @@ function run(
   samples: Float32Array,
   model: ArrayBuffer | null,
 ): Promise<BeatMap | null> {
-  const worker = new Worker(new URL("./beatWorker.ts", import.meta.url), {
-    type: "module",
+  const worker = new Worker(new URL('./beatWorker.ts', import.meta.url), {
+    type: 'module',
   });
   return new Promise<BeatMap | null>((resolve) => {
     const done = (map: BeatMap | null): void => {
@@ -41,19 +41,36 @@ function run(
   });
 }
 
+export interface BeatRunOptions {
+  signal?: AbortSignal;
+  /** Bytes received while the accurate model downloads. */
+  onProgress?: (loaded: number, total: number) => void;
+  /** Called when the accurate model could not be downloaded or was the wrong size. */
+  onModelError?: (error: 'download' | 'size') => void;
+}
+
 /** Every beat and bar start of the song, or null when the models are unsure or cannot run. The big model goes first; the small one is the fallback. */
 export async function modelBeats(
   buffer: AudioBuffer,
   onStatus: (text: string) => void = () => undefined,
+  options: BeatRunOptions = {},
 ): Promise<BeatMap | null> {
+  const { signal, onProgress, onModelError } = options;
   try {
+    if (signal?.aborted) return null;
     const samples = await mono(buffer);
-    const big = await accurateModel(onStatus);
-    if (big) {
-      onStatus("Working on the bars…");
-      const map = await run(samples.slice(), big);
-      if (map) return map;
+    if (signal?.aborted) return null;
+    const big = await accurateModel({ onStatus, onProgress, signal });
+    if (big.error === 'cancelled' || signal?.aborted) return null;
+    if (big.bytes) {
+      onStatus('Working on the bars.');
+      const map = await run(samples.slice(), big.bytes);
+      if (map || signal?.aborted) return map;
+    } else {
+      onModelError?.(big.error);
     }
+    if (signal?.aborted) return null;
+    onStatus('Trying the small model.');
     return await run(samples, null);
   } catch {
     return null;

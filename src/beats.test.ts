@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barAt, detectGrid, startHere } from './beats';
+import { barAt, barStart, detectGrid, gridFromModel, nextBeat, startHere } from './beats';
 
 /** A drum loop: a low thump on every beat (a heavier one on beat 1) and a click on the off-beats. */
 function loop(bpm: number, meter: number, intro: number, seconds = 60) {
@@ -16,16 +16,89 @@ function loop(bpm: number, meter: number, intro: number, seconds = 60) {
   return { sampleRate: rate, length: data.length, numberOfChannels: 1, getChannelData: () => data };
 }
 
+/** The beat model's answer for a steady song. */
+function modelMap(bpm: number, meter: number, bars = 8, intro = 0.5) {
+  const beat = 60 / bpm;
+  const times: number[] = [];
+  const downbeats: number[] = [];
+  for (let b = 0; b < bars; b++) {
+    const start = intro + b * meter * beat;
+    downbeats.push(start);
+    for (let k = 0; k < meter; k++) times.push(start + k * beat);
+  }
+  return { beats: times, bars: downbeats };
+}
+
 describe('detectGrid', () => {
   it.each([
     [90, 4],
     [120, 4],
     [76, 3],
+    [88, 6],
   ])('finds %i bpm in %i', (bpm, meter) => {
     const grid = detectGrid(loop(bpm, meter, 2.5), meter);
     expect(grid).not.toBeNull();
     expect(Math.abs(grid!.bpm - bpm)).toBeLessThan(1);
     expect(Math.abs(grid!.start - 2.5)).toBeLessThan(0.06);
+  });
+});
+
+describe('model grid', () => {
+  it.each([
+    [96, 3],
+    [120, 4],
+    [156, 6],
+  ])('keeps %i bpm and %i beats per bar', (bpm, meter) => {
+    const map = modelMap(bpm, meter);
+    const grid = gridFromModel(map)!;
+    expect(grid.meter).toBe(meter);
+    expect(grid.bpm).toBeCloseTo(bpm, 0);
+    expect(grid.start).toBe(0.5);
+    expect(grid.bars).toEqual(map.bars.map((t) => Math.round(t * 100) / 100));
+  });
+
+  it('falls back to the song meter for an unsupported bar length', () => {
+    const grid = gridFromModel(modelMap(120, 5), 4)!;
+    expect(grid.meter).toBe(4);
+  });
+
+  it('needs beats and bars', () => {
+    expect(gridFromModel({ beats: [1], bars: [1] })).toBeNull();
+    expect(gridFromModel({ beats: [1, 2, 3], bars: [] })).toBeNull();
+  });
+
+  it('follows bars through a tempo change', () => {
+    // Two 4/4 bars at 120 bpm, then four at 160 bpm.
+    const starts = [1, 3, 5, 6.5, 8, 9.5, 11];
+    const map = { bars: starts, beats: [] as number[] };
+    for (let i = 0; i < starts.length - 1; i++) {
+      const gap = (starts[i + 1] - starts[i]) / 4;
+      for (let k = 0; k < 4; k++) map.beats.push(starts[i] + k * gap);
+    }
+    const grid = gridFromModel(map)!;
+    expect(grid.meter).toBe(4);
+    expect(grid.bars).toEqual(starts);
+    expect(grid.bpm).toBe(160);
+    for (let i = 0; i < starts.length - 1; i++) {
+      expect(barStart(grid, 4, i)).toBe(starts[i]);
+      const length = starts[i + 1] - starts[i];
+      expect(barAt(grid, 4, starts[i] + length * 0.25)).toEqual({ bar: i, at: 0.25 });
+      expect(nextBeat(grid, 4, starts[i]).time).toBeCloseTo(starts[i], 6);
+      expect(nextBeat(grid, 4, starts[i] + length * 0.3).time).toBeCloseTo(starts[i] + length * 0.5, 6);
+    }
+    // Past the last known bar the last bar's length carries on.
+    expect(barStart(grid, 4, starts.length)).toBeCloseTo(starts[starts.length - 1] + 1.5, 6);
+    expect(startHere(grid, 8.2)).toEqual({ ...grid, start: 8, bars: [8, 9.5, 11] });
+  });
+
+  it('walks six beats in a 6/8 bar', () => {
+    const map = { bars: [2, 5, 8], beats: [2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5] };
+    const grid = gridFromModel(map, 4)!;
+    expect(grid.meter).toBe(6);
+    const beats = Array.from({ length: 6 }, (_, i) => nextBeat(grid, 6, 2 + i * 0.5 - (i ? 0.001 : 0)).time);
+    expect(beats).toEqual([2, 2.5, 3, 3.5, 4, 4.5]);
+    expect(nextBeat(grid, 6, 2.499)).toEqual({ time: 2.5, first: false });
+    expect(nextBeat(grid, 6, 2)).toEqual({ time: 2, first: true });
   });
 });
 
