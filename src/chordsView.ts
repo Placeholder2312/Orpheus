@@ -27,7 +27,8 @@ export function mountChords(root: HTMLElement): () => void {
     return `<section class="card sheet-song" id="c-${esc(song.id)}">
       <a class="sheet-head" href="${href}" data-nav><span class="chord-title">${esc(song.title || 'Untitled')}</span><span class="sheet-key">${esc(playing)}${view && capo ? ` · Capo ${capo}` : ''}</span></a>
       ${view ? `<p class="sheet-essentials">${songChords(atCapo(written, capo, chordSteps(entry!.tonic, song.tonic, shift), flats)).map(esc).join(' &nbsp; ')}</p>` : ''}
-      ${view || `<a class="muted small" href="${href}" data-nav>Add chords</a>`}
+      ${view ? `<details class="sheet-bars"><summary>Bars</summary>${view}</details>` : ''}
+      ${view ? '' : `<a class="muted small" href="${href}" data-nav>Add chords</a>`}
     </section>`;
   }
 

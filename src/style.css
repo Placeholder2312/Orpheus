@@ -4074,3 +4074,27 @@ body:has(.float-player.on) .page {
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+
+/* Chord sheet, simplified: songs are rows with a hairline between them, and the bars open on demand. */
+.sheet-song.card {
+  margin-top: 0;
+  padding: 14px 0 4px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+
+.sheet-bars > summary {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sheet-bars[open] > summary {
+  margin-bottom: 4px;
+}
