@@ -9,9 +9,9 @@ import { mountTrim } from './trimView';
 import { fetchAudioBytes, isSongAudioCached, loadSet } from './data';
 import { chordSteps, isGuitarMode } from './guitar';
 import { formatTime } from './layout';
-import { readMix, volumeToGain } from './mix';
+import { readMix, volumeToGain, writeMix } from './mix';
 import { baseShift, keyLabel, songKey } from './music';
-import { partsOf, partKey, type PartKind } from './parts';
+import { PART_LABEL, partsOf, partKey, type PartKind } from './parts';
 import { TrackPlayer, type PlayerState } from './player';
 import { lyricsBodyHtml } from './songView';
 import { RootTone, rootFrequency } from './tone';
@@ -25,7 +25,8 @@ const NOTE_START_MS = 700;
 const NOTE_LENGTH_MS = 2600;
 
 interface Settings {
-  guide: boolean;
+  /** How loud the singers' recording plays in the show, for every song. 0 is off. */
+  vocals: number;
   note: boolean;
   /** Helper text: next-up line, button labels, "starts by itself". */
   hints: boolean;
@@ -41,12 +42,14 @@ function cleanGap(value: unknown, fallback: number): number {
 }
 
 function readSettings(): Settings {
-  const fallback: Settings = { guide: false, note: true, hints: true, lyrics: true, gap: 5, gaps: {} };
+  const fallback: Settings = { vocals: 0, note: true, hints: true, lyrics: true, gap: 5, gaps: {} };
   try {
-    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null') as Partial<Settings> | null;
+    // `guide` was the on/off switch this level replaced
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null') as (Partial<Settings> & { guide?: boolean }) | null;
     const gaps: Record<string, number> = {};
     for (const [id, value] of Object.entries(raw?.gaps ?? {})) gaps[id] = cleanGap(value, fallback.gap);
-    return { guide: raw?.guide === true, note: raw?.note !== false, hints: raw?.hints !== false, lyrics: raw?.lyrics !== false, gap: cleanGap(raw?.gap, fallback.gap), gaps };
+    const vocals = Number(raw?.vocals ?? (raw?.guide ? 100 : 0)) || 0;
+    return { vocals: Math.max(0, Math.min(100, vocals)), note: raw?.note !== false, hints: raw?.hints !== false, lyrics: raw?.lyrics !== false, gap: cleanGap(raw?.gap, fallback.gap), gaps };
   } catch {
     return fallback;
   }
@@ -129,6 +132,41 @@ export function mountPerform(root: HTMLElement): () => void {
     });
   }
 
+  // ---------- volumes ----------
+
+  /** A volume row; vocals is one level for the whole show, the others are each song's own mix. */
+  function volumeRow(kind: PartKind, level: number): string {
+    return `<label class="mix-row"><span class="mix-label">${PART_LABEL[kind]}</span><input class="mix-slider" type="range" min="0" max="100" step="1" value="${level}" data-volume="${kind}" /></label>`;
+  }
+
+  function onlyVocals(song: Song): boolean {
+    const parts = partsOf(song);
+    return parts.length === 1 && parts[0] === 'vocals';
+  }
+
+  function volumesHtml(song: Song): string {
+    const mix = readMix(song.id);
+    return `<div class="stage-mix">${partsOf(song)
+      .map((kind) => volumeRow(kind, kind === 'vocals' && !onlyVocals(song) ? settings.vocals : mix[kind]))
+      .join('')}</div>`;
+  }
+
+  function bindVolumes(song: Song | null): void {
+    root.querySelectorAll<HTMLInputElement>('[data-volume]').forEach((slider) =>
+      slider.addEventListener('input', () => {
+        const kind = slider.dataset.volume as PartKind;
+        const level = Number(slider.value);
+        if (kind === 'vocals' && (!song || !onlyVocals(song))) {
+          settings = { ...settings, vocals: level };
+          writeSettings(settings);
+        } else if (song) {
+          writeMix(song.id, { ...readMix(song.id), [kind]: level });
+        }
+        if (song && player) setLevels(player, song, faded);
+      }),
+    );
+  }
+
   // ---------- screens ----------
 
   async function renderReady(): Promise<void> {
@@ -154,6 +192,7 @@ export function mountPerform(root: HTMLElement): () => void {
       <p class="muted" id="ready-meta">${songs.length} song${songs.length === 1 ? '' : 's'} · ${formatTime(total())}. The songs play one after another, in this order.</p>
       ${ribbonHtml(-1)}
       ${songs.length > 1 ? stepper('Pause between all songs', 'data-usual="1"') : ''}
+      <div class="stage-mix">${volumeRow('vocals', settings.vocals)}</div>
       <ol class="stage-list">${rows}</ol>
       <p class="muted small" id="stage-saved"></p>
       <button type="button" class="primary play-btn" id="begin">${icon(icons.play, 22)} <span>Begin the show</span></button>
@@ -168,16 +207,12 @@ export function mountPerform(root: HTMLElement): () => void {
       </details>
       <details class="stage-settings">
         <summary>Settings</summary>
-        <label class="check-field"><input type="checkbox" id="opt-guide" ${settings.guide ? 'checked' : ''}><span>Also play the singer's voice</span></label>
         <label class="check-field"><input type="checkbox" id="opt-hints" ${settings.hints ? 'checked' : ''}><span>Show hints (next song, button names)</span></label>
         <label class="check-field"><input type="checkbox" id="opt-lyrics" ${settings.lyrics ? 'checked' : ''}><span>Show lyrics on screen</span></label>
         <label class="check-field"><input type="checkbox" id="opt-note" ${settings.note ? 'checked' : ''}><span>Play the starting note before each song</span></label>
       </details>
     </main>`;
-    document.getElementById('opt-guide')?.addEventListener('change', (e) => {
-      settings = { ...settings, guide: (e.target as HTMLInputElement).checked };
-      writeSettings(settings);
-    });
+    bindVolumes(null);
     for (const [id, key] of [['opt-hints', 'hints'], ['opt-lyrics', 'lyrics']] as const) {
       document.getElementById(id)?.addEventListener('change', (e) => {
         settings = { ...settings, [key]: (e.target as HTMLInputElement).checked };
@@ -304,6 +339,7 @@ export function mountPerform(root: HTMLElement): () => void {
       </section>
       ${settings.lyrics ? `<section class="stage-lyrics" id="stage-lyrics" tabindex="0">${lyrics ? lyricsBodyHtml(lyrics) : '<p class="muted">No lyrics for this song.</p>'}</section>` : '<div class="stage-lyrics-off"></div>'}
       <footer class="stage-bar">
+        ${volumesHtml(song)}
         <p class="stage-next muted">${next ? `Next: ${esc(next.title || 'Untitled')}${keyText(next) ? ` · ${esc(keyText(next))}` : ''}` : 'Last song of the show'}</p>
         <div class="stage-controls">
           <button type="button" class="stage-round" id="st-prev" aria-label="Previous song">${icon(icons.skipBack, 24)}<span class="stage-cap">Previous</span></button>
@@ -313,6 +349,7 @@ export function mountPerform(root: HTMLElement): () => void {
       </footer>
     </main>`;
     showChords(song);
+    bindVolumes(song);
     document.getElementById('end-show')?.addEventListener('click', () => {
       if (confirm('End the show?')) finish();
     });
@@ -491,9 +528,7 @@ export function mountPerform(root: HTMLElement): () => void {
   /** The song's mix, scaled down to fade out where a trim cuts it. */
   function setLevels(target: TrackPlayer, song: Song, scale: number): void {
     const mix = readMix(song.id);
-    const parts = partsOf(song);
-    const onlyVocals = parts.length === 1 && parts[0] === 'vocals';
-    target.setVolume('vocals', settings.guide || onlyVocals ? volumeToGain(mix.vocals) * scale : 0);
+    target.setVolume('vocals', volumeToGain(onlyVocals(song) ? mix.vocals : settings.vocals) * scale);
     target.setVolume('guitar', volumeToGain(mix.guitar) * scale);
     target.setVolume('track', volumeToGain(mix.track) * scale);
   }

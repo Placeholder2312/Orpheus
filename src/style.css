@@ -4084,3 +4084,14 @@ body:has(.float-player.on) .page {
   border-radius: 0;
   background: none;
 }
+
+.stage-mix {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+
+.stage-mix .mix-row {
+  margin: 0;
+}
