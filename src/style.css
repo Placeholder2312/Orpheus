@@ -2469,8 +2469,29 @@ textarea {
   color: var(--accent-text);
   font-weight: 600;
 }
-.song-item:has(+ .link-row.on) {
-  border-bottom-color: var(--accent);
+.song-item:has(+ .link-row) {
+  border-bottom: none;
+}
+.link-row {
+  position: relative;
+}
+.link-row::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 20px;
+  border-top: 1px solid var(--border);
+}
+.link-row.on::before {
+  border-top-color: var(--accent);
+}
+.link-row > * {
+  position: relative;
+  z-index: 1;
+}
+.link-row > .break-label {
+  background: var(--panel);
 }
 
 /* Settings and cards: one rhythm (12px under a heading, 16px between fields), full-width actions. */
