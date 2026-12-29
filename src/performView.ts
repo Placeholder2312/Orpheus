@@ -10,6 +10,7 @@ import { onKeys } from './keys';
 import { mountTrim } from './trimView';
 import { countIn, countInOn, setCountIn } from './countIn';
 import { fetchAudioBytes, isSongAudioCached, loadSet } from './data';
+import { buildPerformPlan, type PerformPlan } from './performPlan';
 import { chordSteps, isGuitarMode } from './guitar';
 import { formatTime } from './layout';
 import { readMix, volumeToGain, writeMix } from './mix';
@@ -75,7 +76,7 @@ export function mountPerform(root: HTMLElement): () => void {
   let alive = true;
   let phase: Phase = 'loading';
   let set: OrpheusSet | null = null;
-  let songs: Song[] = [];
+  let plan: PerformPlan | null = null;
   let settings = readSettings();
   let index = 0;
   let player: TrackPlayer | null = null;
@@ -98,7 +99,9 @@ export function mountPerform(root: HTMLElement): () => void {
   const tone = new RootTone();
   const wake = new WakeLockHolder();
 
-  const total = (): number => songs.reduce((sum, song) => sum + playLength(song), 0);
+  /** The flattened list of songs to play (individual songs and joined mashups). */
+  const songs = (): Song[] => plan?.items.map((item) => item.song) ?? [];
+  const total = (): number => songs().reduce((sum, song) => sum + playLength(song), 0);
   const a4 = (): number => set?.a4 ?? 440;
 
   function performanceKey(song: Song) {
@@ -113,18 +116,19 @@ export function mountPerform(root: HTMLElement): () => void {
 
   /** Seconds to wait after song i; songs joined by a transition never wait. */
   function gapFor(i: number): number {
-    const song = songs[i];
+    const song = songs()[i];
     if (!song || song.transition || song.breakAfter) return 0;
     return settings.gaps[song.id] ?? settings.gap;
   }
 
   function ribbonHtml(current: number): string {
-    const all = total() || songs.length;
-    return `<div class="ribbon" id="ribbon" aria-hidden="true">${songs
+    const songList = songs();
+    const all = total() || songList.length;
+    return `<div class="ribbon" id="ribbon" aria-hidden="true">${songList
       .map((song, i) => {
         const weight = total() ? Math.max(playLength(song), all * 0.02) : 1;
-        const linked = i > 0 && songs[i - 1].transition;
-        const afterBreak = i > 0 && songs[i - 1].breakAfter === true;
+        const linked = i > 0 && songList[i - 1].transition;
+        const afterBreak = i > 0 && songList[i - 1].breakAfter === true;
         const state = i < current ? 'done' : i === current ? 'now' : '';
         return `<span class="ribbon-seg ${state}${linked ? ' linked' : ''}${afterBreak ? ' after-break' : ''}" style="flex:${weight} 1 0"><span class="ribbon-fill"></span></span>`;
       })
@@ -179,7 +183,8 @@ export function mountPerform(root: HTMLElement): () => void {
 
   /** Laptop only: the whole set beside the song, any of them one click away. */
   function setListHtml(current: number): string {
-    return `<nav class="stage-set" aria-label="Set list">${songs
+    const songList = songs();
+    return `<nav class="stage-set" aria-label="Set list">${songList
       .map(
         (song, i) =>
           `<button type="button" data-song-at="${i}"${i === current ? ' aria-current="true"' : ''}><span class="stage-n">${i + 1}</span><span class="stage-name">${esc(song.title || 'Untitled')}</span><span class="stage-k">${esc(keyText(song))}</span></button>`,
@@ -204,13 +209,14 @@ export function mountPerform(root: HTMLElement): () => void {
 
   async function renderReady(): Promise<void> {
     phase = 'ready';
-    const first = songs[0];
+    const songList = songs();
+    const first = songList[0];
     const stepper = (label: string, attrs: string): string =>
       `<div class="gap-line" ${attrs}><span class="gap-name">${label}</span><button type="button" class="gap-step" data-step="-1" aria-label="Shorter pause">${icon(icons.minus, 16)}</button><output class="gap-val"></output><button type="button" class="gap-step" data-step="1" aria-label="Longer pause">${icon(icons.plus, 16)}</button></div>`;
-    const rows = songs
+    const rows = songList
       .map((song, i) => {
         const row = `<li class="stage-row"><span class="stage-n">${i + 1}</span><span class="stage-name">${esc(song.title || 'Untitled')}</span><span class="stage-k">${esc(keyText(song))}</span></li>`;
-        if (i === songs.length - 1) return row;
+        if (i === songList.length - 1) return row;
         const gap = song.breakAfter
           ? `<div class="gap-line joined"><span class="gap-name">${esc(song.breakLabel || 'Break')}</span><span class="muted small">waits until you press Start</span></div>`
           : song.transition
@@ -222,9 +228,9 @@ export function mountPerform(root: HTMLElement): () => void {
     root.innerHTML = `<main class="page stage stage-ready${singClass()}">
       <a class="stage-back" href="/" data-nav>${icon(icons.back, 18)}<span>Goon 2027</span></a>
       <h1 class="stage-h1">Performance</h1>
-      <p class="muted" id="ready-meta">${songs.length} song${songs.length === 1 ? '' : 's'} · ${formatTime(total())}. The songs play one after another, in this order.</p>
+      <p class="muted" id="ready-meta">${songList.length} song${songList.length === 1 ? '' : 's'} · ${formatTime(total())}. The songs play one after another, in this order.</p>
       ${ribbonHtml(-1)}
-      ${songs.length > 1 ? stepper('Pause between all songs', 'data-usual="1"') : ''}
+      ${songList.length > 1 ? stepper('Pause between all songs', 'data-usual="1"') : ''}
       <div class="stage-mix">${volumeRow('vocals', settings.vocals)}</div>
       <ol class="stage-list">${rows}</ol>
       <p class="muted small" id="stage-saved"></p>
@@ -232,7 +238,7 @@ export function mountPerform(root: HTMLElement): () => void {
       <details class="stage-trim">
         <summary>Advanced: trim songs</summary>
         <p class="muted small">Choose where each song starts and stops in the show. The recording itself is not changed.</p>
-        <ol class="trim-list">${songs
+        <ol class="trim-list">${songList
           .map(
             (song, i) => `<li><details class="trim-song" data-song="${i}"><summary><span class="stage-name">${esc(song.title || 'Untitled')}</span><span class="trim-badge muted small"></span></summary><div class="trim-host"></div></details></li>`,
           )
@@ -266,7 +272,7 @@ export function mountPerform(root: HTMLElement): () => void {
             settings = { ...settings, gap: cleanGap(settings.gap + step, settings.gap), gaps: {} };
           } else {
             const id = line.dataset.gapAfter ?? '';
-            const i = songs.findIndex((song) => song.id === id);
+            const i = songs().findIndex((song) => song.id === id);
             settings = { ...settings, gaps: { ...settings.gaps, [id]: cleanGap(gapFor(i) + step, settings.gap) } };
           }
           writeSettings(settings);
@@ -282,7 +288,7 @@ export function mountPerform(root: HTMLElement): () => void {
       if (el) el.textContent = crop ? `${formatTime(Math.round(crop.start))} to ${formatTime(Math.round(crop.end))}` : formatTime(Math.round(song.duration || 0));
     };
     document.querySelectorAll<HTMLDetailsElement>('.trim-song').forEach((item) => {
-      const song = songs[Number(item.dataset.song)];
+      const song = songs()[Number(item.dataset.song)];
       badge(item, song);
       item.addEventListener('toggle', () => {
         const host = item.querySelector('.trim-host') as HTMLElement;
@@ -303,7 +309,7 @@ export function mountPerform(root: HTMLElement): () => void {
             writeCrop(song.id, crop);
             badge(item, song);
             const meta = document.getElementById('ready-meta');
-            if (meta) meta.textContent = `${songs.length} song${songs.length === 1 ? '' : 's'} · ${formatTime(total())}. The songs play one after another, in this order.`;
+            if (meta) meta.textContent = `${songs().length} song${songs().length === 1 ? '' : 's'} · ${formatTime(total())}. The songs play one after another, in this order.`;
           }),
         );
       });
@@ -325,14 +331,14 @@ export function mountPerform(root: HTMLElement): () => void {
       if (out) out.textContent = text(settings.gap);
     });
     document.querySelectorAll<HTMLElement>('.gap-line[data-gap-after]').forEach((line) => {
-      const i = songs.findIndex((song) => song.id === line.dataset.gapAfter);
+      const i = songs().findIndex((song) => song.id === line.dataset.gapAfter);
       const out = line.querySelector('.gap-val');
       if (out) out.textContent = text(gapFor(i));
     });
   }
 
   async function checkSaved(): Promise<void> {
-    const flags = await Promise.all(songs.map((song) => isSongAudioCached(song).catch(() => false)));
+    const flags = await Promise.all(songs().map((song) => isSongAudioCached(song).catch(() => false)));
     if (!alive) return;
     const missing = flags.filter((ok) => !ok).length;
     const line = document.getElementById('stage-saved');
@@ -394,8 +400,8 @@ export function mountPerform(root: HTMLElement): () => void {
 
   function renderLive(): void {
     phase = 'live';
-    const song = songs[index];
-    const next = songs[index + 1];
+    const song = songs()[index];
+    const next = songs()[index + 1];
     const lyrics = (song.lyrics ?? '').trim();
     root.innerHTML = `<main class="stage stage-live${settings.hints ? '' : ' no-hints'}${singClass()}">
       <div class="stage-top">
@@ -405,7 +411,7 @@ export function mountPerform(root: HTMLElement): () => void {
       ${ribbonHtml(index)}
       ${setListHtml(index)}
       <section class="stage-now">
-        <p class="stage-count muted">${index + 1} of ${songs.length}</p>
+        <p class="stage-count muted">${index + 1} of ${songs().length}</p>
         <h1 class="stage-title">${esc(song.title || 'Untitled')}</h1>
         <div class="stage-keyline"><span class="stage-key">${esc(keyText(song) || 'No key')}</span><span class="stage-time"><span id="st-cur">0:00</span> / ${formatTime(playLength(song))}</span></div>
         <input class="mix-slider stage-seek" id="st-seek" type="range" step="0.1" aria-label="Position in the song" />
@@ -455,7 +461,7 @@ export function mountPerform(root: HTMLElement): () => void {
 
   function renderInterlude(): void {
     phase = 'interlude';
-    const song = songs[index];
+    const song = songs()[index];
     const key = keyText(song);
     root.innerHTML = `<main class="stage stage-live stage-between${settings.hints ? '' : ' no-hints'}${singClass()}">
       <div class="stage-top">
@@ -465,7 +471,7 @@ export function mountPerform(root: HTMLElement): () => void {
       ${ribbonHtml(index)}
       ${setListHtml(index)}
       <section class="stage-wait">
-        ${onBreak ? `<h2 class="stage-break">${esc(songs[index - 1]?.breakLabel || 'Break')}</h2>` : ''}
+        ${onBreak ? `<h2 class="stage-break">${esc(songs()[index - 1]?.breakLabel || 'Break')}</h2>` : ''}
         <p class="muted">Next song</p>
         <h1 class="stage-title">${esc(song.title || 'Untitled')}</h1>
         <div class="stage-key">${esc(key || 'No key')}</div>
@@ -507,8 +513,8 @@ export function mountPerform(root: HTMLElement): () => void {
     const minutes = Math.max(1, Math.round((Date.now() - showStartedAt) / 60000));
     root.innerHTML = `<main class="page stage stage-done">
       <h1 class="stage-h1 stage-wrap">That’s a wrap</h1>
-      <p class="muted">${songs.length} song${songs.length === 1 ? '' : 's'} · about ${minutes} minute${minutes === 1 ? '' : 's'} on stage</p>
-      ${ribbonHtml(songs.length)}
+      <p class="muted">${songs().length} song${songs().length === 1 ? '' : 's'} · about ${minutes} minute${minutes === 1 ? '' : 's'} on stage</p>
+      ${ribbonHtml(songs().length)}
       <div class="stage-end-actions">
         <button type="button" class="primary big-btn" id="again">${icon(icons.play, 20)} <span>Run it again</span></button>
         <a class="btn big-btn" href="/" data-nav>Back to the set</a>
@@ -540,7 +546,7 @@ export function mountPerform(root: HTMLElement): () => void {
     const el = document.getElementById('stage-left');
     if (!el) return;
     let left = 0;
-    songs.forEach((song, i) => {
+    songs().forEach((song, i) => {
       if (i > index) left += playLength(song);
       else if (i === index && phase === 'live') left += Math.max(0, playLength(song) - (currentSeconds - (readCrop(song)?.start ?? 0)));
       else if (i === index) left += playLength(song);
@@ -677,8 +683,8 @@ export function mountPerform(root: HTMLElement): () => void {
     player?.destroy();
     player = null;
     playerState = 'idle';
-    index = Math.max(0, Math.min(songs.length - 1, i));
-    const song = songs[index];
+    index = Math.max(0, Math.min(songs().length - 1, i));
+    const song = songs()[index];
     renderLive();
     // During a pause the song was already loaded in the background, so it starts on the dot.
     const ready = staged && staged.index === index ? staged.player : null;
@@ -693,7 +699,7 @@ export function mountPerform(root: HTMLElement): () => void {
     if (straightOn) void player.toggle(loaders(song));
     else begin(song);
     // Warm the next song so the change is quick, without decoding it yet.
-    const next = songs[index + 1];
+    const next = songs()[index + 1];
     if (next) {
       for (const kind of partsOf(next)) {
         const key = partKey(next, kind);
@@ -709,24 +715,24 @@ export function mountPerform(root: HTMLElement): () => void {
       setPlayIcon();
       return;
     }
-    const from = readCrop(songs[index])?.start ?? 0;
+    const from = readCrop(songs()[index])?.start ?? 0;
     if (playerState !== 'playing' && playerState !== 'loading' && player.currentTime() <= from + 0.3) {
       player.seek(from);
       if (countInOn()) metronome?.quiet(true);
       else player.startIn = metronome?.align(from) ?? null;
-      begin(songs[index]);
+      begin(songs()[index]);
       return;
     }
     if (playerState === 'playing' || playerState === 'loading') player.pause();
     else {
       player.startIn = metronome?.align(player.currentTime()) ?? null;
-      await player.toggle(loaders(songs[index]));
+      await player.toggle(loaders(songs()[index]));
     }
   }
 
   function songEnded(): void {
     if (!alive || (phase !== 'live')) return;
-    if (index >= songs.length - 1) {
+    if (index >= songs().length - 1) {
       finish();
       return;
     }
@@ -737,23 +743,23 @@ export function mountPerform(root: HTMLElement): () => void {
   function advance(): void {
     const wait = gapFor(index);
     const target = index + 1;
-    onBreak = songs[index]?.breakAfter === true;
+    onBreak = songs()[index]?.breakAfter === true;
     player?.destroy();
     player = null;
     clearTimers();
     if (wait === 0 && !onBreak) {
-      startSong(target, songs[index]?.transition === true);
+      startSong(target, songs()[index]?.transition === true);
       return;
     }
     index = target;
     staged?.player.destroy();
-    staged = { index: target, player: makePlayer(songs[target]) };
-    void staged.player.preload(loaders(songs[target]));
+    staged = { index: target, player: makePlayer(songs()[target]) };
+    void staged.player.preload(loaders(songs()[target]));
     countdown = wait;
     gapTotal = wait;
     held = false;
     renderInterlude();
-    const song = songs[index];
+    const song = songs()[index];
     const key = performanceKey(song);
     if (settings.note && key && !onBreak) {
       noteTimers.push(
@@ -790,7 +796,7 @@ export function mountPerform(root: HTMLElement): () => void {
 
   function goNext(): void {
     if (phase !== 'live') return;
-    if (index >= songs.length - 1) {
+    if (index >= songs().length - 1) {
       if (confirm('That was the last song. End the show?')) finish();
       return;
     }
@@ -855,8 +861,8 @@ export function mountPerform(root: HTMLElement): () => void {
     const result = await loadSet();
     if (!alive) return;
     set = result.set;
-    songs = set.songs.filter((song) => partsOf(song).length > 0);
-    if (!songs.length) {
+    plan = buildPerformPlan(set);
+    if (!songs().length) {
       root.innerHTML = `<main class="page stage"><a class="stage-back" href="/" data-nav>${icon(icons.back, 18)}<span>Goon 2027</span></a><h1 class="stage-h1">Performance</h1><p class="muted">${result.error || !set.songs.length ? (result.error ? "Can't load the set. Check your internet, then try again." : 'The set has no songs yet.') : 'The set has no songs with audio yet.'}</p></main>`;
       return;
     }
