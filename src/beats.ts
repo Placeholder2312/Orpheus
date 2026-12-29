@@ -212,3 +212,9 @@ export function nextBeat(grid: Grid, meter: number, time: number): { time: numbe
     bar++;
   }
 }
+
+/** Seconds to wait before starting, so that a point `offset` into the playback lands on a metronome downbeat (`down`, then every `bar`). */
+export function startDelay(down: number, bar: number, offset: number, now: number): number {
+  const least = now + offset + 0.2;
+  return down + Math.max(0, Math.ceil((least - down) / bar)) * bar - offset - now;
+}

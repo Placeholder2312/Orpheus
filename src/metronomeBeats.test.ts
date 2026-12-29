@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextBeat } from './beats';
+import { nextBeat, startDelay } from './beats';
 
 describe('nextBeat', () => {
   const steady = { bpm: 120, start: 2 };
@@ -19,5 +19,13 @@ describe('nextBeat', () => {
     const uneven = { bpm: 120, start: 0, bars: [0, 2, 4.4] };
     expect(nextBeat(uneven, 4, 2.1).time).toBeCloseTo(2.6);
     expect(nextBeat(uneven, 4, 4.3)).toEqual({ time: 4.4, first: true });
+  });
+});
+
+describe('startDelay', () => {
+  it('puts the point of the song on the next downbeat it can', () => {
+    expect(startDelay(10, 2, 0.5, 9)).toBeCloseTo(0.5);
+    expect(startDelay(10, 2, 0.5, 9.4)).toBeCloseTo(2.1);
+    expect(startDelay(3, 2, 0, 9)).toBeCloseTo(2);
   });
 });

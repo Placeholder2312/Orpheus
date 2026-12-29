@@ -64,6 +64,8 @@ export class TrackPlayer {
   private plainSources: AudioBufferSourceNode[] = [];
   private stretchNodes: StretchNode[] = [];
   private offset = 0;
+  /** Set just before playing to hold the start back: asked once, at the moment of scheduling, for the seconds to wait. */
+  startIn: (() => number) | null = null;
   private startedAt = 0;
   private frame = 0;
   private state: PlayerState = 'idle';
@@ -263,7 +265,7 @@ export class TrackPlayer {
         nodes.forEach(({ node }) => disposeStretch(node));
         return false;
       }
-      const when = context.currentTime + 0.12;
+      const when = context.currentTime + Math.max(0.12, this.takeWait());
       await Promise.all(
         nodes.map(({ node, buffer }) =>
           node.schedule({
@@ -303,12 +305,23 @@ export class TrackPlayer {
   }
 
   /** Starts both files as plain buffers at one shared output time. */
+  private takeWait(): number {
+    const wait = this.startIn?.() ?? 0;
+    this.startIn = null;
+    return wait;
+  }
+
+  /** True while a held-back start has not sounded yet. */
+  get isWaiting(): boolean {
+    return this.state === 'playing' && !!this.context && this.context.currentTime < this.startedAt + this.offset;
+  }
+
   private startPlain(): void {
     const context = this.ensureContext();
     const duration = this.bufferDuration();
     const remaining = duration - this.offset;
     if (!(remaining > 0)) return;
-    const when = context.currentTime + 0.05;
+    const when = context.currentTime + Math.max(0.05, this.takeWait());
     const sources: AudioBufferSourceNode[] = [];
     const add = (buffer: AudioBuffer, gain: GainNode | null): void => {
       if (!buffer || !gain) return;
@@ -565,7 +578,8 @@ export class TrackPlayer {
 
   currentTime(): number {
     if (this.state === 'playing' && this.context) {
-      return Math.min(this.bufferDuration(), Math.max(0, this.context.currentTime - this.startedAt));
+      // while a start is held back the position stays where it will begin
+      return Math.min(this.bufferDuration(), Math.max(this.isWaiting ? this.offset : 0, this.context.currentTime - this.startedAt));
     }
     return this.offset;
   }

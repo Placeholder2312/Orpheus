@@ -1,5 +1,5 @@
 // Guitar mode: a click for practice. While the song plays it lands on the song's own beats; otherwise it runs at the tempo shown.
-import { nextBeat, readGrid, type Grid } from './beats';
+import { nextBeat, readGrid, startDelay, type Grid } from './beats';
 import { icon, icons } from './ui';
 
 interface Options {
@@ -9,6 +9,10 @@ interface Options {
 }
 
 export interface Metronome {
+  /** When the metronome is running and the beat is known: how long to hold a start from `from`, so bar 1 falls on its high click. */
+  align(from: number): (() => number) | null;
+  /** Keeps it silent while something else is counting; it comes back by itself once the song plays. */
+  quiet(on: boolean): void;
   dispose(): void;
 }
 
@@ -62,8 +66,10 @@ export function mountMetronome(container: Element, { songId, playing, time }: Op
   let last = -Infinity; // song time of the last click sent out
   let due = 0; // clock time of the next free-running click
   let count = 0;
+  let held = false;
 
   const bpm = (): number => mine ?? clamp(grid?.bpm ?? 80);
+  const gap = (): number => 60 / (mine ?? grid?.bpm ?? 80);
 
   function paint(following: boolean): void {
     const value = String(following ? Math.round(grid!.bpm) : bpm());
@@ -84,10 +90,13 @@ export function mountMetronome(container: Element, { songId, playing, time }: Op
     paint(following);
     const clock = context.currentTime;
     if (following) {
+      held = false;
       const now = time();
+      // taking over from its own clicks: the one already sent out must not sound twice
+      if (due && last === -Infinity) last = now + (due - gap() - clock) + gap() / 2;
       if (now < last - 0.5) last = -Infinity; // went back
       const meter = grid!.meter ?? 4;
-      let beat = nextBeat(grid!, meter, Math.max(now, last + 0.05));
+      let beat = nextBeat(grid!, meter, Math.max(now - 0.03, last + 0.05));
       while (beat.time < now + AHEAD) {
         clickAt(context, clock + Math.max(0, beat.time - now), beat.first);
         last = beat.time;
@@ -97,13 +106,17 @@ export function mountMetronome(container: Element, { songId, playing, time }: Op
       return;
     }
     last = -Infinity;
+    if (held) {
+      due = 0;
+      return;
+    }
     if (due < clock) {
       due = clock + 0.05;
       count = 0;
     }
     while (due < clock + AHEAD) {
       clickAt(context, due, count++ % (grid?.meter ?? 4) === 0);
-      due += 60 / bpm();
+      due += gap();
     }
   }
 
@@ -144,6 +157,22 @@ export function mountMetronome(container: Element, { songId, playing, time }: Op
   paint(false);
 
   return {
+    align(from) {
+      grid = readGrid(songId);
+      if (!context || !grid) return null;
+      const meter = grid.meter ?? 4;
+      let down = nextBeat(grid, meter, from);
+      while (!down.first) down = nextBeat(grid, meter, down.time + 0.05);
+      const offset = down.time - from;
+      return () => {
+        if (!context || !due) return 0;
+        const beat = gap();
+        return startDelay(due + ((meter - (count % meter)) % meter) * beat, meter * beat, offset, context.currentTime);
+      };
+    },
+    quiet(on) {
+      held = on;
+    },
     dispose() {
       stop();
       row.remove();

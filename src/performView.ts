@@ -349,7 +349,7 @@ export function mountPerform(root: HTMLElement): () => void {
     const { sheet, tonic } = currentSheet(song, set?.chords?.[song.id], flats);
     const mixer = root.querySelector('.stage-mix');
     if (mixer && window.matchMedia('(min-width: 1000px)').matches) {
-      metronome = mountMetronome(mixer, { songId: song.id, playing: () => playerState === 'playing', time: () => player?.currentTime() ?? 0 });
+      metronome = mountMetronome(mixer, { songId: song.id, playing: () => playerState === 'playing' && !player?.isWaiting, time: () => player?.currentTime() ?? 0 });
     }
     if (!sheet.bars.length) return;
     const shown = atCapo(sheet, phoneCapo(song.id, sheet.capo), chordSteps(tonic, song.tonic, 0), flats);
@@ -705,11 +705,16 @@ export function mountPerform(root: HTMLElement): () => void {
     const from = readCrop(songs[index])?.start ?? 0;
     if (playerState !== 'playing' && playerState !== 'loading' && player.currentTime() <= from + 0.3) {
       player.seek(from);
+      if (countInOn()) metronome?.quiet(true);
+      else player.startIn = metronome?.align(from) ?? null;
       begin(songs[index]);
       return;
     }
     if (playerState === 'playing' || playerState === 'loading') player.pause();
-    else await player.toggle(loaders(songs[index]));
+    else {
+      player.startIn = metronome?.align(player.currentTime()) ?? null;
+      await player.toggle(loaders(songs[index]));
+    }
   }
 
   function songEnded(): void {

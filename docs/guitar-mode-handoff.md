@@ -68,3 +68,5 @@ Volume rows on the live screen: Vocals is one level for the whole show (`vocals`
 
 ## Count-in
 Off by default. Song page: "Count in" button under the volumes. Performance: "Count in before each song" in Settings. One bar of clicks (the song's detected tempo, else the metronome's, else 80), then the song starts from its in point (the trim start). Resuming from a pause is not counted; songs joined by a transition run straight on. One setting for both (orpheus.countin, per device). Code: src/countIn.ts.
+
+With the metronome on and the song's beat known, Play holds the song (up to one bar) so its bar 1 lands on the high click. During a count-in the metronome is silent.

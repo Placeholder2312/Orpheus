@@ -503,8 +503,14 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const at = current.currentTime();
     const fresh = !played || at <= from + 0.3 || (current.duration > 0 && at >= current.duration - 0.2);
     played = true;
-    if (current.isPlaying || !countInOn() || !fresh) return start();
+    if (current.isPlaying) return start();
+    if (!countInOn() || !fresh) {
+      // with the metronome going, the song waits for its beat instead
+      current.startIn = metronome?.align(current.currentTime()) ?? null;
+      return start();
+    }
     current.seek(from);
+    metronome?.quiet(true);
     const button = document.getElementById('play-button') as HTMLButtonElement | null;
     counting = countIn({
       player: current,
@@ -529,6 +535,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (player.isBusy) return;
     if (counting) {
       stopCount();
+      metronome?.quiet(false);
       updateControls('idle');
       return;
     }
@@ -806,7 +813,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     metronome = null;
     const mixer = document.querySelector('.player .mixer');
     if (isGuitarMode() && mixer)
-      metronome = mountMetronome(mixer, { songId, playing: () => !!player?.isPlaying, time: () => player?.currentTime() ?? 0 });
+      metronome = mountMetronome(mixer, { songId, playing: () => !!player?.isPlaying && !player.isWaiting, time: () => player?.currentTime() ?? 0 });
 
     // the count-in switch is the last row under the volumes
     if (mixer) {
