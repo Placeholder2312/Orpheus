@@ -128,7 +128,8 @@ function partsHtml(
   return bars.length ? `${out}</div>` : "";
 }
 
-export function chordViewHtml(sheet: Sheet, songId: string): string {
+/** `fold` puts the bar grid in a section that starts closed. */
+export function chordViewHtml(sheet: Sheet, songId: string, fold = false): string {
   const shapes = songChords(sheet)
     .map((name) => ({ name, svg: diagramSvg(name, pickedShape(songId, name)) }))
     .filter((d) => d.svg)
@@ -152,7 +153,8 @@ export function chordViewHtml(sheet: Sheet, songId: string): string {
             )
             .join(""),
   );
-  return `${sheet.strum ? `<div class="strum-main">${strumHtml(sheet.strum)}</div>` : ""}${shapes ? `<div class="shapes">${shapes}<div class="shape-choices" hidden></div></div>` : ""}${grid}`;
+  const full = fold && grid ? `<details class="full-grid"><summary>${icon(icons.down, 16)} <span>Full chords</span></summary>${grid}</details>` : grid;
+  return `${sheet.strum ? `<div class="strum-main">${strumHtml(sheet.strum)}</div>` : ""}${shapes ? `<div class="shapes">${shapes}<div class="shape-choices" hidden></div></div>` : ""}${full}`;
 }
 
 /** Tap a diagram to see other places to hold that chord; the one chosen stays for this song. */
@@ -220,6 +222,7 @@ export function mountChordBlock(
   let shift = 0;
   let editing = false;
   let detecting = false;
+  let gridOpen = false;
 
   const heading = title ? `<h2 class="chord-title">${esc(title)}</h2>` : "";
   const recorded = song.audioTonic ?? song.tonic;
@@ -232,7 +235,7 @@ export function mountChordBlock(
     const { sheet: saved, tonic, heard } = written();
     const capo = phoneCapo(song.id, saved.capo);
     const shown = atCapo(saved, capo, keySteps(tonic, shift), flats);
-    const view = chordViewHtml(shown, song.id);
+    const view = chordViewHtml(shown, song.id, true);
     const note = heard
       ? '<p class="muted small">Heard from the song. Edit to correct and save.</p>'
       : "";
@@ -247,6 +250,11 @@ export function mountChordBlock(
     );
     bindExtras(el);
     bindShapes(el, song.id);
+    const full = el.querySelector<HTMLDetailsElement>(".full-grid");
+    if (full) {
+      full.open = gridOpen;
+      full.addEventListener("toggle", () => (gridOpen = full.open));
+    }
     el.querySelectorAll<HTMLButtonElement>("[data-capo]").forEach((button) =>
       button.addEventListener("click", () => {
         const next = clampCapo(capo + Number(button.dataset.capo));

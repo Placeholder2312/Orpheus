@@ -3946,3 +3946,22 @@ body:has(.float-player.on) .picker {
 body:has(.float-player.on) .page {
   padding-bottom: 88px;
 }
+
+.full-grid > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 14px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.full-grid > summary::-webkit-details-marker {
+  display: none;
+}
+
+.full-grid[open] > summary .icon {
+  transform: rotate(180deg);
+}

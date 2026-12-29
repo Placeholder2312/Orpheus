@@ -57,6 +57,26 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
   const strip = mountStrip((el) => (card.closest('.page') ?? document).querySelector('#play-button')?.before(el), seek);
 
   const bars = (): HTMLElement[] => [...card.querySelectorAll<HTMLElement>('.chord-grid .bar')];
+  // The open grid doubles as a seek bar, so the bar being played is kept mid-screen, unless the reader is scrolling.
+  let scrolled = -Infinity;
+  const userScroll = (): void => void (scrolled = performance.now());
+  window.addEventListener('wheel', userScroll, { passive: true });
+  window.addEventListener('touchmove', userScroll, { passive: true });
+  function center(): void {
+    if (!current?.closest('.full-grid[open]') || performance.now() - scrolled < 4000) return;
+    const box = current.getBoundingClientRect();
+    const off = box.top + box.height / 2 - window.innerHeight / 2;
+    if (Math.abs(off) > 8) window.scrollBy({ top: off, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+  // `toggle` does not bubble, so it is caught on the way down.
+  card.addEventListener(
+    'toggle',
+    () => {
+      scrolled = -Infinity;
+      center();
+    },
+    true,
+  );
   const meter = (): number => shownSheet?.bars[0]?.beats.length ?? grid?.meter ?? 4;
 
   function paintRow(): void {
@@ -84,6 +104,7 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
     current = el;
     lastAt = -1;
     el?.classList.add('now');
+    center();
   }
 
   /** Hears the chords once per recording; what was heard is remembered on this phone. */
@@ -246,6 +267,8 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
     },
     dispose() {
       gone = true;
+      window.removeEventListener('wheel', userScroll);
+      window.removeEventListener('touchmove', userScroll);
       row.remove();
       strip.remove();
     },

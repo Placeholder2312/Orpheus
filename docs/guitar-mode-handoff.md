@@ -53,3 +53,6 @@ Not tried on a real phone or against the live Cloudflare storage.
 ## Owner's preferences
 Compact, uncramped, intuitive UI; human-made icons (Lucide); free hosting only; on long tasks commit and
 push in small batches; several agents work on this repo, so pull before editing.
+
+## Full chord grid
+On the song page the bar grid starts closed under "Full chords". While open, the page scrolls to keep the bar being played mid-screen (paused for 4 s after the reader scrolls). The chord sheet page shows the grid always.
