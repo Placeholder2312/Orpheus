@@ -317,9 +317,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       <button type="button" class="btn small-btn" data-action="hide" data-id="${sid}" aria-label="Save ${title} for later" ${busy ? "disabled" : ""}>${icon(icons.pause, 16)} <span>Later</span></button>
       <button type="button" class="btn small-btn danger" data-action="delete" data-id="${sid}" aria-label="Delete ${title}" ${busy ? "disabled" : ""}>${icon(icons.trash, 16)} <span>Delete</span></button>
     </div>`;
-    const more = parts.length
-      ? `<details class="fold" data-fold="files-${sid}"${openFolds.has(`files-${song.id}`) ? " open" : ""}><summary>MP3 files</summary>${downloadsHtml(song)}${detect}</details>`
-      : "";
+    const more = parts.length ? `${downloadsHtml(song)}${detect}` : "";
     return `<div class="song-detail" id="detail-${sid}">${toolbar}${more}</div>`;
   }
 
