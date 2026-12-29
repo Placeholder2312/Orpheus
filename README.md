@@ -50,16 +50,17 @@ Save the set once and it keeps working offline.
 | `/pitch` | Live note reader |
 | `/chords` | Chord sheets |
 | `/perform` | Performance mode |
-| `/add` | Add a song from your phone |
+| `/add` | Add a song from your phone, from a file or a YouTube link |
 | `/admin` | Manage the set (password required) |
 
 ## 🛠️ Development
 
 ```sh
 npm install
-npm run dev     # front end only, no API
+npm run dev     # front end and local YouTube helper (needs yt-dlp and ffmpeg)
+npm run ytdlp   # standalone yt-dlp helper for Pages deployment
 npm test
 npm run build
 ```
 
-Hosted on Cloudflare Pages with Pages Functions and Workers KV. See [SETUP.md](SETUP.md) for deployment and running the API locally.
+Hosted on Cloudflare Pages with Pages Functions and Workers KV. See [SETUP.md](SETUP.md) for deployment, YouTube helper setup, and running the API locally.

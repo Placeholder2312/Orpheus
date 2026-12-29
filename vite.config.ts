@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
+import { createYouTubeHandler } from './server/ytdlp-http.mjs';
 
 function commitHash(): string {
   const fromHost = process.env.CF_PAGES_COMMIT_SHA;
@@ -55,6 +56,31 @@ function precache(): Plugin {
   };
 }
 
+/** Development and preview only: /api/youtube runs yt-dlp locally, like the Pages Function does in production. */
+function youtubeDownload(): Plugin {
+  // The dev server is local, so it does not need the shared helper token.
+  const handle = createYouTubeHandler({ token: '' });
+  const mount = (middlewares: { use: (fn: (req: any, res: any, next: () => void) => void) => void }): void => {
+    middlewares.use((req, res, next) => {
+      const path = (req.url ?? '').split('?')[0];
+      if (path !== '/api/youtube') {
+        next();
+        return;
+      }
+      void handle(req, res);
+    });
+  };
+  return {
+    name: 'orpheus-youtube-download',
+    configureServer(server) {
+      mount(server.middlewares);
+    },
+    configurePreviewServer(server) {
+      mount(server.middlewares);
+    },
+  };
+}
+
 export default defineConfig({
   build: {
     target: 'es2022',
@@ -65,5 +91,5 @@ export default defineConfig({
     __APP_COMMIT__: JSON.stringify(commit),
     __APP_BUILT__: JSON.stringify(built),
   },
-  plugins: [versionFile(), precache()],
+  plugins: [versionFile(), precache(), youtubeDownload()],
 });

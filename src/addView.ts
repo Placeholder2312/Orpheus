@@ -18,6 +18,7 @@ import type { KeyAnalysisResult } from './keyAudio';
 import type { StemMessage } from './stemsWorker';
 import { esc, icon, icons, topBar } from './ui';
 import { WakeLockHolder } from './wakeLock';
+import { fetchYouTubeAudio, isYouTubeUrl } from './youtube';
 import type { Accidentals } from './types';
 
 const MAX_SECONDS = 12 * 60;
@@ -87,6 +88,9 @@ export function mountAdd(root: HTMLElement): () => void {
   let name = getSingerName();
   const passcode = '';
   let error = '';
+  let youtubeUrl = '';
+  let fetching = false;
+  let urlController: AbortController | null = null;
 
   let prepared: Prepared | null = null;
   let tonic = '';
@@ -129,11 +133,16 @@ export function mountAdd(root: HTMLElement): () => void {
   }
 
   function formHtml(): string {
-    return `<div class="screen-head"><div><h1>Add a song</h1><p class="muted small" style="margin-top:6px">Pick an audio file from your phone.</p></div></div>
+    return `<div class="screen-head"><div><h1>Add a song</h1><p class="muted small" style="margin-top:6px">Pick an audio file or paste a YouTube link.</p></div></div>
       <section class="card add-card">
         <button type="button" class="btn big-btn" id="add-pick">${icon(icons.upload, 20)} <span>${file ? 'Choose another file' : 'Choose audio file'}</span></button>
         <input id="add-file" type="file" accept="audio/*,.mp3,.m4a,.wav" hidden />
-        ${file ? `<p class="muted small" id="add-file-info">${esc(file.name)}${fileSeconds ? ` · ${formatTime(fileSeconds)}` : ''}</p>` : ''}
+        ${file ? `<p class="muted small" id="add-file-info">${esc(file.name)}${fileSeconds ? ` - ${formatTime(fileSeconds)}` : ''}</p>` : ''}
+        <div class="youtube-add">
+          <label class="field"><span class="label">Or use a YouTube link</span><input id="add-url" type="url" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=..." value="${esc(youtubeUrl)}" /></label>
+          <button type="button" class="btn" id="add-url-go">${icon(icons.download, 18)} <span>Download from YouTube</span></button>
+          <p class="muted small">Downloads the audio as an MP3, separates vocals and backing, then lets you check the scale before adding.</p>
+        </div>
         <label class="field"><span class="label">Song title</span><input id="add-title" type="text" maxlength="80" autocomplete="off" value="${esc(title)}" /></label>
         ${cutHtml()}
         <label class="check-field"><input id="add-split" type="checkbox"${split ? ' checked' : ''} /><span>Separate vocals and backing</span></label>
@@ -169,7 +178,11 @@ export function mountAdd(root: HTMLElement): () => void {
   }
 
   function workingHtml(): string {
-    return `<div class="screen-head"><div><h1>${step === 'saving' ? 'Adding your song' : 'Getting it ready'}</h1><p class="muted small">Keep this page open. It runs on your phone.${ai && split && step === 'working' ? ' High quality can take a few minutes, so keep the screen on.' : ''}</p></div></div>
+    const title = step === 'saving' ? 'Adding your song' : fetching ? 'Getting the audio' : 'Getting it ready';
+    const note = fetching
+      ? 'Fetching the MP3 from YouTube. Keep this page open.'
+      : `Keep this page open. It runs on your phone.${ai && split && step === 'working' ? ' High quality can take a few minutes, so keep the screen on.' : ''}`;
+    return `<div class="screen-head"><div><h1>${title}</h1><p class="muted small">${note}</p></div></div>
       <section class="card add-card">
         <div class="muted small" id="add-progress-label" role="status">${esc(progressLabel)}</div>
         <div class="progress"><span id="add-progress-bar" style="width:${Math.round(progressFraction * 100)}%"></span></div>
@@ -234,6 +247,13 @@ export function mountAdd(root: HTMLElement): () => void {
         render();
       });
     });
+    byId<HTMLInputElement>('add-url')?.addEventListener('input', (e) => (youtubeUrl = (e.target as HTMLInputElement).value));
+    byId<HTMLInputElement>('add-url')?.addEventListener('keydown', (e) => {
+      if ((e as KeyboardEvent).key !== 'Enter') return;
+      e.preventDefault();
+      void downloadFromYouTube();
+    });
+    byId('add-url-go')?.addEventListener('click', () => void downloadFromYouTube());
     byId<HTMLInputElement>('add-title')?.addEventListener('input', (e) => (title = (e.target as HTMLInputElement).value));
     const moveCut = (which: 'start' | 'end'): void => {
       const startEl = byId<HTMLInputElement>('add-start');
@@ -298,8 +318,60 @@ export function mountAdd(root: HTMLElement): () => void {
     wake = null;
   }
 
+  function cancelFetch(): void {
+    urlController?.abort();
+    urlController = null;
+    fetching = false;
+  }
+
+  async function downloadFromYouTube(): Promise<void> {
+    if (fetching) return;
+    error = '';
+    const link = youtubeUrl.trim();
+    if (!isYouTubeUrl(link)) {
+      error = errorMessage(new AppError('W-URL', link ? 'That does not look like a YouTube link.' : 'Paste a YouTube link first.'));
+      render();
+      return;
+    }
+    const token = ++run;
+    cancelFetch();
+    const controller = new AbortController();
+    urlController = controller;
+    fetching = true;
+    step = 'working';
+    setProgress('Fetching audio from YouTube', 0.08);
+    render();
+    try {
+      const { file: picked, title: videoTitle } = await fetchYouTubeAudio(link, {
+        signal: controller.signal,
+        onProgress: (fraction) => {
+          if (token !== run) return;
+          setProgress('Downloading audio from YouTube', 0.08 + fraction * 0.32);
+        },
+      });
+      if (token !== run || !alive) return;
+      urlController = null;
+      fetching = false;
+      file = picked;
+      fileSeconds = await readDuration(picked);
+      if (token !== run || !alive) return;
+      title = title.trim() ? title : videoTitle.trim() || titleFromName(picked.name);
+      cutStart = 0;
+      cutEnd = Math.floor(fileSeconds);
+      await prepare();
+    } catch (caught) {
+      if (token !== run || !alive) return;
+      urlController = null;
+      fetching = false;
+      step = 'form';
+      error = controller.signal.aborted ? '' : errorMessage(caught, 'Could not fetch audio from YouTube.');
+      render();
+    }
+  }
+
   function reset(): void {
     run++;
+    cancelFetch();
     worker?.terminate();
     worker = null;
     stopWake();
@@ -308,6 +380,7 @@ export function mountAdd(root: HTMLElement): () => void {
     file = null;
     fileSeconds = 0;
     title = '';
+    youtubeUrl = '';
     cutStart = 0;
     cutEnd = 0;
     prepared = null;
@@ -319,6 +392,7 @@ export function mountAdd(root: HTMLElement): () => void {
 
   function cancel(): void {
     run++;
+    cancelFetch();
     worker?.terminate();
     worker = null;
     stopWake();
@@ -502,6 +576,7 @@ export function mountAdd(root: HTMLElement): () => void {
   return () => {
     alive = false;
     run++;
+    cancelFetch();
     worker?.terminate();
     stopWake();
   };
