@@ -1408,6 +1408,19 @@ textarea {
   gap: 12px;
 }
 
+.youtube-add {
+  display: grid;
+  gap: 10px;
+}
+
+.youtube-add .field {
+  margin-bottom: 0;
+}
+
+.youtube-add p {
+  margin: 0;
+}
+
 .ai-option {
   margin-bottom: 0;
 }

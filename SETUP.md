@@ -97,7 +97,37 @@ Bindings and secrets apply to new deployments. After setting the binding and sec
 - push a commit to `main` if the project is connected to GitHub, or
 - run `npx wrangler pages deploy` for a direct upload.
 
-## 6. Check it works
+## 6. YouTube links (optional)
+
+The Add a song page can download a YouTube video as an MP3, then run the normal vocal/backing separation on the phone. Cloudflare Pages cannot run the `yt-dlp` and `ffmpeg` programs itself, so the Pages Function `functions/api/youtube.ts` forwards `/api/youtube` to a small helper server in `server/`.
+
+Helper server requirements:
+
+- Node.js 20 or newer (the same Node runtime is used by yt-dlp to solve YouTube's JavaScript challenge).
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) on `PATH` (or set `YTDLP_BIN` to its full path).
+- `ffmpeg` and `ffprobe` on `PATH`; yt-dlp uses them to make the MP3.
+- A place to run a long-lived Node process, reachable over HTTPS from Cloudflare Pages. Put it behind a reverse proxy (Caddy, nginx, etc.) with TLS; do not expose it without the token.
+
+Start the helper:
+
+```sh
+YTDLP_TOKEN=<long-random-secret> HOST=127.0.0.1 PORT=8787 npm run ytdlp
+```
+
+It listens on `127.0.0.1:8787` by default. `GET /health` answers `{"ok":true}`; `POST /api/youtube` accepts `{"url":"https://www.youtube.com/watch?v=..."}` and returns the MP3 bytes with the video title in `x-song-title`. Set `YTDLP_TOKEN` whenever the helper can be reached from outside the machine; it is checked as `Authorization: Bearer <token>`. Up to 2 downloads run at once by default (`YTDLP_MAX_ACTIVE` changes this).
+
+If YouTube asks the server to sign in or says it is blocking the download, export a Netscape-format `cookies.txt` from a signed-in browser session and point `YTDLP_COOKIES` at it (yt-dlp passes it with `--cookies`). Treat that file like a password and keep it outside the repository.
+
+Then add these variables to the Pages project under **Settings** → **Variables and Secrets** for both Production and Preview:
+
+- `YTDLP_URL`: the helper's base URL (for example `https://ytdlp.example.com`; a full `/api/youtube` URL also works).
+- `YTDLP_TOKEN`: the same secret you gave the helper.
+
+Redeploy after saving. Without `YTDLP_URL`, the Add a song page still works for files; YouTube links answer with "YouTube links are not set up on this server yet."
+
+Limits and behaviour: one video per link (`--no-playlist`), up to 12 minutes, converted to MP3 at VBR quality 4, capped at 20 MB to match Workers KV. Playlists, live/upcoming streams, private, members-only and age-restricted videos are refused with a short message. Downloads run in a temporary folder that is removed afterwards, and the received MP3 goes through the same trim, key detection, separation and review flow as a picked file.
+
+## 7. Check it works
 
 1. Open `https://<your-project>.pages.dev/admin`.
 2. Enter the `ADMIN_PASSWORD` you configured. The password is kept in this browser's `localStorage`.
@@ -119,3 +149,9 @@ npx wrangler pages dev dist --kv=STORE --binding ADMIN_PASSWORD=test --persist-t
 ```
 
 Then open <http://localhost:8788>. Local data lives under `.wrangler/` (git-ignored). The app shell and downloaded audio use browser caches, so hard-reload or clear site data if you want a clean offline test.
+
+YouTube links in local development:
+
+- `npm run dev` (Vite) mounts the same `/api/youtube` handler directly in the dev server, so pasting a link works as long as `yt-dlp` and `ffmpeg` are installed on your machine. No separate helper is needed.
+- With `wrangler pages dev`, start the helper in another terminal (`npm run ytdlp`) and pass its address to the Pages Function: `--binding YTDLP_URL=http://127.0.0.1:8787`. Add `YTDLP_TOKEN=...` to both sides if you set one.
+- `npm run preview` also mounts the dev YouTube handler against the built `dist/`.

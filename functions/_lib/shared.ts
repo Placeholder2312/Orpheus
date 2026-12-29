@@ -1,6 +1,10 @@
 export interface Env {
   STORE: KVNamespace;
   ADMIN_PASSWORD?: string;
+  /** Base URL of the yt-dlp helper server (or its full /api/youtube endpoint). */
+  YTDLP_URL?: string;
+  /** Optional shared secret sent to the yt-dlp helper as a Bearer token. */
+  YTDLP_TOKEN?: string;
 }
 
 export interface ApiSet {
