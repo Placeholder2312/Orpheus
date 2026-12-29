@@ -7,7 +7,7 @@ import { clampCrop, readCrop, writeCrop, type Crop } from './crop';
 import { seedAnalysis, shareAnalysis } from './analysisSync';
 import { mountFollow, type Follow } from './chordFollow';
 import { mountFloat, type Float } from './floatPlayer';
-import { isGuitarMode } from './guitar';
+import { canGenerate, isGuitarMode } from './guitar';
 import { mountMetronome, type Metronome } from './metronome';
 import { shiftKey } from './key';
 import { formatTime } from './layout';
@@ -668,7 +668,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         entry: sheets?.[item.id],
         accidentals,
         title: medley ? item.title || 'Untitled' : undefined,
-        detect: medley ? undefined : async () => follow?.detect(),
+        detect: medley || !canGenerate() ? undefined : async () => follow?.detect(),
         onShow: (sheet) => {
           shownSheet = sheet;
           follow?.sheet(sheet);

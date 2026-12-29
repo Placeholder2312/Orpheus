@@ -1,4 +1,5 @@
 // Guitar mode: finds a song's beat and chords when asked, moves a line through the chord bars as it plays, and keeps the page on it.
+import { canGenerate } from './guitar';
 import { barAt, barStart, detectGrid, readGrid, startHere, writeGrid, type Grid } from './beats';
 import { readHeard, writeHeard } from './chordHeard';
 import { METERS, type Sheet } from './chordModel';
@@ -60,6 +61,7 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
       <button type="button" data-f="here">Bar 1 starts here</button>
       <button type="button" data-f="again">Detect again</button>
     </div>`;
+  if (!canGenerate()) menu.querySelector<HTMLElement>('[data-f="again"]')!.hidden = true;
   const outside = (event: Event): void => {
     if (!menu.contains(event.target as Node)) menu.open = false;
   };

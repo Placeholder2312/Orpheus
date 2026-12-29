@@ -53,3 +53,12 @@ export function chordRoot(name: string): { pc: number; type: string } | null {
 export function chordSteps(typedIn: number | null, tonic: number | null, shift: number): number {
   return (typedIn === null || tonic === null ? 0 : tonic - typedIn) + shift;
 }
+
+/** Working out chords and bars takes a lot of power, so it is only offered on a laptop or desktop (mouse and keyboard), never on a phone. */
+export function canGenerate(): boolean {
+  try {
+    return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  } catch {
+    return false;
+  }
+}

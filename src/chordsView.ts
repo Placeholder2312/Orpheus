@@ -1,7 +1,7 @@
 // Guitar mode's chord sheet: every song's chords in set order on one page.
 import { phoneCapo } from './capo';
 import { bindExtras, bindShapes, chordViewHtml, extrasHtml } from './chordBlock';
-import { atCapo, parseChords } from './chordModel';
+import { atCapo, parseChords, songChords } from './chordModel';
 import { loadSet } from './data';
 import { chordSteps } from './guitar';
 import { getStoredShift, keyLabel, songKey } from './music';
@@ -26,6 +26,7 @@ export function mountChords(root: HTMLElement): () => void {
     const view = entry ? chordViewHtml(atCapo(written, capo, chordSteps(entry.tonic, song.tonic, shift), flats), song.id) : '';
     return `<section class="card sheet-song" id="c-${esc(song.id)}">
       <a class="sheet-head" href="${href}" data-nav><span class="chord-title">${esc(song.title || 'Untitled')}</span><span class="sheet-key">${esc(playing)}${view && capo ? ` · Capo ${capo}` : ''}</span></a>
+      ${view ? `<p class="sheet-essentials">${songChords(atCapo(written, capo, chordSteps(entry!.tonic, song.tonic, shift), flats)).map(esc).join(' &nbsp; ')}</p>` : ''}
       ${view || `<a class="muted small" href="${href}" data-nav>Add chords</a>`}
     </section>`;
   }

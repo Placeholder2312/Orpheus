@@ -4065,3 +4065,12 @@ body:has(.float-player.on) .page {
   border-color: var(--accent);
   color: var(--accent);
 }
+
+/* The chord sheet: the few chords a song uses, readable at a glance above its grid. */
+.sheet-essentials {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
