@@ -283,7 +283,7 @@ export function mountAdmin(root: HTMLElement): () => void {
             : { tonic: heard, mode: song.mode },
           current.accidentals,
         );
-        result = `<strong>${esc(keyLabel(found.best, current.accidentals))}</strong> <span class="muted small">· also fits ${esc(keyLabel(found.runnerUp, current.accidentals))} · ${found.confidence} confidence</span>${
+        result = `<strong class="key-chip">${esc(keyLabel(found.best, current.accidentals))}</strong> <span class="muted small">· also fits ${esc(keyLabel(found.runnerUp, current.accidentals))} · ${found.confidence} confidence</span>${
           compare.note
             ? `<div class="detect-note${compare.mismatch ? " mismatch" : ""}">${esc(compare.note)}</div>`
             : ""
@@ -291,13 +291,21 @@ export function mountAdmin(root: HTMLElement): () => void {
       }
       action = run("Detect again");
     } else {
-      result = '<span class="muted">Not checked yet</span>';
+      result = '<span class="muted">Key not checked</span>';
     }
-    return `<div class="detect-row" data-detect="${id}|${kind}">
-      <div class="detect-main"><span class="detect-part">${name}</span><div class="detect-result">${result}</div></div>
-      ${action}
+    const file = `<a class="icon-btn" href="${esc(audioUrl(songPartKey(song, kind)))}" download="${esc(`${song.title || "Untitled"} - ${name}.mp3`)}" aria-label="Download ${name} MP3" title="Download MP3">${icon(icons.download, 18)}</a>`;
+    return `<div class="track-row" data-detect="${id}|${kind}">
+      <span class="track-icon" aria-hidden="true">${icon(TRACK_ICON[kind], 18)}</span>
+      <div class="track-main"><span class="track-name">${name}</span><div class="detect-result">${result}</div></div>
+      ${action}${file}
     </div>`;
   }
+
+  const TRACK_ICON: Record<PartKind, (typeof icons)["mic"]> = {
+    vocals: icons.mic,
+    guitar: icons.guitar,
+    track: icons.music,
+  };
 
   function songDetailHtml(
     song: Song,
@@ -306,7 +314,7 @@ export function mountAdmin(root: HTMLElement): () => void {
   ): string {
     const parts = PART_ORDER.filter((kind) => songPartKey(song, kind));
     const detect = parts.length
-      ? `<div class="detect-block"><h4>Detected key</h4>${parts.map((kind) => detectionHtml(song, kind, current)).join("")}</div>`
+      ? `<div class="track-list">${parts.map((kind) => detectionHtml(song, kind, current)).join("")}</div>`
       : "";
     const sid = esc(song.id);
     const title = esc(song.title || "Untitled");
@@ -317,7 +325,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       <button type="button" class="btn small-btn" data-action="hide" data-id="${sid}" aria-label="Save ${title} for later" ${busy ? "disabled" : ""}>${icon(icons.pause, 16)} <span>Later</span></button>
       <button type="button" class="btn small-btn danger" data-action="delete" data-id="${sid}" aria-label="Delete ${title}" ${busy ? "disabled" : ""}>${icon(icons.trash, 16)} <span>Delete</span></button>
     </div>`;
-    const more = parts.length ? `${downloadsHtml(song)}${detect}` : "";
+    const more = detect;
     return `<div class="song-detail" id="detail-${sid}">${toolbar}${more}</div>`;
   }
 
@@ -693,19 +701,6 @@ export function mountAdmin(root: HTMLElement): () => void {
       )
       .join("");
     return `<section class="card"><h2>Singers' songs</h2>${items ? `<ul class="song-list">${items}</ul>` : '<div class="empty muted">None yet.</div>'}</section>`;
-  }
-
-  /** One button per MP3 of the song, saved under a readable name. */
-  function downloadsHtml(song: Song): string {
-    const links = PART_ORDER.filter((kind) => songPartKey(song, kind))
-      .map(
-        (kind) =>
-          `<a class="btn small-btn" href="${esc(audioUrl(songPartKey(song, kind)))}" download="${esc(`${song.title || "Untitled"} - ${PART_LABEL[kind]}.mp3`)}">${icon(icons.download, 16)} <span>${PART_LABEL[kind]}</span></a>`,
-      )
-      .join("");
-    return links
-      ? `<div class="download-block"><h4>Download MP3</h4><div class="download-row" role="group" aria-label="Download MP3 files">${links}</div></div>`
-      : "";
   }
 
   function laterHtml(current: OrpheusSet): string {

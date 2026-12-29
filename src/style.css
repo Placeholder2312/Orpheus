@@ -464,49 +464,6 @@ h3 {
   gap: 12px;
 }
 
-.detect-block {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-
-.detect-block h4,
-.detect-block p {
-  margin: 0;
-}
-
-.detect-block h4 {
-  font-size: 13px;
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.detect-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.detect-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1 1 0;
-}
-
-.detect-row .btn {
-  flex: none;
-}
-
-.detect-part {
-  font-size: 12px;
-  color: var(--muted);
-}
-
 .detect-result {
   overflow-wrap: anywhere;
 }
@@ -1600,35 +1557,6 @@ textarea {
   width: 100%;
 }
 
-.download-block {
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-
-.download-block h4 {
-  margin: 0 0 8px;
-  font-size: 14px;
-}
-
-.download-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.download-row a {
-  padding-inline: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  text-decoration: none;
-}
-
-.download-row:empty {
-  display: none;
-}
-
 /* ---------- Performance mode ---------- */
 
 .stage {
@@ -2098,14 +2026,6 @@ textarea {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-}
-
-.song-detail h4 {
-  margin: 0;
-}
-
-.song-detail .download-row {
-  padding-bottom: 0;
 }
 
 .singer-item {
@@ -4312,4 +4232,66 @@ body:has(.float-player.on) .page {
 
 .count-space {
   flex: 1;
+}
+
+/* Song panel: Edit on top, four even actions, then one row per file (icon, key, detect, download). */
+.admin-page .song-toolbar {
+  padding-top: 8px;
+  border-top: 0;
+}
+.track-list {
+  display: flex;
+  flex-direction: column;
+}
+.track-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.track-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  color: var(--muted);
+}
+.track-main {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.track-name {
+  font-size: 13px;
+  color: var(--muted);
+}
+.key-chip {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  font-weight: 600;
+}
+.track-row .btn {
+  flex: none;
+  min-height: 40px;
+}
+.icon-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
 }
