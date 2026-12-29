@@ -759,9 +759,9 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
     metronome?.dispose();
     metronome = null;
-    const timeRow = document.querySelector('.player .time-row');
-    if (isGuitarMode() && timeRow)
-      metronome = mountMetronome(timeRow, { songId, playing: () => !!player?.isPlaying, time: () => player?.currentTime() ?? 0 });
+    const mixer = document.querySelector('.player .mixer');
+    if (isGuitarMode() && mixer)
+      metronome = mountMetronome(mixer, { songId, playing: () => !!player?.isPlaying, time: () => player?.currentTime() ?? 0 });
 
     playButton.addEventListener('click', togglePlayback);
     shiftDown?.addEventListener('click', () => applyShift(shift - 1));

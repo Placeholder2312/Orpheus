@@ -17,7 +17,7 @@ const MAX = 260;
 const AHEAD = 0.15;
 const clamp = (bpm: number): number => Math.min(MAX, Math.max(MIN, Math.round(bpm)));
 
-export function mountMetronome(after: Element, { songId, playing, time }: Options): Metronome {
+export function mountMetronome(container: Element, { songId, playing, time }: Options): Metronome {
   const key = `orpheus.metro.${songId}`;
   let mine: number | null = null;
   try {
@@ -28,23 +28,24 @@ export function mountMetronome(after: Element, { songId, playing, time }: Option
   }
 
   const row = document.createElement('div');
-  row.className = 'metronome';
-  row.innerHTML = `<button type="button" class="metro-toggle" aria-pressed="false">${icon(icons.metronome, 16)} <span>Metronome</span></button>
-    <div class="metro-tempo" hidden>
+  // Laid out like a volume row, so it reads as one more channel.
+  row.className = 'mix-row metronome';
+  row.innerHTML = `<span class="mix-label">BPM</span>
+    <div class="metro-tempo">
       <button type="button" data-bpm="-1" aria-label="Slower">${icon(icons.minus, 16)}</button>
-      <label><input type="number" inputmode="numeric" min="${MIN}" max="${MAX}" aria-label="Beats per minute" /> BPM</label>
+      <input type="number" inputmode="numeric" min="${MIN}" max="${MAX}" aria-label="Beats per minute" />
       <button type="button" data-bpm="1" aria-label="Faster">${icon(icons.plus, 16)}</button>
-      <p class="muted small" hidden>with the song</p>
-    </div>`;
-  after.after(row);
+    </div>
+    <button type="button" class="mix-mute metro-toggle" aria-pressed="false" aria-label="Metronome">${icon(icons.metronome, 18)}<span>Click</span></button>`;
+  container.append(row);
   const toggle = row.querySelector<HTMLButtonElement>('.metro-toggle')!;
   const tempo = row.querySelector<HTMLElement>('.metro-tempo')!;
   const input = row.querySelector<HTMLInputElement>('input')!;
-  const note = row.querySelector<HTMLElement>('p')!;
+  const unit = row.querySelector<HTMLElement>('.mix-label')!;
 
   let context: AudioContext | null = null;
   let timer = 0;
-  let grid: Grid | null = null;
+  let grid: Grid | null = readGrid(songId);
   let read = 0;
   let last = -Infinity; // song time of the last click sent out
   let due = 0; // clock time of the next free-running click
@@ -68,8 +69,8 @@ export function mountMetronome(after: Element, { songId, playing, time }: Option
     const value = String(following ? Math.round(grid!.bpm) : bpm());
     if (document.activeElement !== input && input.value !== value) input.value = value;
     input.disabled = following;
-    tempo.querySelectorAll('button').forEach((b) => (b.hidden = following));
-    note.hidden = !following;
+    tempo.querySelectorAll('button').forEach((b) => (b.disabled = following));
+    unit.textContent = following ? 'Song' : 'BPM';
   }
 
   function step(): void {
@@ -127,10 +128,9 @@ export function mountMetronome(after: Element, { songId, playing, time }: Option
   toggle.addEventListener('click', () => {
     const on = !context;
     toggle.setAttribute('aria-pressed', String(on));
-    tempo.hidden = !on;
     if (!on) {
-      note.hidden = true;
-      return stop();
+      stop();
+      return paint(false);
     }
     context = new AudioContext();
     void context.resume().catch(() => {});
@@ -140,6 +140,8 @@ export function mountMetronome(after: Element, { songId, playing, time }: Option
   });
   row.querySelectorAll<HTMLButtonElement>('[data-bpm]').forEach((button) => button.addEventListener('click', () => set(bpm() + Number(button.dataset.bpm))));
   input.addEventListener('change', () => (Number(input.value) ? set(Number(input.value)) : paint(false)));
+
+  paint(false);
 
   return {
     dispose() {

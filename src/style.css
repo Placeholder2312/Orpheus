@@ -4024,56 +4024,44 @@ body:has(.float-player.on) .page {
   gap: 6px;
 }
 
-.metronome {
+.metro-tempo {
+  flex: 1;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  min-width: 0;
 }
 
-.metro-tempo p {
-  margin: 0;
-}
-
-.metro-tempo button[hidden] {
-  display: none;
-}
-
-.metronome button {
+.metro-tempo button {
   display: inline-flex;
+  flex: 0 1 36px;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 12px;
+  min-width: 26px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 8px;
+}
+
+.metro-tempo input {
+  width: 2.4em;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+  text-align: center;
+  appearance: textfield;
+}
+
+.metro-tempo input::-webkit-inner-spin-button {
+  display: none;
 }
 
 .metro-toggle[aria-pressed='true'] {
   border-color: var(--accent);
-}
-
-.metro-tempo {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.metro-tempo[hidden] {
-  display: none;
-}
-
-.metro-tempo label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.metro-tempo input {
-  width: 4.5em;
-  min-height: 44px;
-  text-align: center;
+  color: var(--accent);
 }
