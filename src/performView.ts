@@ -1,4 +1,6 @@
-import { readGrid } from './beats';
+import { barAt, readGrid, type Grid } from './beats';
+import { bindExtras, bindShapes, chordViewHtml, extrasHtml } from './chordBlock';
+import { mountMetronome, type Metronome } from './metronome';
 import { phoneCapo } from './capo';
 import { currentSheet } from './chordHeard';
 import { atCapo } from './chordModel';
@@ -77,6 +79,10 @@ export function mountPerform(root: HTMLElement): () => void {
   let index = 0;
   let player: TrackPlayer | null = null;
   let strip: Strip | null = null;
+  let metronome: Metronome | null = null;
+  let chordGrid: Grid | null = null;
+  let chordMeter = 4;
+  let chordBar = -1;
   let playerState: PlayerState = 'idle';
   let countdown = 0;
   let gapTotal = 0;
@@ -328,16 +334,53 @@ export function mountPerform(root: HTMLElement): () => void {
     }
   }
 
-  /** Guitar mode: the chord strip, from what is saved or was worked out on the song's page. */
+  /** Guitar mode: the chord strip, and on a laptop the song's whole chord view and a metronome, from what is saved or was heard on its page. */
   function showChords(song: Song): void {
     strip = null;
+    chordGrid = null;
+    chordBar = -1;
     if (!isGuitarMode()) return;
     const flats = set?.accidentals === 'flat';
     const { sheet, tonic } = currentSheet(song, set?.chords?.[song.id], flats);
+    const mixer = root.querySelector('.stage-mix');
+    if (mixer && window.matchMedia('(min-width: 1000px)').matches) {
+      metronome = mountMetronome(mixer, { songId: song.id, playing: () => playerState === 'playing', time: () => player?.currentTime() ?? 0 });
+    }
+    if (!sheet.bars.length) return;
+    const shown = atCapo(sheet, phoneCapo(song.id, sheet.capo), chordSteps(tonic, song.tonic, 0), flats);
+    const capo = phoneCapo(song.id, sheet.capo);
+    const panel = document.createElement('aside');
+    panel.className = 'stage-chords';
+    panel.setAttribute('aria-label', 'Chords');
+    panel.innerHTML = `${capo ? `<p class="muted small">Capo ${capo}</p>` : ''}${chordViewHtml(shown, song.id, true)}${extrasHtml()}`;
+    root.querySelector('.stage-live')?.append(panel);
+    const bars = panel.querySelector<HTMLDetailsElement>('.full-grid');
+    if (bars) bars.open = true;
+    bindExtras(panel);
+    bindShapes(panel, song.id);
     const grid = readGrid(song.id);
-    if (!grid || !sheet.bars.length) return;
+    if (!grid) return;
+    chordGrid = grid;
+    chordMeter = grid.meter ?? shown.bars[0]?.beats.length ?? 4;
     strip = mountStrip((el) => root.querySelector('.stage-controls')?.before(el));
-    strip.show(atCapo(sheet, phoneCapo(song.id, sheet.capo), chordSteps(tonic, song.tonic, 0), flats), grid);
+    strip.show(shown, grid);
+  }
+
+  /** Marks the bar being played in the chord panel and keeps it in view there. */
+  function followBar(time: number): void {
+    if (!chordGrid) return;
+    const at = barAt(chordGrid, chordMeter, time)?.bar ?? -1;
+    if (at === chordBar) return;
+    chordBar = at;
+    const panel = root.querySelector<HTMLElement>('.stage-chords');
+    if (!panel) return;
+    panel.querySelector('.bar.now')?.classList.remove('now');
+    const bar = panel.querySelectorAll<HTMLElement>('.chord-grid .bar')[at];
+    if (!bar) return;
+    bar.classList.add('now');
+    const box = bar.getBoundingClientRect();
+    const view = panel.getBoundingClientRect();
+    panel.scrollBy({ top: box.top + box.height / 2 - (view.top + view.height / 2), behavior: 'smooth' });
   }
 
   function renderLive(): void {
@@ -466,6 +509,8 @@ export function mountPerform(root: HTMLElement): () => void {
   // ---------- playback ----------
 
   function clearTimers(): void {
+    metronome?.dispose();
+    metronome = null;
     window.clearInterval(tick);
     window.clearTimeout(skipTimer);
     noteTimers.forEach((t) => window.clearTimeout(t));
@@ -538,6 +583,7 @@ export function mountPerform(root: HTMLElement): () => void {
         const from = crop?.start ?? 0;
         const length = crop ? crop.end - crop.start : duration || song.duration || 0;
         strip?.tick(time);
+        followBar(time);
         const seek = document.getElementById('st-seek') as HTMLInputElement | null;
         if (seek) {
           if (!song.duration && !crop && duration) seek.max = String(duration);

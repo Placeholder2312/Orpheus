@@ -4185,11 +4185,79 @@ body:has(.float-player.on) .page {
   }
 
   .stage-bar .stage-mix {
-    flex-direction: row;
-    gap: 28px;
+    flex-flow: row wrap;
+    gap: 2px 28px;
   }
 
   .stage-bar .stage-mix .mix-row {
-    flex: 1;
+    flex: 1 1 250px;
+  }
+
+  .stage-live .stage-title {
+    font-size: 36px;
+  }
+
+  .stage-live .stage-key {
+    font-size: 40px;
+    white-space: nowrap;
+  }
+}
+
+.stage-chords {
+  display: none;
+}
+
+@media (min-width: 1000px) {
+  .stage-live:has(> .stage-chords) {
+    grid-template-columns: minmax(180px, 240px) minmax(0, 1fr) minmax(260px, 420px);
+  }
+
+  .stage-live > .stage-chords {
+    display: block;
+    grid-column: 3;
+    grid-row: 3 / -1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 14px;
+  }
+
+  /* the Bars are always open here, so there is nothing to fold */
+  .stage-chords .full-grid > summary {
+    display: none;
+  }
+
+  .stage-bar .stage-mix .metronome {
+    flex: 0 1 300px;
+  }
+}
+
+/* Short laptop screens: keep room for the words. */
+@media (min-width: 1000px) and (max-height: 720px) {
+  .stage-live > .ribbon {
+    margin: 6px 0;
+  }
+
+  .stage-live .stage-count {
+    display: none;
+  }
+
+  .stage-live .stage-title,
+  .stage-live .stage-key {
+    font-size: 28px;
+  }
+
+  .stage-live .stage-next {
+    display: none;
+  }
+
+  .stage-live .stage-play {
+    width: 64px;
+    min-width: 64px;
+    height: 64px;
+    min-height: 64px;
+  }
+
+  .stage-live .stage-cap {
+    display: none;
   }
 }

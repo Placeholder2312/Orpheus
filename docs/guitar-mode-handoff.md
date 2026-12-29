@@ -62,3 +62,6 @@ On the song page the bar grid starts closed under "Full chords". While open, the
 
 ## Metronome
 Song page, the "Tempo" row under the volume rows (src/metronome.ts). While the song plays and its beat is known, clicks land on the song's beats; otherwise they run at the BPM shown (typed or −/+, kept per song on the phone, default the song's tempo, else 80).
+
+## Performance mode (src/performView.ts)
+Volume rows on the live screen: Vocals is one level for the whole show (`vocals` in orpheus.perform.v1, default 0); Guitar/Track are each song's own mix. From 1000px wide (laptop): set list on the left (click to jump), seek bar under the key, and in guitar mode the chords panel on the right (playing bar marked and kept in view) and the metronome. No chord detection or editing here; that stays on the song page.
