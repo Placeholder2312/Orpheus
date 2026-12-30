@@ -1,7 +1,11 @@
-const SHELL_CACHE = 'orpheus-shell-v12';
+const SHELL_CACHE = 'orpheus-shell-v13';
 // Filled in by the build (vite.config.ts).
 const PRECACHE = [];
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+
+// A missing file is answered with the app's page and status 200. Saved under a script's name, that
+// page leaves the app stuck on its logo for good, so it is never saved or used.
+const isFile = (response) => response.ok && !(response.headers.get('Content-Type') || '').includes('text/html');
 
 // A page that came through a redirect cannot be shown to a browser as a page, so copy it without the redirect.
 async function plain(response) {
@@ -19,7 +23,13 @@ self.addEventListener('install', (event) => {
       await cache.put('/index.html', await plain(page));
       await cache.addAll(CORE.filter((path) => path !== '/' && path !== '/index.html'));
       // All or nothing: a half-saved app would fail offline, so a failed install is tried again later.
-      await cache.addAll(PRECACHE);
+      await Promise.all(
+        PRECACHE.map(async (path) => {
+          const response = await fetch(path, { cache: 'reload' });
+          if (!isFile(response)) throw new Error(path);
+          await cache.put(path, response);
+        }),
+      );
       await self.skipWaiting();
     })(),
   );
@@ -78,11 +88,12 @@ self.addEventListener('fetch', (event) => {
       const cache = await caches.open(SHELL_CACHE);
       // Fonts and module scripts are asked for with an Origin header; the saved copy still fits.
       const cached = await cache.match(request, { ignoreVary: true });
-      if (cached) return cached;
+      const file = url.pathname.startsWith('/assets/');
+      if (cached && (!file || isFile(cached))) return cached;
       try {
         const response = await fetch(request);
-        if (response.ok) await cache.put(request, response.clone());
-        return response;
+        if (file ? isFile(response) : response.ok) await cache.put(request, response.clone());
+        return file && !isFile(response) ? Response.error() : response;
       } catch {
         // Never answer a script or style request with the HTML page: that breaks the app instead of failing cleanly.
         return Response.error();

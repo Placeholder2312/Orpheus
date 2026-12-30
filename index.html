@@ -24,6 +24,38 @@
         </svg>
       </div>
     </div>
+    <script>
+      // If the app cannot start, drop the saved copy of its files and load it fresh. Recordings and settings stay.
+      (function () {
+        function repair() {
+          var jobs = [];
+          if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (all) {
+            return Promise.all(all.map(function (one) { return one.unregister(); }));
+          }));
+          if (window.caches) jobs.push(caches.keys().then(function (keys) {
+            return Promise.all(keys.filter(function (key) { return key.indexOf('orpheus-shell-') === 0; }).map(function (key) { return caches.delete(key); }));
+          }));
+          Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+        }
+        // a script or style that fails to load: repair once by itself
+        window.addEventListener('error', function (event) {
+          var tag = event.target && event.target.tagName;
+          if ((tag !== 'SCRIPT' && tag !== 'LINK') || !navigator.onLine || !document.querySelector('.boot')) return;
+          try { if (sessionStorage.getItem('orpheus.repaired')) return; sessionStorage.setItem('orpheus.repaired', '1'); } catch (e) { return; }
+          repair();
+        }, true);
+        // still on the logo after a while: offer it as a button
+        setTimeout(function () {
+          var boot = document.querySelector('.boot');
+          if (!boot) return;
+          var button = document.createElement('button');
+          button.textContent = 'Reload app';
+          button.style.cssText = 'position:absolute;bottom:15%;padding:14px 24px;border:0;border-radius:12px;background:#d7ff64;color:#0c0d10;font:600 16px sans-serif';
+          button.onclick = repair;
+          boot.appendChild(button);
+        }, 8000);
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
