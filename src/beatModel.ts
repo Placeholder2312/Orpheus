@@ -9,6 +9,8 @@ const CHUNK = 1500;
 const BORDER = 6;
 
 export type Run = (spectrogram: Float32Array, frames: number) => Promise<{ beat: Float32Array; down: Float32Array }>;
+/** Called before the first piece is heard (0 done) and after each one. */
+export type OnPiece = (done: number, total: number) => void;
 export interface BeatMap {
   beats: number[];
   bars: number[];
@@ -108,13 +110,14 @@ export function spectrogram(samples: Float32Array): { data: Float32Array; frames
 }
 
 /** Runs the model over the whole piece in overlapping chunks, keeping each frame from the earliest chunk that saw it. */
-async function predict(spec: Float32Array, frames: number, run: Run): Promise<{ beat: Float32Array; down: Float32Array }> {
+async function predict(spec: Float32Array, frames: number, run: Run, onPiece?: OnPiece): Promise<{ beat: Float32Array; down: Float32Array }> {
   const beat = new Float32Array(frames);
   const down = new Float32Array(frames);
   const starts: number[] = [];
   for (let s = -BORDER; s < frames - BORDER; s += CHUNK - 2 * BORDER) starts.push(s);
   if (frames > CHUNK - 2 * BORDER) starts[starts.length - 1] = frames - (CHUNK - BORDER);
   const results: { beat: Float32Array; down: Float32Array }[] = [];
+  onPiece?.(0, starts.length);
   for (const start of starts) {
     const from = Math.max(start, 0);
     const to = Math.min(start + CHUNK, frames);
@@ -124,6 +127,7 @@ async function predict(spec: Float32Array, frames: number, run: Run): Promise<{ 
     const input = new Float32Array(length * MELS);
     input.set(spec.subarray(from * MELS, to * MELS), left * MELS);
     results.push(await run(input, length));
+    onPiece?.(results.length, starts.length);
   }
   for (let c = starts.length - 1; c >= 0; c--) {
     const { beat: b, down: d } = results[c];
@@ -200,10 +204,10 @@ export interface DecodeOptions {
 }
 
 /** Spectrogram and chunked model output, for comparing post-processing without running the model again. */
-export async function predictLogits(samples: Float32Array, run: Run): Promise<BeatLogits> {
+export async function predictLogits(samples: Float32Array, run: Run, onPiece?: OnPiece): Promise<BeatLogits> {
   const { data, frames } = spectrogram(samples);
   if (frames < 200) return { beat: new Float32Array(), down: new Float32Array(), frames, spectrogram: data };
-  const out = await predict(data, frames, run);
+  const out = await predict(data, frames, run, onPiece);
   return { ...out, frames, spectrogram: data };
 }
 
@@ -232,6 +236,6 @@ export function decodeBeats(logits: BeatLogits, options: DecodeOptions = {}): Be
 }
 
 /** Beat and bar-start times in seconds, or null when the model is unsure or has too little audio. */
-export async function findBeats(samples: Float32Array, run: Run): Promise<BeatMap | null> {
-  return decodeBeats(await predictLogits(samples, run));
+export async function findBeats(samples: Float32Array, run: Run, onPiece?: OnPiece): Promise<BeatMap | null> {
+  return decodeBeats(await predictLogits(samples, run, onPiece));
 }

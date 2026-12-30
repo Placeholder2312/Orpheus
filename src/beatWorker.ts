@@ -12,7 +12,7 @@ const mjsUrl = new URL(
 ).href;
 
 self.onmessage = async (
-  event: MessageEvent<{ samples: Float32Array; model: ArrayBuffer | null }>,
+  event: MessageEvent<{ samples: Float32Array; model: ArrayBuffer | null; report?: boolean }>,
 ) => {
   try {
     ort.env.wasm.wasmPaths = { wasm: wasmUrl, mjs: mjsUrl };
@@ -33,7 +33,7 @@ self.onmessage = async (
           beat: out.beat.data as Float32Array,
           down: out.downbeat.data as Float32Array,
         };
-      });
+      }, event.data.report ? (done, total) => self.postMessage({ piece: { done, total } }) : undefined);
       self.postMessage(map);
     } finally {
       void session.release();

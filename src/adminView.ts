@@ -13,6 +13,7 @@ import {
 } from "./data";
 import { lazyImport } from "./lazy";
 import { beatItems, processBeats, processSummary } from "./processBeats";
+import { ago, health, type Pulse } from "./processHealth";
 import type { KeyAnalysisResult } from "./keyAudio";
 import type { KeyGuess, KeyMode } from "./key";
 import { formatTime } from "./layout";
@@ -240,6 +241,9 @@ export function mountAdmin(root: HTMLElement): () => void {
   /** The "Process songs" run: its stop handle while it works, and what to show. */
   let processing: AbortController | null = null;
   let processText = "";
+  let processPulse: Pulse = { done: 0, slowAfter: 15_000, stuckAfter: 45_000 };
+  let pulsedAt = 0;
+  let restartWanted = false;
 
   /** Song ids whose detail panel is open on the dashboard list. */
   const expanded = new Set<string>();
@@ -255,8 +259,14 @@ export function mountAdmin(root: HTMLElement): () => void {
     if (processing)
       return `<section class="card process-card running">
         <div class="process-shapes" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <p class="process-state" id="process-state" role="status"></p>
+        <div class="progress process-bar"><span id="process-bar"></span></div>
         ${log}
-        <button type="button" class="btn small-btn" data-action="stop-process">${icon(icons.close, 16)} <span>Stop</span></button>
+        <p class="process-hint" id="process-hint"></p>
+        <div class="process-buttons">
+          <button type="button" class="btn small-btn" data-action="restart-process" hidden>${icon(icons.retry, 16)} <span>Restart</span></button>
+          <button type="button" class="btn small-btn" data-action="stop-process">${icon(icons.close, 16)} <span>Stop</span></button>
+        </div>
       </section>`;
     // the button's own words say why it cannot be pressed
     const label = !missing ? "All songs processed" : phone ? "Process songs on a laptop" : `Process songs (${missing})`;
@@ -266,12 +276,39 @@ export function mountAdmin(root: HTMLElement): () => void {
       </section>`;
   }
 
+  const HEALTH_WORDS = {
+    working: ["Working normally", "Keep this tab open."],
+    slow: ["Slower than usual", "Still waiting. Give it a little longer."],
+    stuck: ["Stuck", "Restart carries on from the last saved song."],
+  } as const;
+
+  /** Brings the running card up to date; called every second, so a silent run shows itself. */
+  function paintProcess(): void {
+    const card = root.querySelector<HTMLElement>(".process-card.running");
+    if (!card) return;
+    const quiet = Date.now() - pulsedAt;
+    const state = health(quiet, processPulse);
+    const [word, hint] = HEALTH_WORDS[state];
+    card.dataset.health = state;
+    const put = (selector: string, text: string): void => {
+      const el = card.querySelector(selector)!;
+      if (el.textContent !== text) el.textContent = text; // unchanged text is not read out again
+    };
+    put("#process-state", word);
+    put("#process-hint", state === "working" ? hint : `No progress for ${ago(quiet)}. ${hint}`);
+    card.querySelector<HTMLElement>("#process-bar")!.style.width = `${Math.round(processPulse.done * 100)}%`;
+    card.querySelector<HTMLElement>('[data-action="restart-process"]')!.hidden = state !== "stuck";
+  }
+
   async function runProcess(): Promise<void> {
     if (!set || processing) return;
     const controller = new AbortController();
     processing = controller;
     processText = "Getting ready.";
+    processPulse = { done: 0, slowAfter: 15_000, stuckAfter: 45_000 };
+    pulsedAt = Date.now();
     render();
+    const ticking = window.setInterval(paintProcess, 1000);
     const say = (text: string): void => {
       processText = text;
       const el = document.getElementById("beats-text");
@@ -286,7 +323,11 @@ export function mountAdmin(root: HTMLElement): () => void {
         return;
       }
       set = fresh.set;
-      const result = await processBeats(beatItems(set), controller.signal, say);
+      const result = await processBeats(beatItems(set), controller.signal, say, (pulse) => {
+        processPulse = pulse;
+        pulsedAt = Date.now();
+        paintProcess();
+      });
       if (set)
         set = {
           ...set,
@@ -301,8 +342,13 @@ export function mountAdmin(root: HTMLElement): () => void {
     } catch {
       say("Something went wrong. Try again.");
     } finally {
+      window.clearInterval(ticking);
       processing = null;
       if (alive) render();
+      if (restartWanted) {
+        restartWanted = false;
+        if (alive) void runProcess();
+      }
     }
   }
 
@@ -654,6 +700,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     root.innerHTML =
       topBar("admin") + `<main class="page admin-page">${status}${body}</main>`;
     attachPasswordForm();
+    paintProcess();
     // Not reload(): that blanks the page, which a failed retry shouldn't do.
     bindRetry(root, async () => {
       const latest = await loadSet();
@@ -1146,6 +1193,9 @@ export function mountAdmin(root: HTMLElement): () => void {
             render();
           } else if (action === "process") {
             void runProcess();
+          } else if (action === "restart-process") {
+            restartWanted = true;
+            processing?.abort();
           } else if (action === "stop-process") {
             processing?.abort();
           } else if (action === "add") {

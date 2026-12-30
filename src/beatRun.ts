@@ -1,7 +1,7 @@
 // Asks the beat model about a song. Loaded only when guitar mode looks for a song's beat.
 import { accurateModel } from './accurateModel';
 import { track, untrack } from './analysisStop';
-import { MODEL_RATE, type BeatMap } from './beatModel';
+import { MODEL_RATE, type BeatMap, type OnPiece } from './beatModel';
 
 async function mono(buffer: AudioBuffer): Promise<Float32Array> {
   const context = new OfflineAudioContext(
@@ -20,6 +20,7 @@ function run(
   samples: Float32Array,
   model: ArrayBuffer | null,
   signal?: AbortSignal,
+  onPiece?: OnPiece,
 ): Promise<BeatMap | null> {
   const worker = new Worker(new URL('./beatWorker.ts', import.meta.url), {
     type: 'module',
@@ -30,14 +31,17 @@ function run(
       worker.terminate();
       resolve(map);
     };
-    worker.onmessage = (event: MessageEvent<BeatMap | null>) =>
-      done(event.data);
+    worker.onmessage = (event: MessageEvent<BeatMap | { piece: { done: number; total: number } } | null>) => {
+      const data = event.data;
+      if (data && 'piece' in data) onPiece?.(data.piece.done, data.piece.total);
+      else done(data);
+    };
     worker.onerror = () => done(null);
     track(worker, () => resolve(null));
     signal?.addEventListener('abort', () => done(null), { once: true });
     window.setTimeout(() => done(null), 900000);
     worker.postMessage(
-      { samples, model },
+      { samples, model, report: Boolean(onPiece) },
       model ? [samples.buffer, model] : [samples.buffer],
     );
   });
@@ -51,6 +55,8 @@ export interface BeatRunOptions {
   onModelError?: (error: 'download' | 'size') => void;
   /** The accurate model, already loaded. With it, only that model is used: no small-model fallback. */
   bytes?: ArrayBuffer;
+  /** How far the model has listened, when `bytes` is given. */
+  onPiece?: OnPiece;
 }
 
 /** Every beat and bar start of the song, or null when the models are unsure or cannot run. The big model goes first; the small one is the fallback. */
@@ -64,7 +70,7 @@ export async function modelBeats(
     if (signal?.aborted) return null;
     const samples = await mono(buffer);
     if (signal?.aborted) return null;
-    if (options.bytes) return await run(samples, options.bytes.slice(0), signal);
+    if (options.bytes) return await run(samples, options.bytes.slice(0), signal, options.onPiece);
     const big = await accurateModel({ onStatus, onProgress, signal });
     if (big.error === 'cancelled' || signal?.aborted) return null;
     if (big.bytes) {

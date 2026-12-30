@@ -4826,6 +4826,37 @@ body:has(.float-player.on) .page {
   text-overflow: ellipsis;
 }
 
+.process-state {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.process-bar {
+  width: 100%;
+  margin: 0;
+}
+
+.process-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.process-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+/* working: the shapes take turns. slow: amber, half pace. stuck: red and still. */
+.process-card[data-health='slow'] :is(.process-state) { color: var(--warning); }
+.process-card[data-health='slow'] :is(.process-shapes i, .process-bar span) { background: var(--warning); }
+.process-card[data-health='slow'] .process-shapes i { animation-duration: 3.2s; }
+.process-card[data-health='stuck'] .process-state { color: var(--danger); }
+.process-card[data-health='stuck'] :is(.process-shapes i, .process-bar span) { background: var(--danger); }
+.process-card[data-health='stuck'] .process-shapes i { animation: none; opacity: 0.9; }
+
 /* four shapes taking turns, like counts in a bar: each lifts, turns and lights up on its beat */
 .process-shapes {
   display: flex;
