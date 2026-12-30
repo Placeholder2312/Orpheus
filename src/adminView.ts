@@ -1215,8 +1215,11 @@ export function mountAdmin(root: HTMLElement): () => void {
             const index = set.songs.findIndex((song) => song.id === id);
             const target = index + (action === "up" ? -1 : 1);
             if (index < 0 || target < 0 || target >= set.songs.length) return;
-            const songs = [...set.songs];
-            [songs[index], songs[target]] = [songs[target], songs[index]];
+            // Mashups and breaks belong to the gaps between positions, not to the songs: they stay put when a song moves.
+            const gaps = set.songs.map(({ transition, breakAfter, breakLabel }) => ({ transition, breakAfter, breakLabel }));
+            const moved = [...set.songs];
+            [moved[index], moved[target]] = [moved[target], moved[index]];
+            const songs = moved.map((song, at) => ({ ...song, ...gaps[at] }));
             void commitSet({ ...set, songs }, "Order saved.");
           } else if (action === "remove-community") {
             const id = button.dataset.id;
