@@ -254,11 +254,11 @@ export function mountAdmin(root: HTMLElement): () => void {
         ? `${missing} song${missing === 1 ? " has" : "s have"} no saved beat.`
         : "Every song has its beat saved.");
     const button = processing
-      ? `<button type="button" class="btn small-btn" data-action="stop-process">${icon(icons.close, 16)} <span>Stop</span></button>`
+      ? `<button type="button" class="btn" data-action="stop-process">${icon(icons.close, 18)} <span>Stop</span></button>`
       : missing
-        ? `<button type="button" class="btn small-btn" data-action="process" ${busy || offlineCopy ? "disabled" : ""}>${icon(icons.metronome, 16)} <span>Process songs</span></button>`
+        ? `<button type="button" class="primary" data-action="process" ${busy || offlineCopy ? "disabled" : ""}>${icon(icons.metronome, 20)} <span>Process songs</span></button>`
         : "";
-    return `<div class="beats-row"><p class="muted small" id="beats-text" role="status">${esc(text)}</p>${button}</div>`;
+    return `<div class="beats-row${missing || processing ? " needed" : ""}"><p class="muted small" id="beats-text" role="status">${esc(text)}</p>${button}</div>`;
   }
 
   async function runProcess(): Promise<void> {

@@ -4783,3 +4783,19 @@ body:has(.float-player.on) .page {
   margin: 0;
 }
 
+/* Songs still need their beat: the button is the main thing on the tab, full width like Edit. */
+.beats-row.needed {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 4px 0 8px;
+}
+.beats-row.needed p {
+  flex: none;
+  font-size: 14px;
+}
+.beats-row.needed button {
+  width: 100%;
+  min-height: 52px;
+}
+
