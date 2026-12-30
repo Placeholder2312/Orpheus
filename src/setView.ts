@@ -10,6 +10,7 @@ import {
   songAudioKeys,
 } from './data';
 import { playLength } from './crop';
+import { joinedLengths } from './medley';
 import { BOX_GAP, formatTime, layoutSet, type SetView } from './layout';
 import { keyLabel, songKey, songKeyLabel } from './music';
 import { isGuitarMode, setGuitarMode } from './guitar';
@@ -375,6 +376,9 @@ export function mountSet(root: HTMLElement): () => void {
     const breakMarks = set.songs
       .map((song, index) => (song.breakAfter && index < set.songs.length - 1 ? `<span class="break-mark" data-after="${index}" role="separator" aria-label="${esc(song.breakLabel || 'Break')}"><span>${esc(song.breakLabel || 'Break')}</span></span>` : ''))
       .join('');
+    // a Mashup with a joined recording is as long as that recording, split at where each part starts
+    const joined = joinedLengths(set.songs, set.medleys);
+    const lengthOf = (song: (typeof set.songs)[number]): number => joined.get(song.id) ?? playLength(song);
     const boxes = set.songs
       .map((song) => {
         const key = songKey(song);
@@ -382,9 +386,9 @@ export function mountSet(root: HTMLElement): () => void {
         const savedCheck = songAudioKeys(song).length
           ? `<span class="box-saved" data-song="${esc(song.id)}" title="Saved offline" aria-label="Saved offline" hidden>${icon(icons.check, 16)}</span>`
           : '';
-        return `<a class="song-box" href="/song/${encodeURIComponent(song.id)}" data-nav data-duration="${playLength(song) > 0 ? playLength(song) : 0}">
+        return `<a class="song-box" href="/song/${encodeURIComponent(song.id)}" data-nav data-duration="${lengthOf(song) > 0 ? lengthOf(song) : 0}">
           <span class="box-top">
-            <span class="box-start" title="Song length">${playLength(song) > 0 ? formatTime(playLength(song)) : '–:––'}</span>
+            <span class="box-start" title="Song length">${lengthOf(song) > 0 ? formatTime(lengthOf(song)) : '–:––'}</span>
             ${savedCheck}
           </span>
           <span class="box-title">${esc(song.title || 'Untitled')}</span>

@@ -45,6 +45,29 @@ export function joinedAudio(medley: Medley | undefined, chain: readonly Song[]):
   return audio;
 }
 
+/**
+ * How long each song of a Mashup lasts in the show when a joined recording is used: from where its part starts
+ * in that recording to where the next one starts, so the parts add up to the recording's own length.
+ * Songs not in such a Mashup are left out; their own length applies.
+ */
+export function joinedLengths(songs: readonly Song[], medleys: Record<string, Medley> | undefined): Map<string, number> {
+  const lengths = new Map<string, number>();
+  for (const song of songs) {
+    if (lengths.has(song.id)) continue;
+    const chain = chainFor(songs, song.id);
+    if (!chain || chain[0].id !== song.id) continue;
+    const audio = joinedAudio(medleys?.[medleyId(chain)], chain);
+    if (!audio) continue;
+    let from = 0;
+    chain.forEach((part, i) => {
+      const to = i < audio.marks.length ? audio.marks[i].next : audio.duration;
+      lengths.set(part.id, Math.max(0, to - from));
+      from = to;
+    });
+  }
+  return lengths;
+}
+
 /** A change between two songs: the transition begins at `start`, the next song at `next` (seconds). */
 export interface Mark {
   start: number;

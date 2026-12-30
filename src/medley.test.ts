@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chainFor, joinedAudio, keyPlan, memoryLevel, sectionAt, sharedParts } from './medley';
+import { chainFor, joinedAudio, joinedLengths, keyPlan, memoryLevel, sectionAt, sharedParts } from './medley';
 import type { Song } from './types';
 
 const song = (id: string, transition = false, extra: Partial<Song> = {}): Song => ({
@@ -50,5 +50,20 @@ describe('medley', () => {
 
   it('adds a change to one song on top of its recording offset', () => {
     expect(keyPlan([{ start: 90, next: 100 }], [0, 2], [-1, 0])).toEqual([{ at: 0, shift: -1 }, { at: 100, shift: 2 }]);
+  });
+});
+
+describe('joinedLengths', () => {
+  const song = (id: string, transition: boolean): Song => ({ id, title: id, transition, vocals: `${id}.mp3`, duration: 100 }) as unknown as Song;
+  it('splits the joined recording at each part start so the parts add up to it', () => {
+    const songs = [song('a', true), song('b', false), song('c', false)];
+    const medleys = { 'a+b': { audio: { vocals: 'x.mp3', duration: 300, marks: [{ start: 150, next: 160 }] } } };
+    const lengths = joinedLengths(songs, medleys);
+    expect(lengths.get('a')).toBe(160);
+    expect(lengths.get('b')).toBe(140);
+    expect(lengths.has('c')).toBe(false);
+  });
+  it('leaves a Mashup without a joined recording to its songs', () => {
+    expect(joinedLengths([song('a', true), song('b', false)], {}).size).toBe(0);
   });
 });
