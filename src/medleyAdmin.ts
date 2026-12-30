@@ -52,6 +52,8 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
   let shown = '';
   // Players get the whole file as a blob: seeking a streamed one needs byte ranges the server does not send.
   const blobs = new Map<string, string>();
+  // A file that failed to load is not asked for again: redrawing the card would loop, and it could never be opened.
+  const missing = new Set<string>();
   const loaded = loadSet().then(({ set }) => {
     saved = set.medleys ?? {};
   });
@@ -146,7 +148,7 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
     const player = audio();
     if (player) attachMiniPlayer(player);
     const key = player?.dataset.key;
-    if (player && key && !player.getAttribute('src')) {
+    if (player && key && !missing.has(key) && !player.getAttribute('src')) {
       const known = blobs.get(key);
       if (known) player.src = known;
       else {
@@ -159,7 +161,8 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
             if (now && !now.getAttribute('src')) now.src = url;
           })
           .catch(() => {
-            draft.message = 'Could not load the recording. Reload the page to try again.';
+            missing.add(key);
+            draft.message = 'Could not load the recording. Reload to try again. If it still fails, replace or remove it.';
             render(chain);
           });
       }
