@@ -3878,6 +3878,14 @@ textarea::placeholder {
 }
 
 /* a pin whose tip rests just above the seek bar; the button around it is the whole height, for fingers */
+.mark svg,
+#mark-button svg {
+  transform: rotate(180deg);
+}
+.mark svg {
+  fill: currentColor;
+}
+
 .mark {
   position: absolute;
   top: 0;
