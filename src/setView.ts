@@ -5,6 +5,7 @@ import {
   isSongAudioCached,
   isAudioCached,
   loadSet,
+  readSavedSet,
   pruneAudioCache,
   allSongs,
   songAudioKeys,
@@ -354,9 +355,12 @@ export function mountSet(root: HTMLElement): () => void {
   }
 
   async function load(): Promise<void> {
+    // The saved copy is drawn at once; the server's is fetched behind it and redrawn only if it differs.
+    const saved = readSavedSet();
+    if (saved) show({ set: saved, offline: false });
     const result = await loadSet();
     if (!alive) return;
-    show(result);
+    if (!saved || result.offline || JSON.stringify(saved) !== JSON.stringify(result.set)) show(result);
     if (!result.offline) {
       void pruneAudioCache(allAudioKeys());
       void autoSync();
