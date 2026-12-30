@@ -10,7 +10,7 @@ import { onKeys } from './keys';
 import { mountTrim } from './trimView';
 import { countIn, countInOn, setCountIn } from './countIn';
 import { fetchAudioBytes, isSongAudioCached, loadSet } from './data';
-import { buildPerformPlan, type PerformPlan } from './performPlan';
+import { buildPerformPlan, type PerformPlan, cleanBreak, stepBreak } from './performPlan';
 import { chordSteps, isGuitarMode } from './guitar';
 import { formatTime } from './layout';
 import { readMix, volumeToGain, writeMix } from './mix';
@@ -38,6 +38,8 @@ interface Settings {
   gap: number;
   /** Pause after a given song (by id), when it differs from the usual one. */
   gaps: Record<string, number>;
+  /** How long the break after a given song (by id) runs before the next one starts; none or 0 waits for Start. */
+  breaks: Record<string, number>;
 }
 
 function cleanGap(value: unknown, fallback: number): number {
@@ -46,14 +48,16 @@ function cleanGap(value: unknown, fallback: number): number {
 }
 
 function readSettings(): Settings {
-  const fallback: Settings = { vocals: 0, note: true, hints: true, lyrics: true, gap: 5, gaps: {} };
+  const fallback: Settings = { vocals: 0, note: true, hints: true, lyrics: true, gap: 5, gaps: {}, breaks: {} };
   try {
     // `guide` was the on/off switch this level replaced
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null') as (Partial<Settings> & { guide?: boolean }) | null;
     const gaps: Record<string, number> = {};
     for (const [id, value] of Object.entries(raw?.gaps ?? {})) gaps[id] = cleanGap(value, fallback.gap);
+    const breaks: Record<string, number> = {};
+    for (const [id, value] of Object.entries(raw?.breaks ?? {})) breaks[id] = cleanBreak(value);
     const vocals = Number(raw?.vocals ?? (raw?.guide ? 100 : 0)) || 0;
-    return { vocals: Math.max(0, Math.min(100, vocals)), note: raw?.note !== false, hints: raw?.hints !== false, lyrics: raw?.lyrics !== false, gap: cleanGap(raw?.gap, fallback.gap), gaps };
+    return { vocals: Math.max(0, Math.min(100, vocals)), note: raw?.note !== false, hints: raw?.hints !== false, lyrics: raw?.lyrics !== false, gap: cleanGap(raw?.gap, fallback.gap), gaps, breaks };
   } catch {
     return fallback;
   }
@@ -119,6 +123,12 @@ export function mountPerform(root: HTMLElement): () => void {
     const song = songs()[i];
     if (!song || song.transition || song.breakAfter) return 0;
     return settings.gaps[song.id] ?? settings.gap;
+  }
+
+  /** Seconds the break after song i runs; 0 when it waits for Start. */
+  function breakFor(i: number): number {
+    const song = songs()[i];
+    return song?.breakAfter ? (settings.breaks[song.id] ?? 0) : 0;
   }
 
   function ribbonHtml(current: number): string {
@@ -211,14 +221,14 @@ export function mountPerform(root: HTMLElement): () => void {
     phase = 'ready';
     const songList = songs();
     const first = songList[0];
-    const stepper = (label: string, attrs: string): string =>
-      `<div class="gap-line" ${attrs}><span class="gap-name">${label}</span><button type="button" class="gap-step" data-step="-1" aria-label="Shorter pause">${icon(icons.minus, 16)}</button><output class="gap-val"></output><button type="button" class="gap-step" data-step="1" aria-label="Longer pause">${icon(icons.plus, 16)}</button></div>`;
+    const stepper = (label: string, attrs: string, what = 'pause'): string =>
+      `<div class="gap-line" ${attrs}><span class="gap-name">${label}</span><button type="button" class="gap-step" data-step="-1" aria-label="Shorter ${what}">${icon(icons.minus, 16)}</button><output class="gap-val"></output><button type="button" class="gap-step" data-step="1" aria-label="Longer ${what}">${icon(icons.plus, 16)}</button></div>`;
     const rows = songList
       .map((song, i) => {
         const row = `<li class="stage-row"><span class="stage-n">${i + 1}</span><span class="stage-name">${esc(song.title || 'Untitled')}</span><span class="stage-k">${esc(keyText(song))}</span></li>`;
         if (i === songList.length - 1) return row;
         const gap = song.breakAfter
-          ? `<div class="gap-line joined"><span class="gap-name">${esc(song.breakLabel || 'Break')}</span><span class="muted small">waits until you press Start</span></div>`
+          ? stepper(esc(song.breakLabel || 'Break'), `data-break-after="${esc(song.id)}"`, 'break')
           : song.transition
           ? `<div class="gap-line joined"><span class="gap-name">Pause</span><span class="muted small">none, plays straight on</span></div>`
           : stepper('Pause', `data-gap-after="${esc(song.id)}"`);
@@ -264,11 +274,14 @@ export function mountPerform(root: HTMLElement): () => void {
       settings = { ...settings, note: (e.target as HTMLInputElement).checked };
       writeSettings(settings);
     });
-    document.querySelectorAll<HTMLElement>('.gap-line[data-usual], .gap-line[data-gap-after]').forEach((line) => {
+    document.querySelectorAll<HTMLElement>('.gap-line[data-usual], .gap-line[data-gap-after], .gap-line[data-break-after]').forEach((line) => {
       line.querySelectorAll<HTMLButtonElement>('.gap-step').forEach((button) =>
         button.addEventListener('click', () => {
           const step = Number(button.dataset.step);
-          if (line.dataset.usual) {
+          const after = line.dataset.breakAfter;
+          if (after) {
+            settings = { ...settings, breaks: { ...settings.breaks, [after]: stepBreak(settings.breaks[after] ?? 0, step > 0 ? 1 : -1) } };
+          } else if (line.dataset.usual) {
             settings = { ...settings, gap: cleanGap(settings.gap + step, settings.gap), gaps: {} };
           } else {
             const id = line.dataset.gapAfter ?? '';
@@ -334,6 +347,11 @@ export function mountPerform(root: HTMLElement): () => void {
       const i = songs().findIndex((song) => song.id === line.dataset.gapAfter);
       const out = line.querySelector('.gap-val');
       if (out) out.textContent = text(gapFor(i));
+    });
+    document.querySelectorAll<HTMLElement>('.gap-line[data-break-after]').forEach((line) => {
+      const out = line.querySelector('.gap-val');
+      const seconds = settings.breaks[line.dataset.breakAfter ?? ''] ?? 0;
+      if (out) out.textContent = seconds ? formatTime(seconds) : 'wait';
     });
   }
 
@@ -463,6 +481,7 @@ export function mountPerform(root: HTMLElement): () => void {
     phase = 'interlude';
     const song = songs()[index];
     const key = keyText(song);
+    const untimed = onBreak && gapTotal === 0;
     root.innerHTML = `<main class="stage stage-live stage-between${settings.hints ? '' : ' no-hints'}${singClass()}">
       <div class="stage-top">
         <button type="button" class="stage-end" id="end-show">End show</button>
@@ -476,18 +495,18 @@ export function mountPerform(root: HTMLElement): () => void {
         <h1 class="stage-title">${esc(song.title || 'Untitled')}</h1>
         <div class="stage-key">${esc(key || 'No key')}</div>
         ${
-          onBreak
+          untimed
             ? ''
             : `<div class="stage-ring" id="ring">
           <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-track" cx="60" cy="60" r="52"/><circle class="ring-bar" id="ring-bar" cx="60" cy="60" r="52" stroke-dasharray="${RING.toFixed(1)}" stroke-dashoffset="0"/></svg>
-          <span class="ring-num" id="ring-num">${countdown}</span>
+          <span class="ring-num" id="ring-num">${onBreak ? formatTime(countdown) : countdown}</span>
         </div>
         <p class="muted small" id="note-line">Starts by itself</p>`
         }
       </section>
       <footer class="stage-bar">
-        <div class="stage-controls two${onBreak ? ' one' : ''}">
-          ${onBreak ? '' : `<button type="button" id="hold">${icon(icons.pause, 20)} <span>Hold</span></button>`}
+        <div class="stage-controls two${untimed ? ' one' : ''}">
+          ${untimed ? '' : `<button type="button" id="hold">${icon(icons.pause, 20)} <span>Hold</span></button>`}
           <button type="button" class="primary" id="go-now">${icon(icons.play, 20)} <span>${onBreak ? 'Start next song' : 'Start now'}</span></button>
         </div>
       </footer>
@@ -739,9 +758,9 @@ export function mountPerform(root: HTMLElement): () => void {
 
   /** Moves to the next song: straight on for linked songs and a zero pause, else with a short wait. */
   function advance(): void {
-    const wait = gapFor(index);
     const target = index + 1;
     onBreak = songs()[index]?.breakAfter === true;
+    const wait = onBreak ? breakFor(index) : gapFor(index);
     player?.destroy();
     player = null;
     clearTimers();
@@ -773,7 +792,8 @@ export function mountPerform(root: HTMLElement): () => void {
         }, NOTE_START_MS + NOTE_LENGTH_MS),
       );
     }
-    if (onBreak) return; // a break never ends by itself
+    if (onBreak && wait === 0) return; // this break waits for Start
+    let noted = false;
     let last = Date.now();
     tick = window.setInterval(() => {
       const now = Date.now();
@@ -784,7 +804,13 @@ export function mountPerform(root: HTMLElement): () => void {
       countdown -= elapsed;
       const num = document.getElementById('ring-num');
       const bar = document.getElementById('ring-bar');
-      if (num) num.textContent = String(Math.max(0, countdown));
+      if (num) num.textContent = onBreak ? formatTime(Math.max(0, countdown)) : String(Math.max(0, countdown));
+      // after a break the starting note sounds in the last seconds, not at the start of it
+      if (onBreak && !noted && settings.note && key && countdown > 0 && countdown <= NOTE_LENGTH_MS / 1000 + 2) {
+        noted = true;
+        void tone.start(rootFrequency(key.tonic, a4())).catch(() => {});
+        noteTimers.push(window.setTimeout(() => tone.stop(), NOTE_LENGTH_MS));
+      }
       if (bar) bar.setAttribute('stroke-dashoffset', String(RING * (1 - Math.max(0, countdown) / Math.max(1, gapTotal))));
       if (countdown <= 0) startSong(index);
     }, 1000);

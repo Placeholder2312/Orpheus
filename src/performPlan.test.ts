@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPerformPlan } from './performPlan';
+import { buildPerformPlan, MAX_BREAK, cleanBreak, stepBreak } from './performPlan';
 import { medleyId } from './medley';
 import type { Medley, OrpheusSet, Song } from './types';
 
@@ -67,5 +67,18 @@ describe('buildPerformPlan', () => {
     const b = song('b');
     const plan = buildPerformPlan(set([a, b]));
     expect(plan.items.map((item) => item.song.id)).toEqual(['b']);
+  });
+});
+
+describe('break length', () => {
+  it('steps by half minutes, then by minutes, and stays in range', () => {
+    expect(stepBreak(0, 1)).toBe(30);
+    expect(stepBreak(30, -1)).toBe(0);
+    expect(stepBreak(0, -1)).toBe(0);
+    expect(stepBreak(300, 1)).toBe(360);
+    expect(stepBreak(360, -1)).toBe(300);
+    expect(stepBreak(300, -1)).toBe(270);
+    expect(stepBreak(MAX_BREAK, 1)).toBe(MAX_BREAK);
+    expect(cleanBreak('x')).toBe(0);
   });
 });

@@ -73,3 +73,18 @@ export function buildPerformPlan(set: OrpheusSet): PerformPlan {
   }
   return { items, groups };
 }
+
+/** The longest a break can be set to run by itself, in seconds. */
+export const MAX_BREAK = 1800;
+
+/** A break length from storage or a button: whole seconds, 0 meaning it waits for Start. */
+export function cleanBreak(value: unknown): number {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) ? Math.max(0, Math.min(MAX_BREAK, n)) : 0;
+}
+
+/** One tap of − or +: half minutes up to five minutes, whole minutes above. */
+export function stepBreak(seconds: number, direction: 1 | -1): number {
+  const size = (direction > 0 ? seconds >= 300 : seconds > 300) ? 60 : 30;
+  return cleanBreak(seconds + direction * size);
+}
