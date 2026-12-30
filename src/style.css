@@ -4721,3 +4721,55 @@ body:has(.float-player.on) .page {
     font-size: 14px;
   }
 }
+
+/* Song page, kept light: no outlines; only Play, the key buttons and the reference sounds are filled. */
+.card.player {
+  padding: 0;
+  border: 0;
+  background: none;
+  gap: 12px;
+}
+
+.shift-btn,
+.card.lyrics-card {
+  border-color: transparent;
+}
+
+/* its background draws the slanted line, so a see-through border would show as an outline */
+.tone-split {
+  border: 0;
+}
+
+.player .mark-btn,
+.player .mix-mute,
+.player .practice .metro-tempo,
+.player .metro-tempo button {
+  border-color: transparent;
+  background: transparent;
+}
+
+.player .mark-btn {
+  color: var(--muted);
+}
+
+.player .practice,
+.player .mixer {
+  border-top: 0;
+  margin-top: 4px;
+  padding-top: 0;
+}
+
+.player .practice .mix-mute {
+  color: var(--muted);
+}
+
+/* what is switched on is the only thing that gets a tint */
+.player .mark-btn.near,
+.player .practice .mix-mute[aria-pressed='true'] {
+  background: rgba(214, 255, 74, 0.12);
+  color: var(--accent);
+}
+
+.player .mixer .mix-mute[aria-pressed='true'] {
+  background: var(--panel-2);
+}
