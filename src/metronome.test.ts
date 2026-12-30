@@ -33,6 +33,6 @@ describe('gridFromTaps', () => {
     expect(grid.start).toBeCloseTo(10 % (60 / 90 * 4), 2);
   });
   it('makes a plain grid when the song had none', () => {
-    expect(gridFromTaps(null, 100, null)).toEqual({ bpm: 100, start: 0 });
+    expect(gridFromTaps(null, 100, null)).toEqual({ bpm: 100, start: 0, by: 'hand' });
   });
 });

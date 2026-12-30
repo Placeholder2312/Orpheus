@@ -10,7 +10,7 @@ describe('process songs', () => {
       songs: [song('a'), song('b'), song('empty', { vocals: '', guitar: '' })],
       later: [song('c')],
       community: [song('d')],
-      analysis: { b: { grid: { bpm: 90, start: 0 } }, c: { heard: { seconds: 1, heard: [] } } },
+      analysis: { b: { grid: { bpm: 90, start: 0, model: 2 } }, c: { heard: { seconds: 1, heard: [] } } },
     } as unknown as OrpheusSet;
     expect(songsWithoutBeats(set).map((s) => s.id)).toEqual(['a', 'd', 'c']);
   });
@@ -24,6 +24,18 @@ describe('process songs', () => {
   });
 });
 
+describe('older beats', () => {
+  it('redoes a beat from an older model, but never one a person corrected by hand', () => {
+    const set = {
+      songs: [song('a'), song('b'), song('c')],
+      later: [],
+      community: [],
+      analysis: { a: { grid: { bpm: 90, start: 0 } }, b: { grid: { bpm: 90, start: 0, by: 'hand' } }, c: { grid: { bpm: 90, start: 0, model: 2 } } },
+    } as unknown as OrpheusSet;
+    expect(songsWithoutBeats(set).map((s) => s.id)).toEqual(['a']);
+  });
+});
+
 describe('Mashup beats', () => {
   const linked = [song('a', { transition: true }), song('b')];
   const medleys = { 'a+b': { audio: { track: 'joined', duration: 300, marks: [{ start: 150, next: 160 }] } } };
@@ -33,7 +45,7 @@ describe('Mashup beats', () => {
     expect(beatItems(set).map((item) => item.id)).toEqual(['a', 'b', 'a+b']);
   });
   it('skips a Mashup that already has its beat or no joined recording', () => {
-    const done = { songs: linked, later: [], community: [], medleys, analysis: { 'a+b': { grid: { bpm: 90, start: 0 } } } } as unknown as OrpheusSet;
+    const done = { songs: linked, later: [], community: [], medleys, analysis: { 'a+b': { grid: { bpm: 90, start: 0, model: 2 } } } } as unknown as OrpheusSet;
     expect(mashupsWithoutBeats(done)).toEqual([]);
     expect(mashupsWithoutBeats({ songs: linked, later: [], community: [] } as unknown as OrpheusSet)).toEqual([]);
   });

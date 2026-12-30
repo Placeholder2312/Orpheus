@@ -88,7 +88,7 @@ describe('model grid', () => {
     }
     // Past the last known bar the last bar's length carries on.
     expect(barStart(grid, 4, starts.length)).toBeCloseTo(starts[starts.length - 1] + 1.5, 6);
-    expect(startHere(grid, 8.2)).toEqual({ ...grid, start: 8, bars: [8, 9.5, 11] });
+    expect(startHere(grid, 8.2)).toEqual({ ...grid, by: 'hand', start: 8, bars: [8, 9.5, 11] });
   });
 
   it('walks six beats in a 6/8 bar', () => {
@@ -115,7 +115,7 @@ describe('following', () => {
     expect(barAt(bars, 4, 0.5)).toBeNull();
     expect(barAt(bars, 4, 4)).toEqual({ bar: 1, at: 0.4 });
     expect(barAt(bars, 4, 6.75)).toEqual({ bar: 2, at: 0.5 });
-    expect(startHere(bars, 5.2)).toEqual({ bpm: 100, start: 5.5, bars: [5.5, 8] });
+    expect(startHere(bars, 5.2)).toEqual({ bpm: 100, by: 'hand', start: 5.5, bars: [5.5, 8] });
   });
 });
 

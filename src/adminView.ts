@@ -247,12 +247,12 @@ export function mountAdmin(root: HTMLElement): () => void {
   const detectControllers = new Map<string, AbortController>();
 
   function beatsRowHtml(current: OrpheusSet): string {
-    const missing = beatItems(current).length;
-    const text =
-      processText ||
-      (missing
-        ? `${missing} song${missing === 1 ? " has" : "s have"} no saved beat.`
-        : "Every song has its beat saved.");
+    const items = beatItems(current);
+    const missing = items.length;
+    const older = items.filter((item) => current.analysis?.[item.id]?.grid).length;
+    const none = missing - older;
+    const parts = [none ? `${none} with no beat` : "", older ? `${older} with an older, less accurate beat` : ""].filter(Boolean);
+    const text = processText || (missing ? `${parts.join(" and ")}.` : "Every song has its accurate beat saved.");
     const button = processing
       ? `<button type="button" class="btn" data-action="stop-process">${icon(icons.close, 18)} <span>Stop</span></button>`
       : missing

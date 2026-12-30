@@ -7,9 +7,9 @@ type Entry = { grid?: unknown; heard?: { seconds: number; heard: [number, string
 /** Keeps only a well-formed beat and well-formed heard chords. */
 function clean(grid: unknown, heard: unknown): Entry {
   const entry: Entry = {};
-  const g = grid as { bpm?: unknown; start?: unknown; bars?: unknown; meter?: unknown } | null | undefined;
+  const g = grid as { bpm?: unknown; start?: unknown; bars?: unknown; meter?: unknown; model?: unknown; by?: unknown } | null | undefined;
   if (g && num(g.bpm) && num(g.start) && (g.bars === undefined || (Array.isArray(g.bars) && g.bars.length <= 1500 && g.bars.every(num)))) {
-    entry.grid = { bpm: g.bpm, start: g.start, ...(g.bars ? { bars: g.bars } : {}), ...(num(g.meter) ? { meter: g.meter } : {}) };
+    entry.grid = { bpm: g.bpm, start: g.start, ...(g.bars ? { bars: g.bars } : {}), ...(num(g.meter) ? { meter: g.meter } : {}), ...(num(g.model) ? { model: g.model } : {}), ...(g.by === 'hand' ? { by: 'hand' } : {}) };
   }
   const h = heard as { seconds?: unknown; heard?: unknown } | null | undefined;
   if (h && num(h.seconds) && Array.isArray(h.heard) && h.heard.length <= 6000 && h.heard.every((p) => Array.isArray(p) && num(p[0]) && typeof p[1] === 'string' && p[1].length <= 8)) {

@@ -7,7 +7,11 @@ import type { OrpheusSet } from './types';
 export function seedAnalysis(set: OrpheusSet, id: string): void {
   const known = set.analysis?.[id];
   if (!known) return;
-  if (known.grid && !readGrid(id)) writeGrid(id, known.grid);
+  if (known.grid) {
+    const own = readGrid(id);
+    // a newer beat from the server replaces this device's older one, unless this device's was corrected by hand
+    if (!own || (own.by !== 'hand' && (known.grid.model ?? 0) > (own.model ?? 0))) writeGrid(id, known.grid);
+  }
   if (known.heard && !readHeard(id)) writeHeard(id, known.heard);
 }
 

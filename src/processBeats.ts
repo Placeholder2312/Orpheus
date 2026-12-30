@@ -1,5 +1,5 @@
 // Admin's "Process songs": finds the beat of every song that has none saved, with the big model only, and shares it.
-import { readGrid, writeGrid, gridFromModel, type Grid } from './beats';
+import { BEAT_MODEL, needsBeat, readGrid, writeGrid, gridFromModel, type Grid } from './beats';
 import { accurateModel } from './accurateModel';
 import { modelBeats } from './beatRun';
 import { allSongs, fetchAudioBytes } from './data';
@@ -8,7 +8,7 @@ import { partKey, partsOf } from './parts';
 import type { OrpheusSet, Song } from './types';
 
 export function songsWithoutBeats(set: OrpheusSet): Song[] {
-  return allSongs(set).filter((song) => !set.analysis?.[song.id]?.grid && partsOf(song).length > 0);
+  return allSongs(set).filter((song) => needsBeat(set.analysis?.[song.id]?.grid as Grid | undefined) && partsOf(song).length > 0);
 }
 
 /** Something to find the beat of: a song, or a Mashup's joined recording (its id is the Mashup's id). */
@@ -28,7 +28,7 @@ export function mashupsWithoutBeats(set: OrpheusSet): BeatItem[] {
     const id = medleyId(chain);
     const audio = joinedAudio(set.medleys?.[id], chain);
     const key = audio?.track || audio?.guitar || audio?.vocals;
-    if (!audio || !key || seen.has(id) || set.analysis?.[id]?.grid) continue;
+    if (!audio || !key || seen.has(id) || !needsBeat(set.analysis?.[id]?.grid as Grid | undefined)) continue;
     seen.add(id);
     items.push({ id, title: chain.map((part) => part.title || 'Untitled').join(' + '), key });
   }
@@ -100,13 +100,14 @@ export async function processBeats(songs: BeatItem[], signal: AbortSignal, onSta
     if (signal.aborted) break;
     const map = await modelBeats(buffer, () => undefined, { signal, bytes: model.bytes });
     if (signal.aborted) break;
-    const grid = map ? gridFromModel(map) : null;
+    const made = map ? gridFromModel(map) : null;
+    const grid = made ? { ...made, model: BEAT_MODEL } : null;
     if (!grid) {
       result.unclear.push(title);
       continue;
     }
     result.saved[song.id] = grid;
-    if (!readGrid(song.id)) writeGrid(song.id, grid);
+    if (readGrid(song.id)?.by !== 'hand') writeGrid(song.id, grid);
     if (!(await save(result.saved))) {
       delete result.saved[song.id];
       result.stopped = 'save';

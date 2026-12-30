@@ -53,7 +53,7 @@ export function gridFromTaps(grid: Grid | null, bpm: number, at: number | null):
   }
   const beat = 60 / bpm;
   const start = at === null ? 0 : Math.round((at % (beat * (grid?.meter ?? 4))) * 100) / 100;
-  return { bpm, start, ...(grid?.meter ? { meter: grid.meter } : {}) };
+  return { bpm, start, by: 'hand', ...(grid?.meter ? { meter: grid.meter } : {}) };
 }
 
 /** One metronome click at clock time `at`; the first beat of a bar is higher. */

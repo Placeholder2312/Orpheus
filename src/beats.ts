@@ -8,7 +8,17 @@ export interface Grid {
   bars?: number[];
   /** Beats in a bar, as the beat model counted them. */
   meter?: number;
+  /** Which generation of beat finding made this (BEAT_MODEL is the current, accurate one); older or missing means redo. */
+  model?: number;
+  /** Set once a person has corrected it by hand (tap, longer/shorter, Bar 1), so a batch redo leaves it alone. */
+  by?: 'hand';
 }
+
+/** The current accurate beat model (Beat This! final0 v2). Grids made by older ones are redone by Process songs. */
+export const BEAT_MODEL = 2;
+
+/** Whether Process songs should (re)do this grid: none yet, or made by an older model and never corrected by hand. */
+export const needsBeat = (grid: Grid | null | undefined): boolean => !grid || (grid.by !== 'hand' && grid.model !== BEAT_MODEL);
 
 const HOP_PER_SECOND = 100;
 type Audio = Pick<AudioBuffer, 'sampleRate' | 'length' | 'numberOfChannels' | 'getChannelData'>;
@@ -259,10 +269,10 @@ export function startHere(grid: Grid, time: number): Grid {
   if (grid.bars?.length) {
     const near = grid.bars.reduce((best, b) => (Math.abs(b - time) < Math.abs(best - time) ? b : best), grid.bars[0]);
     const bars = grid.bars.filter((b) => b >= near);
-    return { ...grid, start: near, bars };
+    return { ...grid, start: near, bars, by: 'hand' };
   }
   const beat = 60 / grid.bpm;
-  return { ...grid, start: Math.max(0, Math.round((grid.start + Math.round((time - grid.start) / beat) * beat) * 100) / 100) };
+  return { ...grid, by: 'hand', start: Math.max(0, Math.round((grid.start + Math.round((time - grid.start) / beat) * beat) * 100) / 100) };
 }
 
 /** Fixes a grid the model found at half or double the real tempo: `longer` joins bars in pairs, `shorter` splits each bar in two. */
@@ -271,7 +281,7 @@ export function rescaleBars(grid: Grid, how: 'longer' | 'shorter'): Grid {
   const bpm = Math.round(grid.bpm * (up ? 2 : 0.5) * 1000) / 1000;
   const round = (n: number): number => Math.round(n * 100) / 100;
   const old = grid.bars;
-  if (!old?.length) return { ...grid, bpm };
+  if (!old?.length) return { ...grid, bpm, by: 'hand' };
   let bars: number[];
   if (up) {
     const last = old.length > 1 ? old[old.length - 1] - old[old.length - 2] : (60 / grid.bpm) * (grid.meter ?? 4);
@@ -279,7 +289,7 @@ export function rescaleBars(grid: Grid, how: 'longer' | 'shorter'): Grid {
   } else {
     bars = old.filter((_, i) => i % 2 === 0).map(round);
   }
-  return { ...grid, bpm, bars, start: bars[0] ?? grid.start };
+  return { ...grid, bpm, bars, start: bars[0] ?? grid.start, by: 'hand' };
 }
 
 /** The first beat at or after `time`, for the metronome. Beats before bar 1 are counted back from it; `first` marks beat 1 of a bar. */
