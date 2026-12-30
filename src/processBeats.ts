@@ -3,11 +3,41 @@ import { readGrid, writeGrid, gridFromModel, type Grid } from './beats';
 import { accurateModel } from './accurateModel';
 import { modelBeats } from './beatRun';
 import { allSongs, fetchAudioBytes } from './data';
+import { chainFor, joinedAudio, medleyId } from './medley';
 import { partKey, partsOf } from './parts';
 import type { OrpheusSet, Song } from './types';
 
 export function songsWithoutBeats(set: OrpheusSet): Song[] {
   return allSongs(set).filter((song) => !set.analysis?.[song.id]?.grid && partsOf(song).length > 0);
+}
+
+/** Something to find the beat of: a song, or a Mashup's joined recording (its id is the Mashup's id). */
+export interface BeatItem {
+  id: string;
+  title: string;
+  key: string;
+}
+
+/** Mashups with a joined recording and no saved beat: the metronome follows that one recording through every tempo change. */
+export function mashupsWithoutBeats(set: OrpheusSet): BeatItem[] {
+  const items: BeatItem[] = [];
+  const seen = new Set<string>();
+  for (const song of set.songs) {
+    const chain = chainFor(set.songs, song.id);
+    if (!chain || chain[0].id !== song.id) continue;
+    const id = medleyId(chain);
+    const audio = joinedAudio(set.medleys?.[id], chain);
+    const key = audio?.track || audio?.guitar || audio?.vocals;
+    if (!audio || !key || seen.has(id) || set.analysis?.[id]?.grid) continue;
+    seen.add(id);
+    items.push({ id, title: chain.map((part) => part.title || 'Untitled').join(' + '), key });
+  }
+  return items;
+}
+
+/** Everything the Process button works on. */
+export function beatItems(set: OrpheusSet): BeatItem[] {
+  return [...songsWithoutBeats(set).map((song) => ({ id: song.id, title: song.title || 'Untitled', key: beatKey(song) })), ...mashupsWithoutBeats(set)];
 }
 
 /** The recording the song page listens to for the beat: the full track, else the guitar, else the vocals. */
@@ -44,7 +74,7 @@ async function save(grids: Record<string, Grid>): Promise<boolean> {
   }
 }
 
-export async function processBeats(songs: Song[], signal: AbortSignal, onStatus: (text: string) => void): Promise<ProcessResult> {
+export async function processBeats(songs: BeatItem[], signal: AbortSignal, onStatus: (text: string) => void): Promise<ProcessResult> {
   const result: ProcessResult = { saved: {}, unclear: [], unread: [], stopped: null };
   onStatus('Getting ready.');
   const model = await accurateModel({
@@ -58,11 +88,11 @@ export async function processBeats(songs: Song[], signal: AbortSignal, onStatus:
   }
   for (const [i, song] of songs.entries()) {
     if (signal.aborted) break;
-    const title = song.title || 'Untitled';
+    const title = song.title;
     onStatus(`${i + 1} of ${songs.length}: ${title}`);
     let buffer: AudioBuffer;
     try {
-      buffer = await decode(beatKey(song));
+      buffer = await decode(song.key);
     } catch {
       result.unread.push(title);
       continue;

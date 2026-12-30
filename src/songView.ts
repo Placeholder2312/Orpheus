@@ -859,7 +859,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     metronome = null;
     const practice = document.querySelector('.player .practice');
     if (practice)
-      metronome = mountMetronome(practice, { songId, name: 'Metronome', playing: () => !!player?.isPlaying && !player.isWaiting, time: () => player?.currentTime() ?? 0 });
+      metronome = mountMetronome(practice, { songId: medley ? (medley.joined ? medley.id : `${medley.id}:free`) : songId, name: 'Metronome', playing: () => !!player?.isPlaying && !player.isWaiting, time: () => player?.currentTime() ?? 0 });
 
     const countToggle = document.querySelector<HTMLButtonElement>('.count-toggle');
     countToggle?.addEventListener('click', () => {
@@ -1210,6 +1210,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       return;
     }
     if (!new URLSearchParams(location.search).has('single')) medley = buildMedley(set, found.id);
+    // a Mashup's metronome follows the beat of its joined recording, worked out once by the admin's Process songs
+    if (medley) seedAnalysis(set, medley.id);
     if (medley && medley.level === 2) {
       lowMemory = medley.id;
       medley = null;

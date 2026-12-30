@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beatKey, processSummary, songsWithoutBeats } from './processBeats';
+import { beatItems, beatKey, mashupsWithoutBeats, processSummary, songsWithoutBeats } from './processBeats';
 import type { OrpheusSet, Song } from './types';
 
 const song = (id: string, more: Partial<Song> = {}) => ({ id, title: id, vocals: `${id}-v`, guitar: `${id}-g`, instrumental: '', ...more }) as Song;
@@ -21,5 +21,20 @@ describe('process songs', () => {
   });
   it('says what happened', () => {
     expect(processSummary({ saved: { a: { bpm: 1, start: 0 } }, unclear: ['B'], unread: [], stopped: null })).toBe('Saved beats for 1 song. No clear beat in B.');
+  });
+});
+
+describe('Mashup beats', () => {
+  const linked = [song('a', { transition: true }), song('b')];
+  const medleys = { 'a+b': { audio: { track: 'joined', duration: 300, marks: [{ start: 150, next: 160 }] } } };
+  it('asks for the joined recording of a Mashup that has one and no saved beat', () => {
+    const set = { songs: linked, later: [], community: [], medleys } as unknown as OrpheusSet;
+    expect(mashupsWithoutBeats(set)).toEqual([{ id: 'a+b', title: 'a + b', key: 'joined' }]);
+    expect(beatItems(set).map((item) => item.id)).toEqual(['a', 'b', 'a+b']);
+  });
+  it('skips a Mashup that already has its beat or no joined recording', () => {
+    const done = { songs: linked, later: [], community: [], medleys, analysis: { 'a+b': { grid: { bpm: 90, start: 0 } } } } as unknown as OrpheusSet;
+    expect(mashupsWithoutBeats(done)).toEqual([]);
+    expect(mashupsWithoutBeats({ songs: linked, later: [], community: [] } as unknown as OrpheusSet)).toEqual([]);
   });
 });

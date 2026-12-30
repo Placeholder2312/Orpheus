@@ -49,7 +49,9 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
     // only community songs can be checked
   }
   if (entries.some(([id]) => !known.has(id))) for (const song of await readCommunity(env)) known.add(song.id);
-  if (entries.some(([id]) => !known.has(id))) return json({ error: 'That song does not exist.' }, 404);
+  // a Mashup's id is its songs' ids joined with "+"
+  const exists = (id: string): boolean => known.has(id) || (id.includes('+') && id.split('+').every((part) => known.has(part)));
+  if (entries.some(([id]) => !exists(id))) return json({ error: 'That song does not exist.' }, 404);
 
   const all = await readAnalysis(env);
   for (const [id, entry] of entries) all[id] = (batch ? { ...all[id], ...entry } : entry) as (typeof all)[string];

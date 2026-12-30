@@ -11,7 +11,7 @@ import {
   MAX_MP3_BYTES,
 } from "./data";
 import { lazyImport } from "./lazy";
-import { processBeats, processSummary, songsWithoutBeats } from "./processBeats";
+import { beatItems, processBeats, processSummary } from "./processBeats";
 import type { KeyAnalysisResult } from "./keyAudio";
 import type { KeyGuess, KeyMode } from "./key";
 import { formatTime } from "./layout";
@@ -247,7 +247,7 @@ export function mountAdmin(root: HTMLElement): () => void {
   const detectControllers = new Map<string, AbortController>();
 
   function beatsRowHtml(current: OrpheusSet): string {
-    const missing = songsWithoutBeats(current).length;
+    const missing = beatItems(current).length;
     const text =
       processText ||
       (missing
@@ -281,7 +281,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         return;
       }
       set = fresh.set;
-      const result = await processBeats(songsWithoutBeats(set), controller.signal, say);
+      const result = await processBeats(beatItems(set), controller.signal, say);
       if (set)
         set = {
           ...set,
