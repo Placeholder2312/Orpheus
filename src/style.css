@@ -4780,33 +4780,73 @@ body:has(.float-player.on) .page {
   flex: 0 0 auto;
 }
 
-/* Admin: how many songs still lack a beat, and the button that finds them. */
-.beats-row {
+/* Admin: "Process songs" in a card of its own. */
+.process-card {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.beats-row p {
-  flex: 1 1 200px;
-  margin: 0;
-}
-
-/* Songs still need their beat: the button is the main thing on the tab, full width like Edit. */
-.beats-row.needed {
   flex-direction: column;
-  align-items: stretch;
-  gap: 10px;
-  padding: 4px 0 8px;
+  align-items: center;
+  gap: 12px;
 }
-.beats-row.needed p {
-  flex: none;
-  font-size: 14px;
-}
-.beats-row.needed button {
+
+.process-card > [data-action='process'] {
   width: 100%;
   min-height: 52px;
+}
+
+.process-log {
+  width: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.process-card.running .process-log {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* four shapes taking turns, like counts in a bar: each lifts, turns and lights up on its beat */
+.process-shapes {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  height: 34px;
+}
+
+.process-shapes i {
+  width: 14px;
+  height: 14px;
+  background: var(--accent);
+  border-radius: 50%;
+  opacity: 0.3;
+  animation: process-beat 1.6s cubic-bezier(0.3, 0.7, 0.3, 1) infinite;
+}
+
+.process-shapes i:nth-child(2) {
+  border-radius: 3px;
+  animation-delay: 0.4s;
+}
+
+.process-shapes i:nth-child(3) {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  animation-delay: 0.8s;
+}
+
+.process-shapes i:nth-child(4) {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  animation-delay: 1.2s;
+}
+
+@keyframes process-beat {
+  0%, 45%, 100% { transform: none; opacity: 0.3; }
+  18% { transform: translateY(-16px) rotate(180deg) scale(1.15); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .process-shapes i { animation-name: none; opacity: 0.8; }
 }
 

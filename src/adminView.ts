@@ -247,19 +247,23 @@ export function mountAdmin(root: HTMLElement): () => void {
   const detections = new Map<string, RowDetection>();
   const detectControllers = new Map<string, AbortController>();
 
-  function beatsRowHtml(current: OrpheusSet): string {
-    const items = beatItems(current);
-    const missing = items.length;
-    const older = items.filter((item) => current.analysis?.[item.id]?.grid).length;
-    const none = missing - older;
-    const parts = [none ? `${none} with no beat` : "", older ? `${older} with an older, less accurate beat` : ""].filter(Boolean);
-    const text = processText || (missing && !canGenerate() ? "Open Admin on a laptop or PC to process songs. It needs too much memory for a phone." : missing ? `${parts.join(" and ")}.` : "Every song has its accurate beat saved.");
-    const button = processing
-      ? `<button type="button" class="btn" data-action="stop-process">${icon(icons.close, 18)} <span>Stop</span></button>`
-      : missing
-        ? `<button type="button" class="primary" data-action="process" ${busy || offlineCopy || !canGenerate() ? "disabled" : ""}>${icon(icons.metronome, 20)} <span>Process songs</span></button>`
-        : "";
-    return `<div class="beats-row${missing || processing ? " needed" : ""}"><p class="muted small" id="beats-text" role="status">${esc(text)}</p>${button}</div>`;
+  /** A card of its own: the button, and while it runs, shapes keeping time over one line of what it is doing. */
+  function processCardHtml(current: OrpheusSet): string {
+    const missing = beatItems(current).length;
+    const phone = !canGenerate();
+    const log = `<p class="process-log" id="beats-text" role="status">${esc(processText)}</p>`;
+    if (processing)
+      return `<section class="card process-card running">
+        <div class="process-shapes" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        ${log}
+        <button type="button" class="btn small-btn" data-action="stop-process">${icon(icons.close, 16)} <span>Stop</span></button>
+      </section>`;
+    // the button's own words say why it cannot be pressed
+    const label = !missing ? "All songs processed" : phone ? "Process songs on a laptop" : `Process songs (${missing})`;
+    return `<section class="card process-card">
+        <button type="button" class="${missing && !phone ? "primary" : "btn"}" data-action="process" ${busy || offlineCopy || phone || !missing ? "disabled" : ""}>${icon(icons.metronome, 20)} <span>${label}</span></button>
+        ${processText ? log : ""}
+      </section>`;
   }
 
   async function runProcess(): Promise<void> {
@@ -703,14 +707,13 @@ export function mountAdmin(root: HTMLElement): () => void {
 
     let content = "";
     if (tab === "songs") {
-      content = `<section class="card">
+      content = `${processCardHtml(current)}<section class="card">
         <div class="section-head">
           <div>
             <h2>Songs</h2>
           </div>
           <button type="button" class="primary" data-action="add" ${busy ? "disabled" : ""}>${icon(icons.plus)} Add song</button>
         </div>
-        ${beatsRowHtml(current)}
         ${current.songs.length ? `<ul class="song-list">${items}</ul>` : '<div class="empty muted">No songs yet. Add the first one.</div>'}
       </section>
       ${laterHtml(current)}
