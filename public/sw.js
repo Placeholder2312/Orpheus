@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'orpheus-shell-v11';
+const SHELL_CACHE = 'orpheus-shell-v12';
 // Filled in by the build (vite.config.ts).
 const PRECACHE = [];
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];

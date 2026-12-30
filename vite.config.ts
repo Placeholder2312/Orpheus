@@ -44,6 +44,7 @@ function precache(): Plugin {
       files = Object.keys(bundle)
         .filter((name) => /\.(js|css|woff2)$/.test(name) && !/(\.worker|Worker|\/ort-|keyAudioClient)/.test(name))
         .map((name) => `/${name}`)
+        .concat('/sounds/tanpura.flac')
         .sort();
     },
     closeBundle() {
