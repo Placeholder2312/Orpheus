@@ -3913,6 +3913,24 @@ textarea::placeholder {
 }
 
 /* Trim and marker buttons: an icon over its name. */
+.song-tools > summary {
+  min-height: 40px;
+  justify-content: center;
+  font-size: 13px;
+}
+.song-tools > summary::after {
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 4px;
+  border-width: 0 1.5px 1.5px 0;
+}
+.song-tools[open] > summary::after {
+  margin-top: 3px;
+}
+.song-tools[open] > * + * {
+  margin-top: 8px;
+}
+
 .mark-tools {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

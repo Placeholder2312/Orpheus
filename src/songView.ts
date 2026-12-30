@@ -819,6 +819,11 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           <input id="seek" class="seek" type="range" min="0" max="${total}" step="0.01" value="${Math.min(startPosition, total)}" aria-label="Seek" />
           ${medley ? keyStripHtml(medley) : ''}
           <div class="time-row muted small"><span id="current-time">${formatTime(startPosition)}</span><span id="total-time">${formatTime(total)}</span></div>
+          <div id="player-status" class="sr-only" role="status">Ready</div>
+          <div id="player-error" class="error" role="alert" hidden></div>
+          ${medley ? medleyControlsHtml(medley) : ''}
+          <details class="fold song-tools">
+            <summary>Count-in, metronome, markers</summary>
           ${
             medley
               ? ''
@@ -828,12 +833,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
             <button type="button" class="mark-btn" id="cut-out" aria-label="End the song here">${icon(icons.cutOut, 20)}<span>End here</span></button>
           </div>`
           }
-          <div id="player-status" class="sr-only" role="status">Ready</div>
-          <div id="player-error" class="error" role="alert" hidden></div>
-          ${medley ? medleyControlsHtml(medley) : ''}
           <div class="practice">
             <button type="button" class="mix-mute metro-toggle count-toggle" aria-pressed="${countInOn()}" aria-label="Count in before the song">${icon(icons.timing, 18)}<span>Count in</span></button>
           </div>
+          </details>
           ${renderMixer()}
           <div id="player-notice" class="warning-line" role="status" hidden></div>
         </section>
