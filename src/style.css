@@ -728,14 +728,11 @@ h3 {
   overflow-wrap: anywhere;
 }
 
-/* Song page, kept light: no outlines; only Play, the key buttons, the reference sounds and the volumes are filled. */
+/* Song page: the player sits on a panel like the admin cards, so the page is not pitch black. */
 .card.player {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 0;
-  border: 0;
-  background: none;
 }
 
 .play-btn {
