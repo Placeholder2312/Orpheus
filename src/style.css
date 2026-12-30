@@ -3976,7 +3976,7 @@ textarea::placeholder {
 /* Practice aids above the volumes, one row: count-in, metronome, and the tempo in a box of its own. */
 .practice {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin-top: 4px;
 }
@@ -4023,7 +4023,7 @@ textarea::placeholder {
 .practice .metro-tempo button {
   flex: 1 1 auto;
   align-self: stretch;
-  padding-bottom: 14px;
+  padding-bottom: 20px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -4034,7 +4034,7 @@ textarea::placeholder {
   grid-row: 1;
   grid-column: 3;
   place-self: end center;
-  padding-bottom: 7px;
+  padding-bottom: 11px;
   line-height: 1;
   pointer-events: none;
   z-index: 1;
