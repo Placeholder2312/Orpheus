@@ -1,0 +1,86 @@
+name: Verify BPM detection
+
+on:
+  push:
+    branches:
+      - test/bpm-pipeline-20261230
+    paths:
+      - ".github/workflows/verify-bpm.yml"
+      - "src/beatModel.ts"
+      - "src/beatWorker.ts"
+      - "src/beatRun.ts"
+      - "src/beats.ts"
+      - "scripts/**"
+      - "public/models/**"
+      - "package.json"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+jobs:
+  bpm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright-core install --with-deps chromium
+
+      - name: Locate Chromium for the repository harness
+        run: echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE=$(find "$HOME/.cache/ms-playwright" -type f -path '*/chrome-linux*/chrome' | head -n 1)" >> "$GITHUB_ENV"
+
+      - name: Run unit tests
+        run: npm test -- --reporter=verbose 2>&1 | tee vitest-results.txt
+
+      - name: Build production app
+        run: npm run build
+
+      - name: Download pinned BPM model and reference audio
+        run: node scripts/fetch-beat-eval.mjs
+
+      - name: Test both actual ONNX workers on real audio
+        run: node scripts/check-beat-model.mjs | tee bpm-worker-check.txt
+
+      - name: Evaluate BPM and bar timing on annotated real audio
+        run: node scripts/evaluate-beats.mjs | tee models-local/beat-eval-summary.md
+
+      - name: Enforce baseline accuracy
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync('models-local/beat-eval-output.json', 'utf8'));
+          const accurate = report.modelSummaries['final0-v2'];
+          const small = report.modelSummaries['small0-v2'];
+          console.log(JSON.stringify({ accurate, small }, null, 2));
+          if (!accurate || accurate.returned !== 8 || accurate.beatFAll < 0.70 || accurate.downFAll < 0.60) {
+            throw new Error('Accurate BPM model fell below the established 8-track baseline.');
+          }
+          if (!small || small.returned !== 8 || small.beatFAll < 0.65 || small.downFAll < 0.60) {
+            throw new Error('Small BPM fallback fell below the established 8-track baseline.');
+          }
+          NODE
+
+      - name: Upload test and benchmark reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orpheus-bpm-verification
+          path: |
+            vitest-results.txt
+            bpm-worker-check.txt
+            models-local/beat-eval-summary.md
+            models-local/beat-eval-output.json
+          if-no-files-found: ignore
+          retention-days: 14
