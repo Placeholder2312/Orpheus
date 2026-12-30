@@ -362,8 +362,12 @@ export function mountSet(root: HTMLElement): () => void {
     if (!alive) return;
     if (!saved || result.offline || JSON.stringify(saved) !== JSON.stringify(result.set)) show(result);
     if (!result.offline) {
-      void pruneAudioCache(allAudioKeys());
-      void autoSync();
+      // Saving songs for offline waits a few seconds, so a song opened right away has the phone to itself.
+      window.setTimeout(() => {
+        if (!alive) return;
+        void pruneAudioCache(allAudioKeys());
+        void autoSync();
+      }, 4000);
     }
   }
 
