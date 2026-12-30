@@ -2702,8 +2702,9 @@ textarea {
 }
 
 .break-label {
-  flex: 0 0 100%;
-  max-width: 260px;
+  grid-column: 1 / -1;
+  width: min(100%, 260px);
+  justify-self: center;
   min-height: 44px;
   margin: 6px auto 10px;
   padding: 0 16px;
@@ -2723,9 +2724,15 @@ textarea {
   border-top-color: var(--accent);
 }
 .link-row:has(.break-label) {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  align-items: center;
   height: auto;
   padding: 4px 0 0;
+}
+.link-row:has(.break-label)::before {
+  top: 19px;
 }
 .break-mark > span {
   padding: 8px 4px;
