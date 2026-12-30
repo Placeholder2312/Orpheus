@@ -6,6 +6,8 @@ interface Options {
   songId: string;
   playing: () => boolean;
   time: () => number;
+  /** The word on the on/off button. */
+  name?: string;
 }
 
 export interface Metronome {
@@ -33,7 +35,7 @@ export function clickAt(context: AudioContext, at: number, first: boolean): void
   tone.stop(at + 0.06);
 }
 
-export function mountMetronome(container: Element, { songId, playing, time }: Options): Metronome {
+export function mountMetronome(container: Element, { songId, playing, time, name = 'Click' }: Options): Metronome {
   const key = `orpheus.metro.${songId}`;
   let mine: number | null = null;
   try {
@@ -52,7 +54,7 @@ export function mountMetronome(container: Element, { songId, playing, time }: Op
       <input type="number" inputmode="numeric" min="${MIN}" max="${MAX}" aria-label="Beats per minute" />
       <button type="button" data-bpm="1" aria-label="Faster">${icon(icons.plus, 16)}</button>
     </div>
-    <button type="button" class="mix-mute metro-toggle" aria-pressed="false" aria-label="Metronome">${icon(icons.metronome, 18)}<span>Click</span></button>`;
+    <button type="button" class="mix-mute metro-toggle" aria-pressed="false" aria-label="Metronome">${icon(icons.metronome, 18)}<span>${name}</span></button>`;
   container.append(row);
   const toggle = row.querySelector<HTMLButtonElement>('.metro-toggle')!;
   const tempo = row.querySelector<HTMLElement>('.metro-tempo')!;

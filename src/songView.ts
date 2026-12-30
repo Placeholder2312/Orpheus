@@ -54,6 +54,8 @@ const ARTWORK = [
 ];
 
 /** Pasted lyrics are often messy; tidy spacing, then show stanzas with hanging-indent lines. */
+const NO_PEAKS = new Float32Array(72).fill(0.1);
+
 export function lyricsBodyHtml(raw: string): string {
   const text = raw
     .replace(/\r\n?/g, '\n')
@@ -516,7 +518,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (playText) playText.textContent = state === 'loading' ? 'Loading…' : state === 'playing' ? 'Pause' : 'Play';
     if (status) {
       status.textContent = stateLabel(state);
-      status.className = state === 'error' ? 'error' : 'muted small';
+      // the Play button already shows the state; only a failure needs words
+      status.className = state === 'error' ? 'error' : 'sr-only';
     }
     updateRootToneButton();
   }
@@ -815,10 +818,22 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           <div class="wave-wrap"><canvas id="wave" class="wave" aria-hidden="true"></canvas>${medley ? '' : '<div id="marks" class="marks"></div>'}</div>
           <input id="seek" class="seek" type="range" min="0" max="${total}" step="0.01" value="${Math.min(startPosition, total)}" aria-label="Seek" />
           ${medley ? keyStripHtml(medley) : ''}
-          <div class="time-row muted small"><span id="current-time">${formatTime(startPosition)}</span>${medley ? '' : `<span class="mark-tools"><button type="button" class="mark-btn" id="cut-in" aria-label="Start the song here">${icon(icons.cutIn, 16)}</button><button type="button" class="mark-btn" id="mark-button" aria-label="Add marker">${icon(icons.flag, 16)}</button><button type="button" class="mark-btn" id="cut-out" aria-label="End the song here">${icon(icons.cutOut, 16)}</button></span>`}<span id="total-time">${formatTime(total)}</span></div>
-          <div id="player-status" class="muted small" role="status">Ready</div>
+          <div class="time-row muted small"><span id="current-time">${formatTime(startPosition)}</span><span id="total-time">${formatTime(total)}</span></div>
+          ${
+            medley
+              ? ''
+              : `<div class="mark-tools">
+            <button type="button" class="mark-btn" id="cut-in" aria-label="Start the song here">${icon(icons.cutIn, 20)}<span>Start here</span></button>
+            <button type="button" class="mark-btn" id="mark-button" aria-label="Add marker">${icon(icons.pin, 20)}<span>Add marker</span></button>
+            <button type="button" class="mark-btn" id="cut-out" aria-label="End the song here">${icon(icons.cutOut, 20)}<span>End here</span></button>
+          </div>`
+          }
+          <div id="player-status" class="sr-only" role="status">Ready</div>
           <div id="player-error" class="error" role="alert" hidden></div>
           ${medley ? medleyControlsHtml(medley) : ''}
+          <div class="practice">
+            <button type="button" class="mix-mute metro-toggle count-toggle" aria-pressed="${countInOn()}" aria-label="Count in before the song">${icon(icons.timing, 18)}<span>Count in</span></button>
+          </div>
           ${renderMixer()}
           <div id="player-notice" class="warning-line" role="status" hidden></div>
         </section>
@@ -841,27 +856,23 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
     metronome?.dispose();
     metronome = null;
-    const mixer = document.querySelector('.player .mixer');
-    if (isGuitarMode() && mixer)
-      metronome = mountMetronome(mixer, { songId, playing: () => !!player?.isPlaying && !player.isWaiting, time: () => player?.currentTime() ?? 0 });
+    const practice = document.querySelector('.player .practice');
+    if (practice)
+      metronome = mountMetronome(practice, { songId, name: 'Metronome', playing: () => !!player?.isPlaying && !player.isWaiting, time: () => player?.currentTime() ?? 0 });
 
-    // the count-in switch is the last row under the volumes
-    if (mixer) {
-      const row = document.createElement('div');
-      row.className = 'mix-row count-row';
-      row.innerHTML = `<span class="mix-label">Start</span><span class="count-space"></span><button type="button" class="mix-mute metro-toggle" aria-pressed="${countInOn()}" aria-label="Count in before the song">${icon(icons.timing, 18)}<span>Count in</span></button>`;
-      mixer.append(row);
-      const toggle = row.querySelector('button')!;
-      toggle.addEventListener('click', () => {
-        const on = !countInOn();
-        setCountIn(on);
-        toggle.setAttribute('aria-pressed', String(on));
-        if (!on && counting) {
-          stopCount();
-          updateControls('idle');
-        }
-      });
-    }
+    const countToggle = document.querySelector<HTMLButtonElement>('.count-toggle');
+    countToggle?.addEventListener('click', () => {
+      const on = !countInOn();
+      setCountIn(on);
+      countToggle.setAttribute('aria-pressed', String(on));
+      if (!on && counting) {
+        stopCount();
+        metronome?.quiet(false);
+        updateControls('idle');
+      }
+    });
+
+    paintWave(startPosition, player.duration || song.duration || 0);
 
     playButton.addEventListener('click', togglePlayback);
     shiftDown?.addEventListener('click', () => applyShift(shift - 1));
@@ -1077,7 +1088,11 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const shade = cut && length ? `<span class="cut" style="left:0;width:${(cut.start / length) * 100}%"></span><span class="cut" style="right:0;width:${(1 - cut.end / length) * 100}%"></span>` : '';
     if (row) {
       row.innerHTML = length
-        ? shade + marks.map((m) => `<button type="button" class="mark" data-t="${m.t}" style="left:${Math.min(100, (m.t / length) * 100)}%" aria-label="Marker at ${formatTime(m.t)}"></button>`).join('')
+        ? shade + marks.map((m) => {
+            const at = Math.min(100, (m.t / length) * 100);
+            // the seek thumb travels 8px in from each end, so the pin's tip follows it
+            return `<button type="button" class="mark" data-t="${m.t}" style="left:calc(${at}% + ${8 - at * 0.16}px)" aria-label="Marker at ${formatTime(m.t)}">${icon(icons.pin, 20)}</button>`;
+          }).join('')
         : '';
     }
     nearMarker(Number((document.getElementById('seek') as HTMLInputElement | null)?.value ?? 0));
@@ -1089,12 +1104,16 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (near === markNear && button?.classList.contains('near') === near) return;
     markNear = near;
     button?.classList.toggle('near', near);
-    button?.setAttribute('aria-label', near ? 'Remove marker' : 'Add marker');
+    const text = near ? 'Remove marker' : 'Add marker';
+    button?.setAttribute('aria-label', text);
+    const word = button?.querySelector('span');
+    if (word) word.textContent = text;
   }
 
   function paintWave(time: number, duration: number): void {
     const canvas = document.getElementById('wave') as HTMLCanvasElement | null;
-    if (canvas) drawWaveform(canvas, wavePeaks, duration > 0 ? time / duration : 0);
+    // until the song is loaded, an even row of short bars holds its place
+    if (canvas) drawWaveform(canvas, wavePeaks ?? NO_PEAKS, duration > 0 ? time / duration : 0);
   }
 
   function createPlayer(): TrackPlayer {

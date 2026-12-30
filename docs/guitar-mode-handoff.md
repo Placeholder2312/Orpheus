@@ -67,6 +67,9 @@ Song page, the "Tempo" row under the volume rows (src/metronome.ts). While the s
 Volume rows on the live screen: Vocals is one level for the whole show (`vocals` in orpheus.perform.v1, default 0); Guitar/Track are each song's own mix. From 1000px wide (laptop): set list on the left (click to jump), seek bar under the key, and in guitar mode the chords panel on the right (playing bar marked and kept in view) and the metronome. No chord detection or editing here; that stays on the song page.
 
 ## Count-in
-Off by default. Song page: "Count in" button under the volumes. Performance: "Count in before each song" in Settings. One bar of clicks (the song's detected tempo, else the metronome's, else 80), then the song starts. Every start and resume is counted; a resume carries on from where it was, and at the beginning or end it starts from the in point (the trim start). Songs joined by a transition run straight on. One setting for both (orpheus.countin, per device). Code: src/countIn.ts.
+Off by default. Song page: "Count in" button above the volumes. Performance: "Count in before each song" in Settings. One bar of clicks (the song's detected tempo, else the metronome's, else 80), then the song starts. Every start and resume is counted; a resume carries on from where it was, and at the beginning or end it starts from the in point (the trim start). Songs joined by a transition run straight on. One setting for both (orpheus.countin, per device). Code: src/countIn.ts.
 
 With the metronome on and the song's beat known, Play holds the song (up to one bar) so its bar 1 lands on the high click. During a count-in the metronome is silent.
+
+## Song page player (both modes)
+Top to bottom: Play; waveform (short even bars until the song loads), marker pins, seek bar, times; Start here / Add marker / End here; Count in and Metronome with the BPM stepper (`.practice`, mounted with `mountMetronome(..., { name: 'Metronome' })`); the volume rows. The status line is only visible on errors.
