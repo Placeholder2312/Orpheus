@@ -1,6 +1,6 @@
 // "Practice (much needed)": learn to start each song right, then sing it through against its notes.
 import type { NoteBlock, PitchFrame } from './blocks';
-import { fetchAudioBytes, loadSet } from './data';
+import { fetchAudioBytes, loadSetFast } from './data';
 import { TrackPlayer, type PlayerLoad } from './player';
 import { drawRoll, rollRange } from './practiceGraph';
 import { analyzeVocals, FirstTry, firstNote, foldToward, HoldMatcher, isLearnt, markLearnt, middleOctave, type Verdict } from './practiceGuide';
@@ -29,7 +29,7 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
 
   root.innerHTML = `${topBar('set')}<main class="page"><div class="card row muted">${icon(icons.loader)} Loading…</div></main>`;
 
-  void loadSet().then(({ set }) => {
+  void loadSetFast().then(({ set }) => {
     if (!alive) return;
     const items = practiceItems(set);
     const item = items.find((entry) => entry.id === id);

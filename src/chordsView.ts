@@ -7,7 +7,7 @@ import {
   extrasHtml,
 } from "./chordBlock";
 import { atCapo, parseChords } from "./chordModel";
-import { loadSet } from "./data";
+import { loadSetFast } from "./data";
 import { chordSteps } from "./guitar";
 import { getStoredShift, keyLabel, songKey } from "./music";
 import type { OrpheusSet, Song } from "./types";
@@ -51,7 +51,7 @@ export function mountChords(root: HTMLElement): () => void {
     </section>`;
   }
 
-  void loadSet().then(({ set }) => {
+  void loadSetFast().then(({ set }) => {
     if (!alive) return;
     const extras = [...(set.later ?? []), ...(set.community ?? [])];
     const all = [...set.songs, ...extras];

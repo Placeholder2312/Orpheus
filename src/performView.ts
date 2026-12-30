@@ -9,7 +9,7 @@ import { clampCrop, playLength, readCrop, writeCrop } from './crop';
 import { onKeys } from './keys';
 import { mountTrim } from './trimView';
 import { countIn, countInOn, setCountIn } from './countIn';
-import { fetchAudioBytes, isSongAudioCached, loadSet } from './data';
+import { fetchAudioBytes, isSongAudioCached, loadSetFast } from './data';
 import { seedAnalysis } from './analysisSync';
 import { buildPerformPlan, type PerformPlan, cleanBreak, stepBreak } from './performPlan';
 import { chordSteps, isGuitarMode } from './guitar';
@@ -908,7 +908,7 @@ export function mountPerform(root: HTMLElement): () => void {
 
   async function start(): Promise<void> {
     root.innerHTML = '<main class="page stage"><p class="muted">Getting the set ready...</p></main>';
-    const result = await loadSet();
+    const result = await loadSetFast();
     if (!alive) return;
     set = result.set;
     // beats worked out elsewhere (the admin's "Process songs") are used here too

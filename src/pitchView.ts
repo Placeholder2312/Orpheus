@@ -1,4 +1,4 @@
-import { allSongs, loadSet } from './data';
+import { allSongs, loadSetFast } from './data';
 import type { KeyGuess } from './key';
 import {
   getStoredShift,
@@ -537,7 +537,7 @@ export function mountPitch(root: HTMLElement): () => void {
   }
 
   void (async () => {
-    const { set: loaded } = await loadSet();
+    const { set: loaded } = await loadSetFast();
     if (!alive) return;
     set = loaded;
     const params = new URLSearchParams(location.search);

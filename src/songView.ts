@@ -1,5 +1,5 @@
 import { onKeys } from './keys';
-import { allSongs, fetchAudioBytes, loadSet, saveLyrics, saveMarkers } from './data';
+import { allSongs, fetchAudioBytes, loadSetFast, saveLyrics, saveMarkers } from './data';
 import { drawWaveform, PLACEHOLDER_PEAKS } from './waveform';
 import { mountChordBlock, type ChordBlock } from './chordBlock';
 import type { Sheet } from './chordModel';
@@ -1197,7 +1197,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   }
 
   async function load(): Promise<void> {
-    const { set } = await loadSet();
+    const { set } = await loadSetFast();
     if (!alive) return;
     accidentals = set.accidentals;
     sheets = set.chords;

@@ -286,6 +286,17 @@ export async function loadSet(): Promise<{ set: OrpheusSet; offline: boolean; er
   return { set: saved ?? defaultSet(), offline: true, error };
 }
 
+/**
+ * For pages a singer opens: the saved set at once, so nothing waits on the network, while the latest is fetched and
+ * saved behind it for the next visit (the home screen always refreshes it first). The first ever visit has no saved copy and waits.
+ */
+export async function loadSetFast(): Promise<{ set: OrpheusSet; offline: boolean; error?: string }> {
+  const saved = readSavedSet();
+  if (!saved) return loadSet();
+  void loadSet();
+  return { set: saved, offline: false };
+}
+
 export function getStoredPassword(): string {
   try {
     return localStorage.getItem(PASSWORD_KEY) ?? '';
