@@ -42,7 +42,7 @@ jobs:
         run: echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE=$(find "$HOME/.cache/ms-playwright" -type f -path '*/chrome-linux*/chrome' | head -n 1)" >> "$GITHUB_ENV"
 
       - name: Run unit tests
-        run: npm test -- --reporter=verbose 2>&1 | tee vitest-results.txt
+        run: set -o pipefail; npm test -- --reporter=verbose 2>&1 | tee vitest-results.txt
 
       - name: Build production app
         run: npm run build
@@ -51,10 +51,10 @@ jobs:
         run: node scripts/fetch-beat-eval.mjs
 
       - name: Test both actual ONNX workers on real audio
-        run: node scripts/check-beat-model.mjs | tee bpm-worker-check.txt
+        run: set -o pipefail; node scripts/check-beat-model.mjs | tee bpm-worker-check.txt
 
       - name: Evaluate BPM and bar timing on annotated real audio
-        run: node scripts/evaluate-beats.mjs | tee models-local/beat-eval-summary.md
+        run: set -o pipefail; node scripts/evaluate-beats.mjs | tee models-local/beat-eval-summary.md
 
       - name: Enforce baseline accuracy
         run: |
