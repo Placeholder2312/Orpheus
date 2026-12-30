@@ -1,3 +1,4 @@
+import { canGenerate } from "./guitar";
 import {
   audioUrl,
   decodeDuration,
@@ -252,11 +253,11 @@ export function mountAdmin(root: HTMLElement): () => void {
     const older = items.filter((item) => current.analysis?.[item.id]?.grid).length;
     const none = missing - older;
     const parts = [none ? `${none} with no beat` : "", older ? `${older} with an older, less accurate beat` : ""].filter(Boolean);
-    const text = processText || (missing ? `${parts.join(" and ")}.` : "Every song has its accurate beat saved.");
+    const text = processText || (missing && !canGenerate() ? "Open Admin on a laptop or PC to process songs. It needs too much memory for a phone." : missing ? `${parts.join(" and ")}.` : "Every song has its accurate beat saved.");
     const button = processing
       ? `<button type="button" class="btn" data-action="stop-process">${icon(icons.close, 18)} <span>Stop</span></button>`
       : missing
-        ? `<button type="button" class="primary" data-action="process" ${busy || offlineCopy ? "disabled" : ""}>${icon(icons.metronome, 20)} <span>Process songs</span></button>`
+        ? `<button type="button" class="primary" data-action="process" ${busy || offlineCopy || !canGenerate() ? "disabled" : ""}>${icon(icons.metronome, 20)} <span>Process songs</span></button>`
         : "";
     return `<div class="beats-row${missing || processing ? " needed" : ""}"><p class="muted small" id="beats-text" role="status">${esc(text)}</p>${button}</div>`;
   }
