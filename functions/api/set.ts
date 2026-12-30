@@ -1,4 +1,4 @@
-import { defaultSet, json, normalizeA4, readChords, readMarkers, readAnalysis, readCrops, readCommunity, readLyricsOverrides, readMedleys, type ApiSet, type Env } from '../_lib/shared';
+import { defaultSet, json, normalizeA4, readChords, readMarkers, readAnalysis, readCrops, readCommunity, readLyricsOverrides, readSingerOverrides, readMedleys, type ApiSet, type Env } from '../_lib/shared';
 
 export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
   const raw = await env.STORE.get('set.json');
@@ -10,17 +10,16 @@ export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
     }
     // Lyrics that singers edited on the song page replace the dashboard's copy until the dashboard changes it.
     const overrides = await readLyricsOverrides(env);
+    const singers = await readSingerOverrides(env);
     const withWords = (song: unknown) => {
       const id = (song as { id?: unknown }).id;
       const override = typeof id === 'string' ? overrides[id] : undefined;
-      return override ? { ...(song as object), lyrics: override.text } : song;
+      const names = typeof id === 'string' ? singers[id] : undefined;
+      return { ...(song as object), ...(override ? { lyrics: override.text } : {}), ...(names ? { singers: names } : {}) };
     };
     const songs = parsed.songs.map(withWords);
     const later = (parsed.later ?? []).map(withWords);
-    const community = (await readCommunity(env)).map((song) => {
-      const override = overrides[song.id];
-      return override ? { ...song, lyrics: override.text } : song;
-    });
+    const community = (await readCommunity(env)).map(withWords);
     const medleys = await readMedleys(env);
     const chords = await readChords(env);
     const markers = await readMarkers(env);

@@ -222,3 +222,15 @@ export async function readChords(env: Env): Promise<ChordSheets> {
     return {};
   }
 }
+
+/** Singer changes made on the song page, kept apart from the set like lyric edits. */
+export const SINGERS_KEY = 'singers.json';
+
+export async function readSingerOverrides(env: Env): Promise<Record<string, string[]>> {
+  try {
+    const parsed = JSON.parse((await env.STORE.get(SINGERS_KEY)) ?? '{}') as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, string[]>) : {};
+  } catch {
+    return {};
+  }
+}

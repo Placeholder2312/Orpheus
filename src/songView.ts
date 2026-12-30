@@ -1,5 +1,5 @@
 import { onKeys } from './keys';
-import { allSongs, fetchAudioBytes, loadSetFast, saveLyrics, saveMarkers } from './data';
+import { allSongs, fetchAudioBytes, loadSetFast, saveLyrics, saveSingers, saveMarkers } from './data';
 import { drawWaveform, PLACEHOLDER_PEAKS } from './waveform';
 import { mountChordBlock, type ChordBlock } from './chordBlock';
 import type { Sheet } from './chordModel';
@@ -778,6 +778,42 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     chordBlocks.forEach((block, i) => block.move(medley ? shiftFor(i) : shift));
   }
 
+  /** One box per song, so a mashup can change each song's singers. */
+  function openSingersEditor(): void {
+    const box = document.getElementById('singers-box');
+    if (!box || !song) return;
+    const items = medley ? medley.chain : [song];
+    const before = box.innerHTML;
+    box.innerHTML = `${items.map((item, i) => `<label class="label" for="singers-${i}">${esc(items.length > 1 ? item.title || 'Untitled' : 'Singers')} · everyone will see this</label><input id="singers-${i}" type="text" autocomplete="off" placeholder="Names, separated by commas" value="${esc(item.singers.join(', '))}" />`).join('')}
+      <div id="singers-error" class="error" role="alert" hidden></div>
+      <div class="lyrics-actions"><button type="button" class="primary" id="singers-save">${icon(icons.save, 18)} <span>Save</span></button><button type="button" class="btn" id="singers-cancel">Cancel</button></div>`;
+    document.getElementById('singers-cancel')?.addEventListener('click', () => {
+      box.innerHTML = before;
+      document.getElementById('singers-edit')?.addEventListener('click', openSingersEditor);
+    });
+    const save = document.getElementById('singers-save') as HTMLButtonElement;
+    save.addEventListener('click', () => {
+      save.disabled = true;
+      void (async () => {
+        for (const [i, item] of items.entries()) {
+          const value = (document.getElementById(`singers-${i}`) as HTMLInputElement).value;
+          const names = value.split(',').map((name) => name.trim()).filter(Boolean);
+          if (names.join() !== item.singers.join()) item.singers = await saveSingers(item.id, names);
+        }
+        const line = items.length > 1 && song ? song.singers : items[0].singers;
+        box.innerHTML = `<p class="muted">${line.length ? esc(line.join(', ')) : 'No singers'}</p><button type="button" class="lyrics-edit-btn" id="singers-edit">${icon(icons.edit, 14)} <span>Edit singers</span></button>`;
+        document.getElementById('singers-edit')?.addEventListener('click', openSingersEditor);
+      })().catch((caught: unknown) => {
+        const error = document.getElementById('singers-error');
+        if (error) {
+          error.hidden = false;
+          error.textContent = errorMessage(caught, 'Could not save the singers.');
+        }
+        save.disabled = false;
+      });
+    });
+  }
+
   function renderSong(): void {
     if (!alive || !song) return;
     const total = song.duration > 0 ? song.duration : 0;
@@ -789,7 +825,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       <main class="page">
         <section class="song-head">
           <h1>${esc(song.title || 'Untitled')}</h1>
-          <p class="muted">${song.singers.length ? esc(song.singers.join(', ')) : 'No singers'}</p>
+          <div id="singers-box"><p class="muted">${song.singers.length ? esc(song.singers.join(', ')) : 'No singers'}</p><button type="button" class="lyrics-edit-btn" id="singers-edit">${icon(icons.edit, 14)} <span>Edit singers</span></button></div>
           ${medley ? `<p class="muted small">${medley.chain.length} songs played as one</p>` : ''}
           ${lowMemory ? '<div class="warning-line">This phone is low on memory, so these songs open one at a time. <button type="button" class="btn small-btn" id="medley-retry">Try together again</button></div>' : ''}
           <div class="muted small key-caption">${medley ? 'Your keys' : 'Your key'}</div>
@@ -844,6 +880,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       </main>`;
     mountChordCard();
 
+    document.getElementById('singers-edit')?.addEventListener('click', openSingersEditor);
     bindLyricsEdit();
     const playButton = document.getElementById('play-button');
     const seek = document.getElementById('seek') as HTMLInputElement | null;

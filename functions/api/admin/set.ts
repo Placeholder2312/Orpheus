@@ -5,6 +5,8 @@ import {
   LYRICS_KEY,
   json,
   readLyricsOverrides,
+  readSingerOverrides,
+  SINGERS_KEY,
   requireAdmin,
   storageWriteError,
   type ApiSet,
@@ -232,7 +234,19 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
       overridesChanged = true;
     }
   }
+  // Likewise a song whose singers the dashboard changed (or removed) drops the song-page change.
+  const singers = await readSingerOverrides(env);
+  const namesBefore = new Map((previousSongs as { id?: string; singers?: string[] }[]).map((song) => [song.id, JSON.stringify(song.singers ?? [])]));
+  let singersChanged = false;
+  for (const id of Object.keys(singers)) {
+    const song = nextSongs.find((item) => item.id === id);
+    if (namesBefore.has(id) && (!song || JSON.stringify(song.singers) !== namesBefore.get(id))) {
+      delete singers[id];
+      singersChanged = true;
+    }
+  }
   try {
+    if (singersChanged) await env.STORE.put(SINGERS_KEY, JSON.stringify(singers));
     await env.STORE.put('set.prev.json', previousText);
     if (Object.keys(removed).length) await env.STORE.put(BIN_KEY, JSON.stringify({ ...(await readBin(env)), ...removed }));
     await env.STORE.put('set.json', JSON.stringify(next));
