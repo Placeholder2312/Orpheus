@@ -148,11 +148,52 @@ const PLUCK_RING = 4;
 /** Strong middle harmonics give the pluck its buzzing shimmer (the jivari). */
 const PLUCK_PARTIALS = [0, 1, 0.7, 0.5, 0.45, 0.5, 0.4, 0.25, 0.15, 0.1, 0.06];
 
-/** A soft, looping tanpura drone built from plucked strings, tuned to Sa. */
+/**
+ * A recording of a real tanpura (one loop of Pa, Sa, Sa, low Sa), from the MIT-licensed Naad program.
+ * Its Sa sounds at about 131.3 Hz; the loop is sped up or slowed to match the song's key, never more than half an octave.
+ * If the file can't be fetched (offline on the first try), the drone below is built from synthesized plucks instead.
+ */
+const SAMPLE_URL = '/sounds/tanpura.flac';
+const SAMPLE_SA = 131.3;
+const SAMPLE_LEVEL = 0.9;
+let sampleBytes: Promise<ArrayBuffer | null> | null = null;
+
+function loadSampleBytes(): Promise<ArrayBuffer | null> {
+  if (!sampleBytes) {
+    sampleBytes = (async () => {
+      const abort = new AbortController();
+      const timer = window.setTimeout(() => abort.abort(), 8000);
+      try {
+        const response = await fetch(SAMPLE_URL, { signal: abort.signal });
+        return response.ok ? await response.arrayBuffer() : null;
+      } catch {
+        return null;
+      } finally {
+        window.clearTimeout(timer);
+      }
+    })().then((bytes) => {
+      if (!bytes) sampleBytes = null;
+      return bytes;
+    });
+  }
+  return sampleBytes;
+}
+
+/** How fast to play the recording so its Sa lands on `sa`, folded to the nearest octave. */
+export function sampleRate(sa: number): number {
+  let target = sa;
+  while (target > SAMPLE_SA * Math.SQRT2) target /= 2;
+  while (target < SAMPLE_SA / Math.SQRT2) target *= 2;
+  return target / SAMPLE_SA;
+}
+
+/** A looping tanpura drone, tuned to Sa: the recording, or synthesized plucks as a fallback. */
 export class Tanpura {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private wave: PeriodicWave | null = null;
+  private bus: AudioNode | null = null;
+  private source: AudioBufferSourceNode | null = null;
   private timer = 0;
   private nextAt = 0;
   private index = 0;
@@ -175,17 +216,35 @@ export class Tanpura {
       void context.close().catch(() => {});
       return;
     }
-    this.context = context;
-    this.wave = context.createPeriodicWave(new Float32Array(PLUCK_PARTIALS.length), Float32Array.from(PLUCK_PARTIALS));
     const master = context.createGain();
     master.gain.setValueAtTime(0, context.currentTime);
     master.gain.linearRampToValueAtTime(1, context.currentTime + 0.4);
+    master.connect(context.destination);
+    this.context = context;
+    this.master = master;
+    const bytes = await loadSampleBytes();
+    let buffer: AudioBuffer | null = null;
+    if (bytes) buffer = await context.decodeAudioData(bytes.slice(0)).catch(() => null);
+    if (token !== this.token) return;
+    if (buffer) {
+      const source = context.createBufferSource();
+      const level = context.createGain();
+      level.gain.value = SAMPLE_LEVEL;
+      source.buffer = buffer;
+      source.loop = true;
+      source.playbackRate.value = sampleRate(this.sa);
+      source.connect(level);
+      level.connect(master);
+      source.start();
+      this.source = source;
+      return;
+    }
+    this.wave = context.createPeriodicWave(new Float32Array(PLUCK_PARTIALS.length), Float32Array.from(PLUCK_PARTIALS));
     const soften = context.createBiquadFilter();
     soften.type = 'lowpass';
     soften.frequency.value = 3200;
-    master.connect(soften);
-    soften.connect(context.destination);
-    this.master = master;
+    soften.connect(master);
+    this.bus = soften;
     this.index = 0;
     this.nextAt = context.currentTime + 0.05;
     this.tick();
@@ -194,6 +253,7 @@ export class Tanpura {
   /** Moves the drone to a new Sa while it plays: the next plucks use it. */
   retune(sa: number): void {
     this.sa = sa;
+    if (this.source && this.context) this.source.playbackRate.setTargetAtTime(sampleRate(sa), this.context.currentTime, 0.05);
   }
 
   stop(): void {
@@ -205,6 +265,8 @@ export class Tanpura {
     const master = this.master;
     this.context = null;
     this.master = null;
+    this.source = null;
+    this.bus = null;
     if (!context || !master) return;
     master.gain.setTargetAtTime(0, context.currentTime, 0.15);
     window.setTimeout(() => void context.close().catch(() => {}), 1500);
@@ -222,7 +284,7 @@ export class Tanpura {
   };
 
   private pluck(context: AudioContext, at: number, frequency: number): void {
-    if (!this.wave || !this.master) return;
+    if (!this.wave || !this.bus) return;
     const oscillator = context.createOscillator();
     const gain = context.createGain();
     oscillator.setPeriodicWave(this.wave);
@@ -232,7 +294,7 @@ export class Tanpura {
     gain.gain.linearRampToValueAtTime(0.16, at + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0008, at + PLUCK_RING);
     oscillator.connect(gain);
-    gain.connect(this.master);
+    gain.connect(this.bus);
     oscillator.start(at);
     oscillator.stop(at + PLUCK_RING + 0.1);
   }
