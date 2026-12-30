@@ -4773,3 +4773,10 @@ body:has(.float-player.on) .page {
 .player .mixer .mix-mute[aria-pressed='true'] {
   background: var(--panel-2);
 }
+
+/* the volumes keep a box of their own, filled like the lyrics box */
+.player .mixer {
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--panel);
+}
