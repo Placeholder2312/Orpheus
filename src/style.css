@@ -728,10 +728,14 @@ h3 {
   overflow-wrap: anywhere;
 }
 
-.player {
+/* Song page, kept light: no outlines; only Play, the key buttons, the reference sounds and the volumes are filled. */
+.card.player {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .play-btn {
@@ -740,15 +744,12 @@ h3 {
   font-size: 18px;
 }
 
-.root-tone-card {
+/* the split box is already a surface of its own, so it is not boxed a second time */
+.card.root-tone-card {
   display: flex;
   flex-direction: column;
   gap: 8px;
   text-align: center;
-}
-
-/* the split box is already a surface of its own, so it is not boxed a second time */
-.card.root-tone-card {
   padding: 0;
   border: 0;
   background: none;
@@ -758,7 +759,6 @@ h3 {
 .tone-split {
   position: relative;
   height: 84px;
-  border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--border);
   overflow: hidden;
@@ -928,6 +928,11 @@ h3 {
   justify-content: center;
   gap: 8px;
   font-size: 17px;
+  border-color: transparent;
+}
+
+.card.lyrics-card {
+  border-color: transparent;
 }
 
 .key-caption {
@@ -1035,13 +1040,24 @@ h3 {
   font-size: 18px;
 }
 
+/* the volumes keep a box of their own, filled like the lyrics box */
 .mixer {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-top: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
+  margin-top: 4px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.mixer .mix-mute {
+  border-color: transparent;
+  background: transparent;
+}
+
+.mixer .mix-mute[aria-pressed='true'] {
+  background: var(--panel-2);
 }
 
 .mix-row {
@@ -1475,7 +1491,6 @@ textarea {
   display: block;
   width: 100%;
   height: 28px;
-  margin: 14px 0 -6px;
   --wave-idle: rgba(255, 255, 255, 0.16);
   --wave-done: rgba(214, 255, 74, 0.55);
   pointer-events: none;
@@ -3857,7 +3872,6 @@ textarea::placeholder {
 
 .wave-wrap .wave {
   height: 48px;
-  margin: 0;
 }
 
 .wave-wrap:has(.marks) {
@@ -3930,11 +3944,13 @@ textarea::placeholder {
   border-radius: 12px;
   font-size: 13px;
   line-height: 1.3;
-  color: var(--text);
+  color: var(--muted);
+  border-color: transparent;
+  background: transparent;
 }
 
 .mark-btn.near {
-  border-color: var(--accent);
+  background: rgba(214, 255, 74, 0.12);
   color: var(--accent);
 }
 
@@ -3943,9 +3959,7 @@ textarea::placeholder {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr);
   gap: 8px;
-  margin-top: 6px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
+  margin-top: 4px;
 }
 
 .practice .metronome {
@@ -3962,6 +3976,16 @@ textarea::placeholder {
   min-height: 56px;
   padding: 6px 2px;
   line-height: 1.3;
+  color: var(--muted);
+  border-color: transparent;
+  background: transparent;
+}
+
+/* what is switched on is the only thing that gets a tint */
+.practice .mix-mute[aria-pressed='true'] {
+  border-color: transparent;
+  background: rgba(214, 255, 74, 0.12);
+  color: var(--accent);
 }
 
 .practice .metronome .mix-mute {
@@ -3972,9 +3996,8 @@ textarea::placeholder {
   grid-row: 1;
   grid-column: 3;
   justify-content: center;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: 12px;
-  background: var(--panel-2);
   overflow: hidden;
 }
 
@@ -4720,63 +4743,4 @@ body:has(.float-player.on) .page {
   .stage-sing #stage-left {
     font-size: 14px;
   }
-}
-
-/* Song page, kept light: no outlines; only Play, the key buttons and the reference sounds are filled. */
-.card.player {
-  padding: 0;
-  border: 0;
-  background: none;
-  gap: 12px;
-}
-
-.shift-btn,
-.card.lyrics-card {
-  border-color: transparent;
-}
-
-/* its background draws the slanted line, so a see-through border would show as an outline */
-.tone-split {
-  border: 0;
-}
-
-.player .mark-btn,
-.player .mix-mute,
-.player .practice .metro-tempo,
-.player .metro-tempo button {
-  border-color: transparent;
-  background: transparent;
-}
-
-.player .mark-btn {
-  color: var(--muted);
-}
-
-.player .practice,
-.player .mixer {
-  border-top: 0;
-  margin-top: 4px;
-  padding-top: 0;
-}
-
-.player .practice .mix-mute {
-  color: var(--muted);
-}
-
-/* what is switched on is the only thing that gets a tint */
-.player .mark-btn.near,
-.player .practice .mix-mute[aria-pressed='true'] {
-  background: rgba(214, 255, 74, 0.12);
-  color: var(--accent);
-}
-
-.player .mixer .mix-mute[aria-pressed='true'] {
-  background: var(--panel-2);
-}
-
-/* the volumes keep a box of their own, filled like the lyrics box */
-.player .mixer {
-  padding: 8px 12px;
-  border-radius: 14px;
-  background: var(--panel);
 }
