@@ -1,6 +1,6 @@
 import { onKeys } from './keys';
 import { allSongs, fetchAudioBytes, loadSet, saveLyrics, saveMarkers } from './data';
-import { drawWaveform } from './waveform';
+import { drawWaveform, PLACEHOLDER_PEAKS } from './waveform';
 import { mountChordBlock, type ChordBlock } from './chordBlock';
 import type { Sheet } from './chordModel';
 import { clampCrop, readCrop, writeCrop, type Crop } from './crop';
@@ -54,8 +54,6 @@ const ARTWORK = [
 ];
 
 /** Pasted lyrics are often messy; tidy spacing, then show stanzas with hanging-indent lines. */
-const NO_PEAKS = new Float32Array(72).fill(0.1);
-
 export function lyricsBodyHtml(raw: string): string {
   const text = raw
     .replace(/\r\n?/g, '\n')
@@ -1115,8 +1113,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
   function paintWave(time: number, duration: number): void {
     const canvas = document.getElementById('wave') as HTMLCanvasElement | null;
-    // until the song is loaded, an even row of short bars holds its place
-    if (canvas) drawWaveform(canvas, wavePeaks ?? NO_PEAKS, duration > 0 ? time / duration : 0);
+    // until the real waveform is worked out, a flat row of equal bars holds its place (never a fake audio shape)
+    if (canvas) drawWaveform(canvas, wavePeaks ?? PLACEHOLDER_PEAKS, duration > 0 ? time / duration : 0);
   }
 
   function createPlayer(): TrackPlayer {

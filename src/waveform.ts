@@ -22,6 +22,7 @@ export function computePeaks(buffer: AudioBuffer, bins = 72): Float32Array {
 }
 
 export function drawWaveform(canvas: HTMLCanvasElement, peaks: Float32Array | null, progress: number): void {
+  const faint = peaks === PLACEHOLDER_PEAKS;
   canvas.classList.toggle('on', !!peaks);
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
@@ -35,6 +36,7 @@ export function drawWaveform(canvas: HTMLCanvasElement, peaks: Float32Array | nu
   const style = getComputedStyle(canvas);
   const idle = style.getPropertyValue('--wave-idle').trim() || '#3a3f4a';
   const done = style.getPropertyValue('--wave-done').trim() || '#d6ff4a';
+  ctx.globalAlpha = faint ? 0.6 : 1;
   const step = width / peaks.length;
   const barWidth = Math.max(1, step * 0.6);
   const played = Math.max(0, Math.min(1, progress)) * peaks.length;
@@ -44,3 +46,9 @@ export function drawWaveform(canvas: HTMLCanvasElement, peaks: Float32Array | nu
     ctx.fillRect(i * step + (step - barWidth) / 2, (height - h) / 2, barWidth, h);
   }
 }
+
+/**
+ * An even row of equal bars, shown until the real waveform is worked out. It takes the same space and spacing
+ * as the real one so the page looks the same, but it is flat on purpose: it must not look like the song's audio.
+ */
+export const PLACEHOLDER_PEAKS = new Float32Array(72).fill(0.3);
