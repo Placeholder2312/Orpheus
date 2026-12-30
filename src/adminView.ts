@@ -11,6 +11,7 @@ import {
   MAX_MP3_BYTES,
 } from "./data";
 import { lazyImport } from "./lazy";
+import { processBeats, processSummary, songsWithoutBeats } from "./processBeats";
 import type { KeyAnalysisResult } from "./keyAudio";
 import type { KeyGuess, KeyMode } from "./key";
 import { formatTime } from "./layout";
@@ -235,12 +236,70 @@ export function mountAdmin(root: HTMLElement): () => void {
   let analysis: AnalysisState | null = null;
   let analysisController: AbortController | null = null;
   let analysisToken = 0;
+  /** The "Process songs" run: its stop handle while it works, and what to show. */
+  let processing: AbortController | null = null;
+  let processText = "";
 
   /** Song ids whose detail panel is open on the dashboard list. */
   const expanded = new Set<string>();
   /** Key detections run from the list, kept while the dashboard is open. Keyed by song, part and stored file. */
   const detections = new Map<string, RowDetection>();
   const detectControllers = new Map<string, AbortController>();
+
+  function beatsRowHtml(current: OrpheusSet): string {
+    const missing = songsWithoutBeats(current).length;
+    const text =
+      processText ||
+      (missing
+        ? `${missing} song${missing === 1 ? " has" : "s have"} no saved beat.`
+        : "Every song has its beat saved.");
+    const button = processing
+      ? `<button type="button" class="btn small-btn" data-action="stop-process">${icon(icons.close, 16)} <span>Stop</span></button>`
+      : missing
+        ? `<button type="button" class="btn small-btn" data-action="process" ${busy || offlineCopy ? "disabled" : ""}>${icon(icons.metronome, 16)} <span>Process songs</span></button>`
+        : "";
+    return `<div class="beats-row"><p class="muted small" id="beats-text" role="status">${esc(text)}</p>${button}</div>`;
+  }
+
+  async function runProcess(): Promise<void> {
+    if (!set || processing) return;
+    const controller = new AbortController();
+    processing = controller;
+    processText = "Getting ready.";
+    render();
+    const say = (text: string): void => {
+      processText = text;
+      const el = document.getElementById("beats-text");
+      if (el && alive) el.textContent = text;
+    };
+    try {
+      // the list is read again, so songs done elsewhere since the page opened are skipped
+      const fresh = await loadSet();
+      if (!alive) return;
+      if (fresh.offline) {
+        say("No connection to the server.");
+        return;
+      }
+      set = fresh.set;
+      const result = await processBeats(songsWithoutBeats(set), controller.signal, say);
+      if (set)
+        set = {
+          ...set,
+          analysis: {
+            ...set.analysis,
+            ...Object.fromEntries(
+              Object.entries(result.saved).map(([id, grid]) => [id, { ...set?.analysis?.[id], grid }]),
+            ),
+          },
+        };
+      say(processSummary(result));
+    } catch {
+      say("Something went wrong. Try again.");
+    } finally {
+      processing = null;
+      if (alive) render();
+    }
+  }
 
   function detectionId(song: Song, kind: PartKind): string {
     return `${song.id}|${kind}|${songPartKey(song, kind)}`;
@@ -650,6 +709,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           </div>
           <button type="button" class="primary" data-action="add" ${busy ? "disabled" : ""}>${icon(icons.plus)} Add song</button>
         </div>
+        ${beatsRowHtml(current)}
         ${current.songs.length ? `<ul class="song-list">${items}</ul>` : '<div class="empty muted">No songs yet. Add the first one.</div>'}
       </section>
       ${laterHtml(current)}
@@ -1072,6 +1132,10 @@ export function mountAdmin(root: HTMLElement): () => void {
             notice = "";
             error = "";
             render();
+          } else if (action === "process") {
+            void runProcess();
+          } else if (action === "stop-process") {
+            processing?.abort();
           } else if (action === "add") {
             openEditor();
           } else if (action === "cancel-edit") {
@@ -1539,6 +1603,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     alive = false;
     startTone?.destroy();
     detectControllers.forEach((controller) => controller.abort());
+    processing?.abort();
     clearAnalysis();
     cancelUploads();
     loadToken++;

@@ -10,6 +10,7 @@ import { onKeys } from './keys';
 import { mountTrim } from './trimView';
 import { countIn, countInOn, setCountIn } from './countIn';
 import { fetchAudioBytes, isSongAudioCached, loadSet } from './data';
+import { seedAnalysis } from './analysisSync';
 import { buildPerformPlan, type PerformPlan, cleanBreak, stepBreak } from './performPlan';
 import { chordSteps, isGuitarMode } from './guitar';
 import { formatTime } from './layout';
@@ -910,6 +911,8 @@ export function mountPerform(root: HTMLElement): () => void {
     const result = await loadSet();
     if (!alive) return;
     set = result.set;
+    // beats worked out elsewhere (the admin's "Process songs") are used here too
+    for (const id of Object.keys(set.analysis ?? {})) seedAnalysis(set, id);
     plan = buildPerformPlan(set);
     if (!songs().length) {
       root.innerHTML = `<main class="page stage"><a class="stage-back" href="/" data-nav>${icon(icons.back, 18)}<span>Goon 2027</span></a><h1 class="stage-h1">Performance</h1><p class="muted">${result.error || !set.songs.length ? (result.error ? "Can't load the set. Check your internet, then try again." : 'The set has no songs yet.') : 'The set has no songs with audio yet.'}</p></main>`;

@@ -4782,3 +4782,18 @@ body:has(.float-player.on) .page {
   width: 84px;
   flex: 0 0 auto;
 }
+
+/* Admin: how many songs still lack a beat, and the button that finds them. */
+.beats-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.beats-row p {
+  flex: 1 1 200px;
+  margin: 0;
+}
+

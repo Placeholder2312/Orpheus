@@ -77,3 +77,7 @@ Top to bottom: Play; waveform (short even bars until the song loads), marker pin
 ## Performance breaks
 A break (a song marked "break after" in Admin) waits for Start by default. The start screen gives each one a length (− / +, per device, `Settings.breaks`); a timed break counts down with Hold, plays the starting note in its last seconds and starts the next song. Space still starts the next song at once.
 Performance mode: the "Vocals" label beside the fader is a button (`.voice-mute`) that mutes the vocals and, clicked again, restores the level (100 if none was set).
+
+## Admin "Process songs"
+Admin, Songs tab. Finds beats for every song (set, later, community) with no shared beat, using only the big Beat This! model (`src/processBeats.ts`), and saves them with `PUT /api/analysis {items}`, which merges so heard chords survive. Devices pick them up if they have no beat of their own (`seedAnalysis`), on the song page and in performance mode. Chords are not processed.
+

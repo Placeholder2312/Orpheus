@@ -23,4 +23,13 @@ describe('analysis', () => {
     expect((await put(env, { id: 'a', grid: { bpm: 'fast' } })).status).toBe(400);
     expect((await put(env, { id: 'zzz', grid: { bpm: 100, start: 1 } })).status).toBe(404);
   });
+  it('adds a processed beat without losing the heard chords', async () => {
+    const env = fakeEnv();
+    const heard = { seconds: 200, heard: [[0, 'Am']] };
+    await put(env, { id: 'a', heard });
+    expect((await put(env, { items: [{ id: 'a', grid: { bpm: 90, start: 2 } }] })).status).toBe(200);
+    const set = (await (await run(onRequestGet, { env })).json()) as { analysis: unknown };
+    expect(set.analysis).toEqual({ a: { grid: { bpm: 90, start: 2 }, heard } });
+    expect((await put(env, { items: [{ id: 'zzz', grid: { bpm: 90, start: 2 } }] })).status).toBe(404);
+  });
 });

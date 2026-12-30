@@ -19,6 +19,7 @@ async function mono(buffer: AudioBuffer): Promise<Float32Array> {
 function run(
   samples: Float32Array,
   model: ArrayBuffer | null,
+  signal?: AbortSignal,
 ): Promise<BeatMap | null> {
   const worker = new Worker(new URL('./beatWorker.ts', import.meta.url), {
     type: 'module',
@@ -33,6 +34,7 @@ function run(
       done(event.data);
     worker.onerror = () => done(null);
     track(worker, () => resolve(null));
+    signal?.addEventListener('abort', () => done(null), { once: true });
     window.setTimeout(() => done(null), 900000);
     worker.postMessage(
       { samples, model },
@@ -47,6 +49,8 @@ export interface BeatRunOptions {
   onProgress?: (loaded: number, total: number) => void;
   /** Called when the accurate model could not be downloaded or was the wrong size. */
   onModelError?: (error: 'download' | 'size') => void;
+  /** The accurate model, already loaded. With it, only that model is used: no small-model fallback. */
+  bytes?: ArrayBuffer;
 }
 
 /** Every beat and bar start of the song, or null when the models are unsure or cannot run. The big model goes first; the small one is the fallback. */
@@ -60,6 +64,7 @@ export async function modelBeats(
     if (signal?.aborted) return null;
     const samples = await mono(buffer);
     if (signal?.aborted) return null;
+    if (options.bytes) return await run(samples, options.bytes.slice(0), signal);
     const big = await accurateModel({ onStatus, onProgress, signal });
     if (big.error === 'cancelled' || signal?.aborted) return null;
     if (big.bytes) {
