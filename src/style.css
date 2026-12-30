@@ -2929,20 +2929,6 @@ textarea::placeholder {
   color: var(--text);
 }
 
-/* Sound rings spreading out from the microphone. */
-.home-practice::before {
-  content: '';
-  position: absolute;
-  left: -70px;
-  top: 50%;
-  width: 240px;
-  height: 240px;
-  transform: translateY(-50%);
-  border-radius: 50%;
-  background: repeating-radial-gradient(circle, transparent 0 39px, rgba(214, 255, 74, 0.08) 39px 41px);
-  pointer-events: none;
-}
-
 .home-mic {
   position: relative;
   flex: none;
