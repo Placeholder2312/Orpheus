@@ -118,7 +118,6 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   /** Cancels the count-in that is running, if one is. */
   let counting: (() => void) | null = null;
   /** False until the song has been started on this visit; a count-in then begins at its in point, not where it was left. */
-  let played = false;
   let marks: { t: number }[] = [];
   let markNear = false;
   let cut: Crop | null = null;
@@ -527,19 +526,18 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     counting = null;
   }
 
-  /** Plays through `start`, after a count of one bar from the song's in point when that is on and the song is at its start. */
+  /** Plays through `start`; with the count-in on, every start and resume gets one bar of clicks first. At the beginning or end of the song it starts from the in point. */
   function playCounted(current: TrackPlayer, load: PlayerLoad, id: string, start: () => void): void {
     const from = cut?.start ?? 0;
     const at = current.currentTime();
-    const fresh = !played || at <= from + 0.3 || (current.duration > 0 && at >= current.duration - 0.2);
-    played = true;
+    const atEdge = at <= from + 0.3 || (current.duration > 0 && at >= current.duration - 0.2);
     if (current.isPlaying) return start();
-    if (!countInOn() || !fresh) {
+    if (!countInOn()) {
       // with the metronome going, the song waits for its beat instead
       current.startIn = metronome?.align(current.currentTime()) ?? null;
       return start();
     }
-    current.seek(from);
+    if (atEdge) current.seek(from);
     metronome?.quiet(true);
     const button = document.getElementById('play-button') as HTMLButtonElement | null;
     counting = countIn({
@@ -990,7 +988,6 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (!player || player.isBusy) return;
     stopCount();
     player.seek(seconds);
-    played = true;
     if (!player.isPlaying) togglePlayback();
   }
 
@@ -1229,7 +1226,6 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
   function start(): void {
     stopCount();
-    played = false;
     player?.destroy();
     player = null;
     lowMemory = '';

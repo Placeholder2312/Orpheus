@@ -715,19 +715,17 @@ export function mountPerform(root: HTMLElement): () => void {
       setPlayIcon();
       return;
     }
-    const from = readCrop(songs()[index])?.start ?? 0;
-    if (playerState !== 'playing' && playerState !== 'loading' && player.currentTime() <= from + 0.3) {
-      player.seek(from);
-      if (countInOn()) metronome?.quiet(true);
-      else player.startIn = metronome?.align(from) ?? null;
-      begin(songs()[index]);
+    if (playerState === 'playing' || playerState === 'loading') {
+      player.pause();
       return;
     }
-    if (playerState === 'playing' || playerState === 'loading') player.pause();
-    else {
-      player.startIn = metronome?.align(player.currentTime()) ?? null;
-      await player.toggle(loaders(songs()[index]));
-    }
+    const from = readCrop(songs()[index])?.start ?? 0;
+    const atStart = player.currentTime() <= from + 0.3;
+    if (atStart) player.seek(from);
+    // with the count-in on, resuming is counted too
+    if (countInOn()) metronome?.quiet(true);
+    else player.startIn = metronome?.align(atStart ? from : player.currentTime()) ?? null;
+    begin(songs()[index]);
   }
 
   function songEnded(): void {
