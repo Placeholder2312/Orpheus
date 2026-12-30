@@ -400,7 +400,7 @@ export function mountSet(root: HTMLElement): () => void {
             ${savedCheck}
           </span>
           <span class="box-title">${esc(song.title || 'Untitled')}</span>
-          ${keyText ? `<span class="box-key">${esc(keyText)}</span>` : ''}
+          <span class="box-key">${esc(keyText)}</span>
           <span class="box-singers">${song.singers.length ? esc(song.singers.join(', ')) : ''}</span>
         </a>`;
       })

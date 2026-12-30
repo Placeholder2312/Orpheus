@@ -4900,3 +4900,18 @@ body:has(.float-player.on) .page {
   .process-shapes i { animation-name: none; opacity: 0.8; }
 }
 
+
+/* Horizontal strip: fixed space below the title, so every key sits on the same line. */
+.set-strip:not(.vertical) .box-title {
+  flex: 1;
+  min-height: 0;
+}
+.set-strip:not(.vertical) .box-key {
+  flex: none;
+  min-height: 1.2em;
+}
+.set-strip:not(.vertical) .box-singers {
+  flex: none;
+  line-height: 1.3;
+  height: 2.6em;
+}
