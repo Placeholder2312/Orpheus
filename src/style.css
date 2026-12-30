@@ -4756,3 +4756,29 @@ body:has(.float-player.on) .page {
     font-size: 14px;
   }
 }
+
+/* Performance: the word under or beside the vocal fader is also its mute button. */
+.stage-mix .voice-mute {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.stage-mix .voice-mute[aria-pressed='true'] {
+  color: var(--muted);
+}
+
+
+/* both faders start at the same place; upright faders size their own labels */
+.stage-mix .mix-label {
+  width: 84px;
+  flex: 0 0 auto;
+}

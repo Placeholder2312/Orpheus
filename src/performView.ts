@@ -158,7 +158,14 @@ export function mountPerform(root: HTMLElement): () => void {
   // ---------- volumes ----------
 
   /** A volume row; vocals is one level for the whole show, the others are each song's own mix. */
+  /** The level the vocals go back to when unmuted. */
+  let voiceBefore = 100;
+
+  const voiceButtonHtml = (level: number): string => `${icon(level > 0 ? icons.volume : icons.volumeOff, 18)}<span>${PART_LABEL.vocals}</span>`;
+
   function volumeRow(kind: PartKind, level: number): string {
+    if (kind === 'vocals')
+      return `<div class="mix-row"><button type="button" class="mix-label voice-mute" aria-label="Mute vocals" aria-pressed="${level === 0}">${voiceButtonHtml(level)}</button><input class="mix-slider" type="range" min="0" max="100" step="1" value="${level}" data-volume="${kind}" aria-label="Vocals volume" style="--level:${level}%" /></div>`;
     return `<label class="mix-row"><span class="mix-label">${PART_LABEL[kind]}</span><input class="mix-slider" type="range" min="0" max="100" step="1" value="${level}" data-volume="${kind}" style="--level:${level}%" /></label>`;
   }
 
@@ -180,6 +187,11 @@ export function mountPerform(root: HTMLElement): () => void {
         const kind = slider.dataset.volume as PartKind;
         const level = Number(slider.value);
         slider.style.setProperty('--level', `${level}%`);
+        const mute = kind === 'vocals' ? slider.parentElement?.querySelector('.voice-mute') : null;
+        if (mute) {
+          mute.setAttribute('aria-pressed', String(level === 0));
+          mute.innerHTML = voiceButtonHtml(level);
+        }
         if (kind === 'vocals' && (!song || !onlyVocals(song))) {
           settings = { ...settings, vocals: level };
           writeSettings(settings);
@@ -187,6 +199,19 @@ export function mountPerform(root: HTMLElement): () => void {
           writeMix(song.id, { ...readMix(song.id), [kind]: level });
         }
         if (song && player) setLevels(player, song, faded);
+      }),
+    );
+    // one click silences the vocals, the next brings them back to where they were
+    root.querySelectorAll<HTMLButtonElement>('.voice-mute').forEach((button) =>
+      button.addEventListener('click', () => {
+        const slider = button.parentElement?.querySelector<HTMLInputElement>('[data-volume="vocals"]');
+        if (!slider) return;
+        const level = Number(slider.value);
+        if (level > 0) voiceBefore = level;
+        slider.value = String(level > 0 ? 0 : voiceBefore);
+        slider.dispatchEvent(new Event('input'));
+        // give the keys back to the show: Space plays and pauses
+        button.blur();
       }),
     );
   }
