@@ -1,5 +1,6 @@
-// Guitar mode: a click for practice. While the song plays it lands on the song's own beats; otherwise it runs at the tempo shown.
-import { nextBeat, readGrid, startDelay, type Grid } from './beats';
+// Guitar mode: a click for practice. It always plays the song's own tempo and lands on its beats; if the tempo found is wrong, tapping the beat sets the right one.
+import { nextBeat, readGrid, rescaleBars, startDelay, writeGrid, type Grid } from './beats';
+import { shareAnalysis } from './analysisSync';
 import { icon, icons } from './ui';
 
 interface Options {
@@ -22,6 +23,38 @@ const MIN = 30;
 const MAX = 260;
 const AHEAD = 0.15;
 const clamp = (bpm: number): number => Math.min(MAX, Math.max(MIN, Math.round(bpm)));
+const TAP_RESET = 2.5;
+const TAP_KEEP = 8;
+
+/** The tempo of a run of taps (times in seconds), once there are three; a long pause starts a new run. */
+export function tapTempo(taps: number[]): number | null {
+  const run: number[] = [];
+  for (const tap of taps) {
+    if (run.length && tap - run[run.length - 1] > TAP_RESET) run.length = 0;
+    run.push(tap);
+  }
+  const recent = run.slice(-TAP_KEEP);
+  if (recent.length < 3) return null;
+  const gaps = recent.slice(1).map((time, i) => time - recent[i]).sort((a, b) => a - b);
+  const bpm = 60 / gaps[Math.floor(gaps.length / 2)];
+  return Number.isFinite(bpm) ? clamp(bpm) : null;
+}
+
+/**
+ * The song's grid once the person says its tempo is `bpm`. A grid found at half or double the real tempo keeps
+ * its bars and is just split or joined; anything else becomes an even beat, starting at `at` (where the last tap fell).
+ */
+export function gridFromTaps(grid: Grid | null, bpm: number, at: number | null): Grid {
+  if (grid) {
+    const ratio = bpm / grid.bpm;
+    if (Math.abs(ratio - 2) < 0.16) return rescaleBars(grid, 'shorter');
+    if (Math.abs(ratio - 0.5) < 0.04) return rescaleBars(grid, 'longer');
+    if (Math.abs(ratio - 1) < 0.04) return grid;
+  }
+  const beat = 60 / bpm;
+  const start = at === null ? 0 : Math.round((at % (beat * (grid?.meter ?? 4))) * 100) / 100;
+  return { bpm, start, ...(grid?.meter ? { meter: grid.meter } : {}) };
+}
 
 /** One metronome click at clock time `at`; the first beat of a bar is higher. */
 export function clickAt(context: AudioContext, at: number, first: boolean): void {
@@ -36,30 +69,18 @@ export function clickAt(context: AudioContext, at: number, first: boolean): void
 }
 
 export function mountMetronome(container: Element, { songId, playing, time, name = 'Click' }: Options): Metronome {
-  const key = `orpheus.metro.${songId}`;
-  let mine: number | null = null;
-  try {
-    const saved = Number(localStorage.getItem(key));
-    if (saved) mine = clamp(saved);
-  } catch {
-    // start from the song's tempo
-  }
-
   const row = document.createElement('div');
   // Laid out like a volume row, so it reads as one more channel.
   row.className = 'mix-row metronome';
-  row.innerHTML = `<span class="mix-label">BPM</span>
+  row.innerHTML = `<span class="mix-label">Tap</span>
     <div class="metro-tempo">
-      <button type="button" data-bpm="-1" aria-label="Slower">${icon(icons.minus, 16)}</button>
-      <input type="number" inputmode="numeric" min="${MIN}" max="${MAX}" aria-label="Beats per minute" />
-      <button type="button" data-bpm="1" aria-label="Faster">${icon(icons.plus, 16)}</button>
+      <button type="button" class="metro-tap" aria-label="Tap the beat to set the tempo"><output>–</output></button>
     </div>
     <button type="button" class="mix-mute metro-toggle" aria-pressed="false" aria-label="Metronome">${icon(icons.metronome, 18)}<span>${name}</span></button>`;
   container.append(row);
   const toggle = row.querySelector<HTMLButtonElement>('.metro-toggle')!;
-  const tempo = row.querySelector<HTMLElement>('.metro-tempo')!;
-  const input = row.querySelector<HTMLInputElement>('input')!;
-  const unit = row.querySelector<HTMLElement>('.mix-label')!;
+  const tap = row.querySelector<HTMLButtonElement>('.metro-tap')!;
+  const shown = row.querySelector<HTMLOutputElement>('output')!;
 
   let context: AudioContext | null = null;
   let timer = 0;
@@ -70,15 +91,12 @@ export function mountMetronome(container: Element, { songId, playing, time, name
   let count = 0;
   let held = false;
 
-  const bpm = (): number => mine ?? clamp(grid?.bpm ?? 80);
-  const gap = (): number => 60 / (mine ?? grid?.bpm ?? 80);
+  const gap = (): number => 60 / (grid?.bpm ?? 80);
 
-  function paint(following: boolean): void {
-    const value = String(following ? Math.round(grid!.bpm) : bpm());
-    if (document.activeElement !== input && input.value !== value) input.value = value;
-    input.disabled = following;
-    tempo.querySelectorAll('button').forEach((b) => (b.disabled = following));
-    unit.textContent = following ? 'Song' : 'BPM';
+  function paint(): void {
+    const value = grid ? String(Math.round(grid.bpm)) : '–';
+    if (shown.textContent !== value) shown.textContent = value;
+    toggle.disabled = !grid && !context;
   }
 
   function step(): void {
@@ -89,7 +107,7 @@ export function mountMetronome(container: Element, { songId, playing, time, name
       grid = readGrid(songId);
     }
     const following = playing() && !!grid;
-    paint(following);
+    paint();
     const clock = context.currentTime;
     if (following) {
       held = false;
@@ -108,7 +126,7 @@ export function mountMetronome(container: Element, { songId, playing, time, name
       return;
     }
     last = -Infinity;
-    if (held) {
+    if (held || !grid) {
       due = 0;
       return;
     }
@@ -130,22 +148,27 @@ export function mountMetronome(container: Element, { songId, playing, time, name
     last = -Infinity;
   }
 
-  function set(value: number): void {
-    mine = clamp(value);
-    try {
-      localStorage.setItem(key, String(mine));
-    } catch {
-      // the tempo just will not be remembered
-    }
-    paint(false);
-  }
+  let taps: number[] = [];
+  tap.addEventListener('click', () => {
+    const stamp = performance.now() / 1000;
+    taps.push(stamp);
+    taps = taps.slice(-TAP_KEEP * 2);
+    const bpm = tapTempo(taps);
+    if (!bpm) return;
+    // where the last tap fell in the song, so the clicks line up with the person's tapping
+    const here = playing() ? time() : null;
+    grid = gridFromTaps(grid ?? readGrid(songId), bpm, here);
+    writeGrid(songId, grid);
+    shareAnalysis(songId);
+    paint();
+  });
 
   toggle.addEventListener('click', () => {
     const on = !context;
     toggle.setAttribute('aria-pressed', String(on));
     if (!on) {
       stop();
-      return paint(false);
+      return paint();
     }
     context = new AudioContext();
     void context.resume().catch(() => {});
@@ -153,10 +176,7 @@ export function mountMetronome(container: Element, { songId, playing, time, name
     timer = window.setInterval(step, 25);
     step();
   });
-  row.querySelectorAll<HTMLButtonElement>('[data-bpm]').forEach((button) => button.addEventListener('click', () => set(bpm() + Number(button.dataset.bpm))));
-  input.addEventListener('change', () => (Number(input.value) ? set(Number(input.value)) : paint(false)));
-
-  paint(false);
+  paint();
 
   return {
     align(from) {

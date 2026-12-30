@@ -4014,18 +4014,12 @@ textarea::placeholder {
 }
 
 .practice .metro-tempo button {
-  flex: 0 0 36px;
+  flex: 1 1 auto;
   align-self: stretch;
+  padding-bottom: 14px;
   border: 0;
   border-radius: 0;
   background: transparent;
-}
-
-.practice .metro-tempo input {
-  /* − and + stay beside the number however wide the box is */
-  flex: 0 1 72px;
-  align-self: stretch;
-  padding-bottom: 14px;
 }
 
 /* the unit sits under the number, inside the same box */
@@ -4180,33 +4174,25 @@ body:has(.float-player.on) .page {
   min-width: 0;
 }
 
+.metro-tap {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.metro-tap output {
+  pointer-events: none;
+}
+
 .metro-tempo button {
   display: inline-flex;
-  flex: 0 1 36px;
+  flex: 1 1 36px;
   align-items: center;
   justify-content: center;
   min-width: 26px;
   min-height: 40px;
   padding: 0;
   border-radius: 8px;
-}
-
-.metro-tempo input {
-  width: 2.4em;
-  min-width: 0;
-  min-height: 40px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--text);
-  font-size: 17px;
-  font-weight: 700;
-  text-align: center;
-  appearance: textfield;
-}
-
-.metro-tempo input::-webkit-inner-spin-button {
-  display: none;
 }
 
 .metro-toggle[aria-pressed='true'] {

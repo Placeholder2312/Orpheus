@@ -22,14 +22,6 @@ export function setCountIn(on: boolean): void {
   }
 }
 
-function ownTempo(songId: string): number | null {
-  try {
-    return Number(localStorage.getItem(`orpheus.metro.${songId}`)) || null;
-  } catch {
-    return null;
-  }
-}
-
 interface Options {
   player: TrackPlayer;
   load: PlayerLoad;
@@ -50,7 +42,7 @@ export function countIn({ player, load, songId, show, play }: Options): () => vo
   show(0);
   void player.preload(load).then(() => {
     if (over) return;
-    const { beats, gap } = countPlan(readGrid(songId), ownTempo(songId));
+    const { beats, gap } = countPlan(readGrid(songId), null);
     const first = context.currentTime + 0.1;
     const after = (seconds: number, run: () => void): void => void timers.push(window.setTimeout(run, seconds * 1000));
     for (let i = 0; i < beats; i++) {
