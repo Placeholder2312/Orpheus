@@ -45,6 +45,7 @@ import {
   X,
   Users,
   type IconNode,
+  RefreshCw,
 } from 'lucide';
 
 export function icon(node: IconNode, size = 20): string {
@@ -57,7 +58,30 @@ export function icon(node: IconNode, size = 20): string {
   return svg.outerHTML;
 }
 
+/** The quiet "Retry" at the end of an offline message. */
+export const retryButton = (): string => `<button type="button" class="offline-retry">${icon(icons.retry, 14)}<span>Retry</span></button>`;
+
+/** Runs `attempt` on tap, showing that it is trying. The attempt redraws the page if it connects. */
+export function bindRetry(scope: ParentNode, attempt: () => Promise<void>): void {
+  const button = scope.querySelector<HTMLButtonElement>('.offline-retry');
+  button?.addEventListener('click', () => {
+    const label = button.querySelector('span')!;
+    const svg = button.querySelector('svg')!;
+    button.disabled = true;
+    label.textContent = 'Trying…';
+    svg.classList.add('spinner');
+    // With no network at all the answer is instant; the pause shows the tap was heard.
+    const pause = new Promise((resolve) => setTimeout(resolve, 600));
+    void Promise.all([attempt(), pause]).finally(() => {
+      button.disabled = false;
+      label.textContent = 'Retry';
+      svg.classList.remove('spinner');
+    });
+  });
+}
+
 export const icons = {
+  retry: RefreshCw,
   alert: AlertTriangle,
   headphones: Headphones,
   back: ArrowLeft,

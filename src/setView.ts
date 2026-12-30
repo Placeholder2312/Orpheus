@@ -17,7 +17,7 @@ import { keyLabel, songKey, songKeyLabel } from './music';
 import { isGuitarMode, setGuitarMode } from './guitar';
 import { isLearnt } from './practiceGuide';
 import { practiceItems } from './practiceItems';
-import { errorMessage, esc, icon, icons, topBar } from './ui';
+import { bindRetry, errorMessage, esc, icon, icons, retryButton, topBar } from './ui';
 import type { OrpheusSet } from './types';
 
 export function mountSet(root: HTMLElement): () => void {
@@ -274,7 +274,7 @@ export function mountSet(root: HTMLElement): () => void {
   const onOnline = (): void => {
     // The set on screen is still the saved copy, so say how to get the latest one.
     const label = root.querySelector('.offline-banner span:not(.offline-dot)');
-    if (label) label.textContent = 'Back online · reload for the latest set';
+    if (label) label.textContent = 'Back online · retry for the latest set';
     void autoSync();
   };
   const onOffline = (): void => {
@@ -443,7 +443,7 @@ export function mountSet(root: HTMLElement): () => void {
             <a class="home-tool" href="/admin" data-nav aria-label="Admin" title="Admin">${icon(icons.admin, 18)}</a>
           </div>
         </div>
-        ${offline ? `<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>${set.songs.length ? `${result.error ? "Can't reach the server" : 'Offline'} · using your saved set` : "Can't load the set. Check your internet, then reload."}</span>${result.error ? `<span class="offline-code">${esc(result.error)}</span>` : ''}</div>` : ''}
+        ${offline ? `<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>${set.songs.length ? `${result.error ? "Can't reach the server" : 'Offline'} · using your saved set` : "Can't load the set. Check your internet, then retry."}</span>${result.error ? `<span class="offline-code">${esc(result.error)}</span>` : ''}${retryButton()}</div>` : ''}
         <div class="strip-wrap">
           ${set.songs.length ? `<div class="set-strip" id="set-strip" aria-label="Set order"><div class="set-track" id="set-track">${boxes}${tapes}${breakMarks}</div></div>` : `<div class="empty muted">No songs yet. <a href="/admin" data-nav>Open Admin</a> to build the set.</div>`}
         </div>
@@ -465,6 +465,12 @@ export function mountSet(root: HTMLElement): () => void {
           <a class="home-add" href="/add" data-nav>${icon(icons.plus, 16)} <span>Add a song</span></a>
         </details>
       </main>`;
+    bindRetry(root, async () => {
+      const latest = await loadSet();
+      if (!alive || latest.offline) return;
+      show(latest);
+      void autoSync();
+    });
     document.getElementById('download-offline')?.addEventListener('click', () => {
       void handleSync();
     });

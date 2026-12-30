@@ -200,6 +200,25 @@ h3 {
   background: var(--accent);
 }
 
+/* Retry stays in the background: plain muted text, no fill or outline */
+.offline-retry {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  margin: -8px -6px -8px auto;
+  padding: 8px 6px;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.offline-code ~ .offline-retry {
+  margin-left: 0;
+}
+
 .offline-code {
   flex: none;
   white-space: nowrap;

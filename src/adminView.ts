@@ -34,7 +34,7 @@ import {
 } from "./parts";
 import type { Accidentals, OrpheusSet, Song } from "./types";
 import { errorCode } from "./errors";
-import { errorMessage, esc, icon, icons, topBar } from "./ui";
+import { bindRetry, errorMessage, esc, icon, icons, retryButton, topBar } from "./ui";
 import { createMedleyPanel } from "./medleyAdmin";
 import { createBinPanel } from "./binView";
 
@@ -642,7 +642,7 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   function render(): void {
     if (!alive) return;
-    const status = `${offlineCopy ? '<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>Offline · showing your saved set. Connect to save changes.</span></div>' : ""}
+    const status = `${offlineCopy ? `<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>Offline · showing your saved set. Connect to save changes.</span>${retryButton()}</div>` : ""}
       ${loadError ? `<div class="error">${icon(icons.alert, 16)} ${esc(loadError)}</div>` : ""}`;
     let body = "";
     if (loading)
@@ -654,6 +654,14 @@ export function mountAdmin(root: HTMLElement): () => void {
     root.innerHTML =
       topBar("admin") + `<main class="page admin-page">${status}${body}</main>`;
     attachPasswordForm();
+    // Not reload(): that blanks the page, which a failed retry shouldn't do.
+    bindRetry(root, async () => {
+      const latest = await loadSet();
+      if (!alive || latest.offline) return;
+      set = latest.set;
+      offlineCopy = false;
+      render();
+    });
 
     if (!set) return;
     attachSetActions();
