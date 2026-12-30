@@ -136,12 +136,57 @@ export function detectGrid(buffer: Audio, meter: number): Grid | null {
   return { bpm: Math.round(((60 * HOP_PER_SECOND) / tempo) * 1000) / 1000, start: Math.round(seconds * 100) / 100 };
 }
 
+/**
+ * Songs keep one meter, so the downbeats should fall every m-th beat. The model sometimes drops one, adds an extra,
+ * or starts counting from the wrong beat. This picks the meter and the starting beat that the model's downbeats
+ * agree with most, then lays bars evenly on the beats from there. If they agree with no steady count (a song that
+ * changes meter), the model's own bars are kept.
+ */
+export function regularBars(map: { beats: number[]; bars: number[] }): number[] {
+  const { beats, bars } = map;
+  if (beats.length < 8 || bars.length < 3) return bars;
+  const gaps = beats.slice(1).map((time, i) => time - beats[i]).sort((a, b) => a - b);
+  const beat = gaps[Math.floor(gaps.length / 2)];
+  if (!(beat > 0)) return bars;
+  // which beat each model downbeat sits on
+  const marked = new Set<number>();
+  let search = 0;
+  for (const bar of bars) {
+    while (search + 1 < beats.length && Math.abs(beats[search + 1] - bar) <= Math.abs(beats[search] - bar)) search++;
+    if (Math.abs(beats[search] - bar) <= beat * 0.35) marked.add(search);
+  }
+  if (marked.size < 3) return bars;
+  const own = Math.round((bars[bars.length - 1] - bars[0]) / (bars.length - 1) / beat);
+  let best = { score: 0, meter: 0, phase: 0 };
+  for (const meter of [2, 3, 4, 6]) {
+    for (let phase = 0; phase < meter; phase++) {
+      let hits = 0;
+      for (const index of marked) if (index % meter === phase) hits++;
+      const slots = Math.ceil((beats.length - phase) / meter);
+      // like an F-score: the downbeats that agree, against all the model's and all the bars this count would make
+      let score = (2 * hits) / (marked.size + slots);
+      if (meter === own) score += 0.03;
+      else if (meter === 4) score += 0.01;
+      if (score > best.score) best = { score, meter, phase };
+    }
+  }
+  const agree = [...marked].filter((index) => index % best.meter === best.phase).length / marked.size;
+  if (!best.meter || agree < 0.7) return bars;
+  const first = Math.min(...marked);
+  const out: number[] = [];
+  for (let i = best.phase; i < beats.length; i += best.meter) if (i >= first - best.meter / 2) out.push(beats[i]);
+  // a last model bar the beats do not reach is kept
+  for (const bar of bars) if (bar > out[out.length - 1] + beat * 0.5 * best.meter) out.push(bar);
+  return out.length >= 3 ? out : bars;
+}
+
 /** Turns the beat model's beats and downbeats into a saved grid. Bars keep their own times, so tempo changes carry through. */
 export function gridFromModel(
   map: { beats: number[]; bars: number[] },
   fallbackMeter = 4,
 ): Grid | null {
   if (map.beats.length < 2 || !map.bars.length) return null;
+  map = { beats: map.beats, bars: regularBars(map) };
   const middle = (values: number[]): number => {
     const sorted = [...values].sort((a, b) => a - b);
     return sorted[Math.floor(sorted.length / 2)] ?? 0;

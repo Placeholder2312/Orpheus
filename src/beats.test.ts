@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barAt, barStart, detectGrid, gridFromModel, nextBeat, rescaleBars, startHere } from './beats';
+import { barAt, barStart, detectGrid, gridFromModel, nextBeat, rescaleBars, regularBars, startHere } from './beats';
 
 /** A drum loop: a low thump on every beat (a heavier one on beat 1) and a click on the off-beats. */
 function loop(bpm: number, meter: number, intro: number, seconds = 60) {
@@ -130,5 +130,28 @@ describe('rescaleBars', () => {
     const r = rescaleBars(g, 'shorter');
     expect(r.bars).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(r.bpm).toBe(240);
+  });
+});
+
+describe('regularBars', () => {
+  const beats = Array.from({ length: 160 }, (_, i) => i * 0.5);
+  const bars = (indexes: number[]): number[] => indexes.map((i) => beats[i]);
+  it('fills missed downbeats and drops stray ones, keeping the steady count', () => {
+    const wrong = [0, 4, 8, 13, 16, 24, 28, 31, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72];
+    expect(regularBars({ beats, bars: bars(wrong) }).slice(0, 8)).toEqual(bars([0, 4, 8, 12, 16, 20, 24, 28]));
+  });
+  it('follows the majority when the model started counting on the wrong beat', () => {
+    const shifted = [1, 5, 9, 13, 17, 21, 24, 29, 33, 37, 41, 45, 49, 53, 57, 61, 65];
+    const out = regularBars({ beats, bars: bars(shifted) });
+    expect(out[0]).toBe(beats[1]);
+    expect(out[1] - out[0]).toBe(2);
+  });
+  it('finds 3 beats to the bar', () => {
+    const waltz = Array.from({ length: 40 }, (_, i) => i * 3);
+    expect(regularBars({ beats, bars: bars(waltz) })[1]).toBe(beats[3]);
+  });
+  it('keeps the model\'s own bars when they follow no steady count', () => {
+    const mixed = [0, 3, 7, 10, 14, 17, 21, 24, 28, 31, 35, 38, 42, 45, 49];
+    expect(regularBars({ beats, bars: bars(mixed) })).toEqual(bars(mixed));
   });
 });
