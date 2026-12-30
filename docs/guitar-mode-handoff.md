@@ -72,4 +72,4 @@ Off by default. Song page: "Count in" button above the volumes. Performance: "Co
 With the metronome on and the song's beat known, Play holds the song (up to one bar) so its bar 1 lands on the high click. During a count-in the metronome is silent.
 
 ## Song page player (both modes)
-Top to bottom: Play; waveform (short even bars until the song loads), marker pins, seek bar, times; Start here / Add marker / End here; Count in and Metronome with the BPM stepper (`.practice`, mounted with `mountMetronome(..., { name: 'Metronome' })`); the volume rows. The status line is only visible on errors.
+Top to bottom: Play; waveform (short even bars until the song loads), marker pins, seek bar, times; Start here / Add marker / End here; one row of Count in, Metronome and the BPM stepper (`.practice`, mounted with `mountMetronome(..., { name: 'Metronome' })`); the volume rows. The status line is only visible on errors.
