@@ -25,9 +25,9 @@ describe('blocks', () => {
     expect(show(moveBlock(list('a b+c d'), 0, 2))).toBe('b+c a d');
     expect(show(moveBlock(list('a b+c d'), 2, 1))).toBe('a d b+c');
   });
-  it('move a whole Mashup, in order, while a Break stays in its place', () => {
-    expect(show(moveBlock(list('a b+c| d'), 1, 3))).toBe('a d| b+c');
-    expect(show(moveBlock(list('a| b c'), 0, 3))).toBe('b| c a');
+  it('move a whole Mashup, in order, with its Break', () => {
+    expect(show(moveBlock(list('a b+c| d'), 1, 3))).toBe('a d b+c|');
+    expect(show(moveBlock(list('a| b c'), 0, 3))).toBe('b c a|');
     expect(show(moveBlock(list('a b'), 0, 1))).toBe('a b');
   });
 });

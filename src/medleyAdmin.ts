@@ -36,7 +36,15 @@ function linkProblems(songs: readonly Song[]): string[] {
   return out;
 }
 
-export function createMedleyPanel(password: () => string): { element: HTMLElement; update: (songs: readonly Song[]) => void } {
+export interface MedleyPanel {
+  element: HTMLDetailsElement;
+  /** `later`: songs saved for later, so a kept recording can still name them. */
+  update: (songs: readonly Song[], later?: readonly Song[]) => void;
+  /** The recordings as they are now, including ones saved since the page opened. */
+  recordings: () => Record<string, Medley>;
+}
+
+export function createMedleyPanel(password: () => string): MedleyPanel {
   const element = document.createElement('details');
   element.className = 'card fold mashup-section';
   element.hidden = true;
@@ -49,6 +57,7 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
   let saved: Record<string, Medley> = {};
   let chains: Song[][] = [];
   let problems: string[] = [];
+  let titles = new Map<string, string>();
   let shown = '';
   // Players get the whole file as a blob: seeking a streamed one needs byte ranges the server does not send.
   const blobs = new Map<string, string>();
@@ -118,12 +127,53 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
     </section>`;
   }
 
+  /** Recordings whose songs are no longer linked that way. Nothing plays them; only the trainer removes them. */
+  const keptIds = (): string[] => {
+    const active = new Set(chains.map(medleyId));
+    return Object.keys(saved).filter((id) => saved[id]?.audio && !active.has(id));
+  };
+  const namesOf = (id: string): string[] => id.split('+').map((song) => titles.get(song) ?? 'Removed song');
+
+  function keptHtml(): string {
+    const ids = keptIds();
+    if (!ids.length) return '';
+    const rows = ids
+      .map((id) => {
+        const names = namesOf(id).join(' → ');
+        const files = PART_ORDER.map((kind) => {
+          const key = saved[id].audio?.[kind];
+          return key ? `<a class="btn small-btn" href="${esc(audioUrl(key))}" download="${esc(`${namesOf(id).join(' + ')} - ${PART_LABEL[kind]}.mp3`)}">${icon(icons.download, 16)} <span>${PART_LABEL[kind]}</span></a>` : '';
+        }).join('');
+        return `<li class="kept-recording"><div class="song-title">${esc(names)}</div><div class="kept-actions">${files}<button type="button" class="btn small-btn danger" data-drop="${esc(id)}">${icon(icons.trash, 16)} <span>Remove</span></button></div></li>`;
+      })
+      .join('');
+    return `<h3 class="kept-head">Kept from earlier Mashups</h3><p class="muted small">Not played now. Link the same songs in the same order to use one again.</p><ul class="kept-list">${rows}</ul>`;
+  }
+
   function render(chain?: Song[]): void {
     if (!chain) {
-      element.hidden = !chains.length && !problems.length;
+      element.hidden = !chains.length && !problems.length && !keptIds().length;
       heading.innerHTML = `<h2>Mashups${chains.length ? ` (${chains.length})` : ''}</h2>`;
-      body.innerHTML = problems.map((text) => `<div class="warning-line">${esc(text)}</div>`).join('') + chains.map(cardHtml).join('');
+      body.innerHTML = problems.map((text) => `<div class="warning-line">${esc(text)}</div>`).join('') + chains.map(cardHtml).join('') + keptHtml();
       element.querySelectorAll<HTMLElement>('[data-medley]').forEach((card, i) => bind(card, chains[i]));
+      element.querySelectorAll<HTMLButtonElement>('[data-drop]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const id = button.dataset.drop!;
+          if (!window.confirm(`Remove the joined recording for ${namesOf(id).join(' + ')}?`)) return;
+          button.disabled = true;
+          void saveMedley(id, null, password()).then(
+            () => {
+              delete saved[id];
+              drafts.delete(id);
+              render();
+            },
+            (caught: unknown) => {
+              button.disabled = false;
+              window.alert(errorMessage(caught, 'Could not remove it.'));
+            },
+          );
+        });
+      });
       return;
     }
     const card = element.querySelector<HTMLElement>(`[data-medley="${CSS.escape(medleyId(chain))}"]`);
@@ -252,14 +302,15 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
     card.querySelector('[data-remove]')?.addEventListener('click', () => store(null, 'Removed. The separate songs play back to back.'));
   }
 
-  function update(songs: readonly Song[]): void {
+  function update(songs: readonly Song[], later: readonly Song[] = []): void {
     void loaded.then(() => {
+      titles = new Map([...songs, ...later].map((song) => [song.id, song.title || 'Untitled']));
       const found = new Map<string, Song[]>();
       for (const song of songs) {
         const chain = chainFor(songs, song.id);
         if (chain) found.set(medleyId(chain), chain);
       }
-      const signature = JSON.stringify([...found.values()].map((chain) => chain.map((song) => [song.id, song.title])));
+      const signature = JSON.stringify([[...found.values()].map((chain) => chain.map((song) => [song.id, song.title])), [...titles]]);
       if (signature === shown) return;
       shown = signature;
       chains = [...found.values()];
@@ -268,5 +319,5 @@ export function createMedleyPanel(password: () => string): { element: HTMLElemen
     });
   }
 
-  return { element, update };
+  return { element, update, recordings: () => saved };
 }

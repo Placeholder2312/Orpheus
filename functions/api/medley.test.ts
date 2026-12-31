@@ -44,4 +44,12 @@ describe('joined recording', () => {
     expect((await put(env, { id: 'a+z', audio }, admin)).status).toBe(404);
     expect((await put(env, { id: 'a+b', audio: { ...audio, marks: [{ start: 8, next: 30 }] } }, admin)).status).toBe(400);
   });
+
+  it('can remove a kept recording after one of its songs has gone', async () => {
+    const { data, env } = fakeEnv();
+    await put(env, { id: 'a+b', audio }, admin);
+    data['set.json'] = JSON.stringify({ version: 2, songs: [{ id: 'a' }] });
+    expect((await put(env, { id: 'a+b', audio }, admin)).status).toBe(404);
+    expect((await put(env, { id: 'a+b', audio: null }, admin)).status).toBe(200);
+  });
 });
