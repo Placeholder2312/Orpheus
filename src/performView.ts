@@ -668,6 +668,8 @@ export function mountPerform(root: HTMLElement): () => void {
           }, 45000);
         }
         if (state === 'ended') songEnded();
+        // a linked song follows with no pause, so it is made ready while this one plays
+        if (state === 'playing') readyLinked();
         if (state === 'error') {
           showNotice(`Couldn't play ${song.title || 'this song'}. Moving on.`);
           skipTimer = window.setTimeout(() => songEnded(), 2500);
@@ -708,6 +710,15 @@ export function mountPerform(root: HTMLElement): () => void {
     setLevels(created, song, 1);
     created.setShift(baseShift(song));
     return created;
+  }
+
+  function readyLinked(): void {
+    const next = songs()[index + 1];
+    const song = songs()[index];
+    if (!next || !song?.transition || song.breakAfter || staged?.index === index + 1) return;
+    staged?.player.destroy();
+    staged = { index: index + 1, player: makePlayer(next) };
+    void staged.player.preload(loaders(next));
   }
 
   /** The song's mix, scaled down to fade out where a trim cuts it. */
