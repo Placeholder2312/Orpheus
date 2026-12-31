@@ -143,7 +143,7 @@ export function mostly(heard: Heard, from: number, to: number, end: number): str
 
 /**
  * Bars of `meter` beats from the bar start times (the last time closes the last bar). A beat holds a
- * chord name where the chord changes and at the start of the last bar, else ''.
+ * chord name where it changes and repeats it at each bar start; '' means no new chord was detected.
  */
 export function heardBars(heard: Heard, times: number[], meter: number, end: number): string[][] {
   const chords: string[] = [];
@@ -163,9 +163,8 @@ export function heardBars(heard: Heard, times: number[], meter: number, end: num
   return Array.from({ length: chords.length / meter }, (_, bar) =>
     Array.from({ length: meter }, (_, i) => {
       const chord = chords[bar * meter + i];
-      // the last bar always names its chord, so that saving does not drop the bars that only hold it
-      const last = i === 0 && bar === chords.length / meter - 1;
-      if (!chord || (chord === playing && !last)) return '';
+      // Repeat a sustained chord at every bar line; otherwise whole bars look falsely empty.
+      if (!chord || (chord === playing && i !== 0)) return '';
       playing = chord;
       return chord;
     }),

@@ -24,13 +24,21 @@ describe('addOdds', () => {
 });
 
 describe('heardBars', () => {
-  it('puts each change on its beat and names nothing twice', () => {
+  it('puts each change on its beat and repeats the chord at every bar start', () => {
     const heard: Heard = [[0, 'Em'], [2, 'C'], [5, 'D']];
     expect(heardBars(heard, bars, 4, 8)).toEqual([
       ['Em', '', '', ''],
       ['C', '', '', ''],
-      ['', '', 'D', ''],
+      ['C', '', 'D', ''],
       ['D', '', '', ''],
+    ]);
+  });
+  it('labels every bar when one chord continues through the song', () => {
+    expect(heardBars([[0, 'G']], bars, 4, 8)).toEqual([
+      ['G', '', '', ''],
+      ['G', '', '', ''],
+      ['G', '', '', ''],
+      ['G', '', '', ''],
     ]);
   });
   it('moves a change that is one beat off a bar line onto it, and drops a one-beat blip', () => {

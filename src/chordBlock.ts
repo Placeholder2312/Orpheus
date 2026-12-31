@@ -6,7 +6,6 @@ import {
   chordsText,
   METERS,
   moveSheet,
-  segmentsOf,
   songChords,
   STRUM_PRESETS,
   withMeter,
@@ -138,20 +137,25 @@ export function chordViewHtml(sheet: Sheet, songId: string, fold = false): strin
         `<button type="button" class="shape" data-shape="${esc(d.name)}" aria-expanded="false" title="Change the ${esc(d.name)} shape"><span class="shape-name">${esc(d.name)}</span>${d.svg}</button>`,
     )
     .join("");
-  const segments = segmentsOf(sheet.bars);
+  let playing = "";
   const grid = partsHtml(
     sheet.bars,
     (bar) => `<div class="part-name">${esc(bar.label)}</div>`,
-    // A chord carried over from the bar before keeps its space but is not named again.
-    (i) =>
-      !sheet.bars[i].beats.some(Boolean)
-        ? `<span class="seg" style="grid-column:span ${sheet.bars[i].beats.length}">-</span>` // no guitar here
-        : segments[i]
-            .map(
-              (s) =>
-                `<span class="seg${s.name.length > 2 * s.beats ? " long" : ""}" style="grid-column:span ${s.beats}">${s.held ? "" : esc(s.name)}</span>`,
-            )
-            .join(""),
+    (i) => {
+      const beats = sheet.bars[i].beats;
+      // A fully empty bar has no detected chord; keep its marker to the first beat.
+      if (!beats.some(Boolean)) {
+        playing = "";
+        return beats.map((_, beat) => `<span class="seg">${beat === 0 ? "-" : ""}</span>`).join("");
+      }
+      // One equal-width cell per beat; repeat the current chord at every bar start.
+      return beats.map((chord, beat) => {
+        const changed = !!chord && chord !== playing;
+        if (chord) playing = chord;
+        const name = beat === 0 ? chord || playing : changed ? chord : "";
+        return `<span class="seg${name.length > 2 ? " long" : ""}">${esc(name)}</span>`;
+      }).join("");
+    },
   );
   const full = fold && grid ? `<details class="full-grid"><summary>${icon(icons.down, 16)} <span>Bars</span></summary>${grid}</details>` : grid;
   // The few chords the song uses, readable at a glance; the same line heads the chord sheet.
