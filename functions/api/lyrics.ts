@@ -1,4 +1,4 @@
-import { json, MAX_LYRICS, readCommunity, readLyricsOverrides, storageWriteError, LYRICS_KEY, type ApiSet, type Env } from '../_lib/shared';
+import { json, MAX_LYRICS, readCommunity, readLyricsOverrides, storageWriteError, writeSharedRecord, type ApiSet, type Env } from '../_lib/shared';
 
 /** Singers edit lyrics from the song page. No password: the lyrics are shared by everyone who has the app. */
 export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
@@ -22,21 +22,19 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
     return json({ error: `Lyrics are too long (${MAX_LYRICS.toLocaleString('en-US')} characters max).` }, 413);
   }
 
-  const raw = await env.STORE.get('set.json');
-  let known = false;
   try {
-    const set = raw ? (JSON.parse(raw) as ApiSet) : null;
-    known = Boolean(set && Array.isArray(set.songs) && [...set.songs, ...(set.later ?? [])].some((song) => (song as { id?: unknown }).id === body.id));
-  } catch {
-    known = false;
-  }
-  if (!known) known = (await readCommunity(env)).some((song) => song.id === body.id);
-  if (!known) return json({ error: 'That song does not exist.' }, 404);
-
-  const overrides = await readLyricsOverrides(env);
-  overrides[body.id] = { text, updated: Date.now() };
-  try {
-    await env.STORE.put(LYRICS_KEY, JSON.stringify(overrides));
+    const raw = await env.STORE.get('set.json');
+    let known = false;
+    try {
+      const set = raw ? (JSON.parse(raw) as ApiSet) : null;
+      known = Boolean(set && Array.isArray(set.songs) && [...set.songs, ...(set.later ?? [])].some((song) => (song as { id?: unknown }).id === body.id));
+    } catch {
+      known = false;
+    }
+    if (!known) known = (await readCommunity(env)).some((song) => song.id === body.id);
+    if (!known) return json({ error: 'That song does not exist.' }, 404);
+    await readLyricsOverrides(env, true, [body.id]);
+    await writeSharedRecord(env, 'lyrics', body.id, { text, updated: Date.now() });
   } catch (error) {
     return json({ error: storageWriteError(error) }, 503);
   }

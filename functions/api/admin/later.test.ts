@@ -7,7 +7,7 @@ const song = { id: 'a', title: 'A', singers: [], tonic: null, mode: null, instru
 describe('save for later', () => {
   it('keeps a hidden song and its files, even when an older dashboard saves', async () => {
     const store = new Map<string, string>();
-    const env = { ADMIN_PASSWORD: 'pw', STORE: { get: async (k: string) => store.get(k) ?? null, put: async (k: string, v: string) => void store.set(k, v) } };
+    const env = { ADMIN_PASSWORD: 'pw', STORE: { get: async (k: string) => store.get(k) ?? null, put: async (k: string, v: string) => void store.set(k, v), list: async ({ prefix }: { prefix: string }) => ({ keys: [...store.keys()].filter((key) => key.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) } };
     const put = (body: object) =>
       onRequestPut({ env, request: new Request('https://x/api/admin/set', { method: 'PUT', headers: { Authorization: 'Bearer pw' }, body: JSON.stringify({ accidentals: 'sharp', ...body }) }) } as never);
     await put({ songs: [song] });
@@ -25,7 +25,7 @@ describe('joined recordings', () => {
       'set.json': JSON.stringify({ version: 1, songs: [{ id: 'a' }] }),
       'medleys.json': JSON.stringify({ 'a+b': { audio: { vocals: 'audio/joined.mp3', duration: 20, marks: [{ start: 8, next: 12 }] } } }),
     };
-    const env = { STORE: { get: async (k: string) => data[k] ?? null } };
+    const env = { STORE: { get: async (k: string) => data[k] ?? null, list: async ({ prefix }: { prefix: string }) => ({ keys: Object.keys(data).filter((key) => key.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) } };
     expect(await usedAudio(env as never)).toContain('audio/joined.mp3');
   });
 });

@@ -1,4 +1,4 @@
-import { ANALYSIS_KEY, json, readAnalysis, readCommunity, storageWriteError, type ApiSet, type Env } from '../_lib/shared';
+import { json, readAnalysis, readCommunity, storageWriteError, writeSharedRecord, type ApiSet, type Env } from '../_lib/shared';
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -41,22 +41,24 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
     entries.push([item.id as string, entry]);
   }
 
-  const known = new Set<unknown>();
   try {
-    const set = JSON.parse((await env.STORE.get('set.json')) ?? 'null') as ApiSet | null;
-    for (const song of [...(set?.songs ?? []), ...(set?.later ?? [])]) known.add((song as { id?: unknown }).id);
-  } catch {
-    // only community songs can be checked
-  }
-  if (entries.some(([id]) => !known.has(id))) for (const song of await readCommunity(env)) known.add(song.id);
-  // a Mashup's id is its songs' ids joined with "+"
-  const exists = (id: string): boolean => known.has(id) || (id.includes('+') && id.split('+').every((part) => known.has(part)));
-  if (entries.some(([id]) => !exists(id))) return json({ error: 'That song does not exist.' }, 404);
+    const known = new Set<unknown>();
+    try {
+      const set = JSON.parse((await env.STORE.get('set.json')) ?? 'null') as ApiSet | null;
+      for (const song of [...(set?.songs ?? []), ...(set?.later ?? [])]) known.add((song as { id?: unknown }).id);
+    } catch {
+      // only community songs can be checked
+    }
+    if (entries.some(([id]) => !known.has(id))) for (const song of await readCommunity(env)) known.add(song.id);
+    // a Mashup's id is its songs' ids joined with "+"
+    const exists = (id: string): boolean => known.has(id) || (id.includes('+') && id.split('+').every((part) => known.has(part)));
+    if (entries.some(([id]) => !exists(id))) return json({ error: 'That song does not exist.' }, 404);
 
-  const all = await readAnalysis(env);
-  for (const [id, entry] of entries) all[id] = (batch ? { ...all[id], ...entry } : entry) as (typeof all)[string];
-  try {
-    await env.STORE.put(ANALYSIS_KEY, JSON.stringify(all));
+    const all = await readAnalysis(env, true, entries.map(([id]) => id));
+    for (const [id, entry] of entries) {
+      const value = (batch ? { ...all[id], ...entry } : entry) as (typeof all)[string];
+      await writeSharedRecord(env, 'analysis', id, value);
+    }
   } catch (error) {
     return json({ error: storageWriteError(error) }, 503);
   }

@@ -1,4 +1,4 @@
-import { json, MARKERS_KEY, MAX_MARKERS, readCommunity, readMarkers, storageWriteError, type ApiSet, type Env } from '../_lib/shared';
+import { deleteSharedRecord, json, MAX_MARKERS, readCommunity, readMarkers, storageWriteError, writeSharedRecord, type ApiSet, type Env } from '../_lib/shared';
 
 /** Markers are placed on the song page by anyone, like chords. The list sent replaces the song's markers. */
 export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
@@ -18,21 +18,19 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
     .map((t) => Math.round(t * 10) / 10);
   const markers = [...new Set(times)].sort((a, b) => a - b).slice(0, MAX_MARKERS).map((t) => ({ t }));
 
-  let known = false;
   try {
-    const set = JSON.parse((await env.STORE.get('set.json')) ?? 'null') as ApiSet | null;
-    known = Boolean(set && [...set.songs, ...(set.later ?? [])].some((song) => (song as { id?: unknown }).id === body.id));
-  } catch {
-    known = false;
-  }
-  if (!known) known = (await readCommunity(env)).some((song) => song.id === body.id);
-  if (!known) return json({ error: 'That song does not exist.' }, 404);
-
-  const all = await readMarkers(env);
-  if (markers.length) all[body.id] = markers;
-  else delete all[body.id];
-  try {
-    await env.STORE.put(MARKERS_KEY, JSON.stringify(all));
+    let known = false;
+    try {
+      const set = JSON.parse((await env.STORE.get('set.json')) ?? 'null') as ApiSet | null;
+      known = Boolean(set && [...set.songs, ...(set.later ?? [])].some((song) => (song as { id?: unknown }).id === body.id));
+    } catch {
+      known = false;
+    }
+    if (!known) known = (await readCommunity(env)).some((song) => song.id === body.id);
+    if (!known) return json({ error: 'That song does not exist.' }, 404);
+    await readMarkers(env, true, [body.id]);
+    if (markers.length) await writeSharedRecord(env, 'markers', body.id, markers);
+    else await deleteSharedRecord(env, 'markers', body.id);
   } catch (error) {
     return json({ error: storageWriteError(error) }, 503);
   }

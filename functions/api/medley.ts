@@ -1,4 +1,4 @@
-import { json, readMedleys, requireAdmin, storageWriteError, MEDLEYS_KEY, type ApiSet, type Env, type StoredMedley } from '../_lib/shared';
+import { deleteSharedRecord, json, readMedleys, requireAdmin, storageWriteError, writeSharedRecord, type ApiSet, type Env, type StoredMedley } from '../_lib/shared';
 
 const AUDIO_KEY = /^audio\/[A-Za-z0-9_-]+\.mp3$/;
 
@@ -33,29 +33,30 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   }
   if (typeof body.id !== 'string') return json({ error: 'Needs a medley id.' }, 400);
   const ids = body.id.split('+');
-  let songIds: string[] = [];
   try {
-    const set = JSON.parse((await env.STORE.get('set.json')) ?? 'null') as ApiSet | null;
-    songIds = (set?.songs ?? []).map((song) => (song as { id: string }).id);
-  } catch {
-    songIds = [];
-  }
-  const medleys = await readMedleys(env);
-  // a kept recording can be removed after one of its songs has gone
-  const removingKept = body.audio === null && Object.hasOwn(medleys, body.id);
-  if (!removingKept && (ids.length < 2 || !ids.every((id) => songIds.includes(id)))) return json({ error: 'Those songs do not exist.' }, 404);
+    let songIds: string[] = [];
+    try {
+      const set = JSON.parse((await env.STORE.get('set.json')) ?? 'null') as ApiSet | null;
+      songIds = (set?.songs ?? []).map((song) => (song as { id: string }).id);
+    } catch {
+      songIds = [];
+    }
+    const medleys = await readMedleys(env, true, [body.id]);
+    // a kept recording can be removed after one of its songs has gone
+    const removingKept = body.audio === null && Object.hasOwn(medleys, body.id);
+    if (!removingKept && (ids.length < 2 || !ids.every((id) => songIds.includes(id)))) return json({ error: 'Those songs do not exist.' }, 404);
 
-  const medley: StoredMedley = {};
-  if (body.audio !== null) {
-    const audio = cleanAudio(body.audio);
-    if (!audio) return json({ error: 'The joined recording or its marks are not valid.' }, 400);
-    medley.audio = audio;
-  }
-  medleys[body.id] = medley;
-  try {
-    await env.STORE.put(MEDLEYS_KEY, JSON.stringify(medleys));
+    const medley: StoredMedley = {};
+    if (body.audio !== null) {
+      const audio = cleanAudio(body.audio);
+      if (!audio) return json({ error: 'The joined recording or its marks are not valid.' }, 400);
+      medley.audio = audio;
+      await writeSharedRecord(env, 'medleys', body.id, medley);
+    } else {
+      await deleteSharedRecord(env, 'medleys', body.id);
+    }
+    return json({ medley });
   } catch (error) {
     return json({ error: storageWriteError(error) }, 503);
   }
-  return json({ medley });
 };
