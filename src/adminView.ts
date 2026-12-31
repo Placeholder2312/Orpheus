@@ -6,6 +6,8 @@ import {
   fetchAudioBytes,
   getStoredPassword,
   loadSet,
+  readSavedSet,
+  saveSavedSet,
   putSet,
   removeCommunitySong,
   storePassword,
@@ -220,6 +222,8 @@ export function mountAdmin(root: HTMLElement): () => void {
   let loading = false;
   let loadError = "";
   let offlineCopy = false;
+  /** True once the set on screen has come from the server: the saved copy is for reading only. */
+  let verified = false;
   let error = "";
   let notice = "";
   let busy = false;
@@ -455,6 +459,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     if (fresh) {
       attachSetActions(fresh);
       bindDetectActions(fresh);
+      lockUnverified();
     }
   }
 
@@ -691,6 +696,7 @@ export function mountAdmin(root: HTMLElement): () => void {
   function render(): void {
     if (!alive) return;
     const status = `${offlineCopy ? `<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>Offline · showing your saved set. Connect to save changes.</span>${retryButton()}</div>` : ""}
+      ${!verified && !offlineCopy && set && !loading ? `<div class="checking muted small" role="status">Checking for changes…</div>` : ""}
       ${loadError ? `<div class="error">${icon(icons.alert, 16)} ${esc(loadError)}</div>` : ""}`;
     let body = "";
     if (loading)
@@ -709,6 +715,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       if (!alive || latest.offline) return;
       set = latest.set;
       offlineCopy = false;
+      verified = true;
       render();
     });
 
@@ -727,6 +734,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       binPanel.refresh();
     }
     bindDetectActions(root);
+    lockUnverified();
   }
 
   const memberOf = (current: OrpheusSet, id: string): boolean =>
@@ -1106,7 +1114,10 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   async function reload(): Promise<void> {
     const token = ++loadToken;
-    loading = true;
+    const saved = readSavedSet();
+    set = saved ?? set;
+    verified = false;
+    loading = !set;
     loadError = "";
     offlineCopy = false;
     error = "";
@@ -1116,10 +1127,22 @@ export function mountAdmin(root: HTMLElement): () => void {
     if (!alive || token !== loadToken) return;
     set = result.set;
     loading = false;
-    if (result.offline) {
-      offlineCopy = true;
-    }
+    offlineCopy = result.offline;
+    verified = !result.offline;
     render();
+  }
+
+  /** Until the set is confirmed, looking around works and nothing can be changed. */
+  function lockUnverified(): void {
+    medleyPanel.element.inert = !verified;
+    binPanel.element.inert = !verified;
+    if (verified) return;
+    const reading = new Set(["tab", "toggle-song"]);
+    root
+      .querySelectorAll<HTMLElement>(".admin-page [data-action], .admin-page [data-drag], .admin-page [data-break-label], .admin-page #a4-input")
+      .forEach((el) => {
+        if (!reading.has(el.dataset.action ?? "")) (el as HTMLButtonElement | HTMLInputElement).disabled = true;
+      });
   }
 
   /** Drag a block by its handle (mouse, touch or pen), or move it with the arrow keys. A Mashup moves as one. */
@@ -1656,7 +1679,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     successMessage: string,
     after?: () => void,
   ): Promise<void> {
-    if (busy) return;
+    if (busy || !verified) return;
     if (!password) {
       error = "Enter the admin password first.";
       render();
@@ -1679,6 +1702,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         analysis: next.analysis,
         crops: next.crops,
       };
+      saveSavedSet(set);
       after?.();
       notice = `${successMessage} Live now (version ${saved.version}).`;
     } catch (caught) {
