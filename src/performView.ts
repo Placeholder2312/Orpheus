@@ -439,7 +439,7 @@ export function mountPerform(root: HTMLElement): () => void {
     bar.classList.add('now');
     const box = bar.getBoundingClientRect();
     const view = panel.getBoundingClientRect();
-    panel.scrollBy({ top: box.top + box.height / 2 - (view.top + view.height / 2), behavior: 'smooth' });
+    panel.scrollBy({ top: box.top + box.height / 2 - (view.top + view.height / 3), behavior: 'smooth' });
   }
 
   function renderLive(): void {

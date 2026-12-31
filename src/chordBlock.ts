@@ -128,7 +128,7 @@ function partsHtml(
   return bars.length ? `${out}</div>` : "";
 }
 
-/** `fold` puts the bar grid in a section that starts closed. `extras` (the Diagrams and Strumming buttons) sit just above it. */
+/** `fold` puts the bar grid in a section that starts closed. `extras` (the Diagrams and Strumming buttons) sit above what they show, ahead of the grid. */
 export function chordViewHtml(sheet: Sheet, songId: string, fold = false, extras = ''): string {
   const shapes = songChords(sheet)
     .map((name) => ({ name, svg: diagramSvg(name, pickedShape(songId, name)) }))
@@ -149,14 +149,18 @@ export function chordViewHtml(sheet: Sheet, songId: string, fold = false, extras
         : segments[i]
             .map(
               (s) =>
-                `<span class="seg${s.name.length > 2 * s.beats ? " long" : ""}" style="grid-column:span ${s.beats}">${s.held ? "" : esc(s.name)}</span>`,
+                // --part and --chars let the name be set as large as its share of the bar allows
+                `<span class="seg" style="grid-column:span ${s.beats};--part:${s.beats / sheet.bars[i].beats.length};--chars:${Math.max(2, s.name.length + 0.6 * (s.name.split("m").length - 1))}">${s.held ? "" : esc(s.name)}</span>`,
             )
             .join(""),
   );
   const full = fold && grid ? `<details class="full-grid"><summary>${icon(icons.down, 16)} <span>Bars</span></summary>${grid}</details>` : grid;
   // The few chords the song uses, readable at a glance; the same line heads the chord sheet.
   const essentials = fold && sheet.bars.length ? `<p class="sheet-essentials">${songChords(sheet).map(esc).join(" &nbsp; ")}</p>` : "";
-  return `${essentials}${sheet.strum ? `<div class="strum-main">${strumHtml(sheet.strum)}</div>` : ""}${shapes ? `<div class="shapes">${shapes}<div class="shape-choices" hidden></div></div>` : ""}${extras}${full}`;
+  const strum = sheet.strum ? `<div class="strum-main">${strumHtml(sheet.strum)}</div>` : "";
+  const diagrams = shapes ? `<div class="shapes">${shapes}<div class="shape-choices" hidden></div></div>` : "";
+  const content = `${essentials}${strum}${diagrams}${full}`;
+  return content && `${essentials}${extras}${strum}${diagrams}${full}`;
 }
 
 /** Tap a diagram to see other places to hold that chord; the one chosen stays for this song. */
@@ -237,14 +241,13 @@ export function mountChordBlock(
     const { sheet: saved, tonic, heard } = written();
     const capo = phoneCapo(song.id, saved.capo);
     const shown = atCapo(saved, capo, keySteps(tonic, shift), flats);
-    const view = chordViewHtml(shown, song.id, true);
+    const view = chordViewHtml(shown, song.id, true, extrasHtml());
     // Chords only heard so far are not saved yet: the button says what is left to do, and Auto fill has nothing to add.
     const action = !view ? "Add chords" : heard ? "Check and save" : "Edit chords";
     const fill = detect && !heard
       ? `<button type="button" class="lyrics-edit-btn" data-chords="auto"${detecting ? " disabled" : ""}>${icon(detecting ? icons.loader : icons.listen, 14)} <span>Auto fill</span></button>`
       : "";
     el.innerHTML = `${heading}${view ? capoHtml(capo) + view : '<p class="muted small">No chords yet.</p>'}
-      ${view ? extrasHtml() : ""}
       <div class="lyrics-head">${fill}<button type="button" class="lyrics-edit-btn" data-chords="edit">${icon(icons.edit, 14)} <span>${action}</span></button></div>`;
     el.querySelector('[data-chords="edit"]')?.addEventListener("click", () =>
       edit(),

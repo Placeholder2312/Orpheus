@@ -3294,7 +3294,7 @@ textarea::placeholder {
 .chord-extras {
   display: flex;
   gap: 6px;
-  margin-right: auto;
+  margin: 8px auto 8px 0;
 }
 
 .chord-extras button {
@@ -3404,6 +3404,7 @@ textarea::placeholder {
   padding: 1px;
   border-radius: 8px;
   background: var(--border);
+  container-type: inline-size; /* chord names are sized from the bar's width */
 }
 
 .meter-3 .bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -3425,21 +3426,17 @@ textarea::placeholder {
   display: flex;
   align-items: center;
   min-width: 0;
-  min-height: 48px;
+  min-height: 60px;
   overflow: hidden;
-  padding: 0 2px 0 4px;
+  padding: 0 2px 0 5px;
   border: 0;
   border-radius: 6px;
   background: var(--panel-2);
   color: var(--text);
-  font-size: 16px;
+  /* read at arm's length while playing; a name with little room shrinks so the bar keeps its width */
+  font-size: clamp(12px, calc((100cqw * var(--part, 1) - 8px) / (var(--chars, 2) * 0.72)), 28px);
   font-weight: 800;
   white-space: nowrap;
-}
-
-/* A name too long for its beats is set smaller so the bar keeps its width. */
-.bar .seg.long {
-  font-size: 12px;
 }
 
 .bar button.seg {
@@ -3795,6 +3792,10 @@ textarea::placeholder {
   background: var(--accent);
 }
 
+.bar.now span.seg {
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel-2));
+}
+
 .bar.now::after {
   content: '';
   position: absolute;
@@ -4135,10 +4136,6 @@ body:has(.float-player.on) .page {
 
 .full-grid[open] > summary .icon {
   transform: rotate(180deg);
-}
-
-.chord-block > .chord-extras {
-  margin-top: 12px;
 }
 
 .timing {
