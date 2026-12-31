@@ -746,7 +746,7 @@ export function mountAdmin(root: HTMLElement): () => void {
   /** The setlist as blocks: a song, or a Mashup with its members, with a gap row between blocks. */
   function blocksHtml(current: OrpheusSet, blocks: Block[]): string {
     const insertButton = (gap: number): string =>
-      `<button type="button" class="mashup-link insert-btn" data-action="insert" data-gap="${gap}" ${busy ? "disabled" : ""}>${icon(icons.plus, 16)}<span>Insert here</span></button>`;
+      `<button type="button" class="mashup-link insert-btn" data-action="insert" data-gap="${gap}" aria-label="Insert a song here" title="Insert a song here" ${busy ? "disabled" : ""}>${icon(icons.plus, 18)}</button>`;
     let number = 0;
     let out = blocks.length ? `<li class="link-row gap-row">${insertButton(0)}</li>` : "";
     blocks.forEach((block, b) => {

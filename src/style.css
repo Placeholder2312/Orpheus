@@ -5014,3 +5014,28 @@ body:has(.float-player.on) .page {
   gap: 8px;
   margin-top: 6px;
 }
+
+/* Quieter setlist gaps: a plain + to insert, and Mashup and Break as light text buttons until switched on */
+.gap-row::before {
+  display: none;
+}
+.gap-row .insert-btn {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 999px;
+  justify-content: center;
+}
+.gap-row .mashup-link:not(.on) {
+  background: none;
+  border-color: transparent;
+  color: var(--muted);
+}
+.gap-row .break-label {
+  margin-top: 0;
+}
+.mashup-foot .btn {
+  background: none;
+  border-color: transparent;
+  color: var(--muted);
+}
