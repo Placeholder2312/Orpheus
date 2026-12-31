@@ -1,7 +1,9 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { cutPiece } from './medleyAudio';
-import { buildMedley } from './medleyView';
+import { buildMedley, medleyLoaders } from './medleyView';
 import type { OrpheusSet, Song } from './types';
+
+vi.mock('./data', () => ({ fetchAudioBytes: async () => Promise.reject(new Error('Could not load audio (404).')) }));
 
 const RATE = 1000;
 /** Ten seconds in which each sample says which second it belongs to. */
@@ -42,5 +44,13 @@ describe('a Mashup without a joined recording', () => {
     const medley = buildMedley(set, 'b')!;
     expect(medley.duration).toBe(60 + 50 + 100);
     expect(medley.marks.map((mark) => mark.next)).toEqual([60, 110]);
+  });
+
+  it('names the song whose audio is missing instead of waiting for it', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+    const song = (id: string, more: Partial<Song> = {}) => ({ id, title: id, singers: [], vocals: `${id}-v`, guitar: '', instrumental: '', duration: 100, tonic: null, audioTonic: null, ...more }) as Song;
+    const set = { songs: [song('a', { transition: true }), song('b')] } as unknown as OrpheusSet;
+    const load = medleyLoaders(buildMedley(set, 'a')!, () => undefined);
+    await expect(load.vocals!()).rejects.toThrow('a: Could not load audio (404).');
   });
 });
