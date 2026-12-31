@@ -128,8 +128,8 @@ function partsHtml(
   return bars.length ? `${out}</div>` : "";
 }
 
-/** `fold` puts the bar grid in a section that starts closed. */
-export function chordViewHtml(sheet: Sheet, songId: string, fold = false): string {
+/** `fold` puts the bar grid in a section that starts closed. `extras` (the Diagrams and Strumming buttons) sit just above it. */
+export function chordViewHtml(sheet: Sheet, songId: string, fold = false, extras = ''): string {
   const shapes = songChords(sheet)
     .map((name) => ({ name, svg: diagramSvg(name, pickedShape(songId, name)) }))
     .filter((d) => d.svg)
@@ -156,7 +156,7 @@ export function chordViewHtml(sheet: Sheet, songId: string, fold = false): strin
   const full = fold && grid ? `<details class="full-grid"><summary>${icon(icons.down, 16)} <span>Bars</span></summary>${grid}</details>` : grid;
   // The few chords the song uses, readable at a glance; the same line heads the chord sheet.
   const essentials = fold && sheet.bars.length ? `<p class="sheet-essentials">${songChords(sheet).map(esc).join(" &nbsp; ")}</p>` : "";
-  return `${essentials}${sheet.strum ? `<div class="strum-main">${strumHtml(sheet.strum)}</div>` : ""}${shapes ? `<div class="shapes">${shapes}<div class="shape-choices" hidden></div></div>` : ""}${full}`;
+  return `${essentials}${sheet.strum ? `<div class="strum-main">${strumHtml(sheet.strum)}</div>` : ""}${shapes ? `<div class="shapes">${shapes}<div class="shape-choices" hidden></div></div>` : ""}${extras}${full}`;
 }
 
 /** Tap a diagram to see other places to hold that chord; the one chosen stays for this song. */

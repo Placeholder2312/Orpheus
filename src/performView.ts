@@ -411,7 +411,7 @@ export function mountPerform(root: HTMLElement): () => void {
     const panel = document.createElement('aside');
     panel.className = 'stage-chords';
     panel.setAttribute('aria-label', 'Chords');
-    panel.innerHTML = `${capo ? `<p class="muted small">Capo ${capo}</p>` : ''}${chordViewHtml(shown, song.id, true)}${extrasHtml()}`;
+    panel.innerHTML = `${capo ? `<p class="muted small">Capo ${capo}</p>` : ''}${chordViewHtml(shown, song.id, true, extrasHtml())}`;
     root.querySelector('.stage-live')?.append(panel);
     const bars = panel.querySelector<HTMLDetailsElement>('.full-grid');
     if (bars) bars.open = true;
