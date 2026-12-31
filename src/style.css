@@ -3835,49 +3835,48 @@ textarea::placeholder {
   border-left: 2px solid var(--muted);
 }
 
-.strip-cell {
-  flex: none;
+/* the boxes, and the white one that stays over the beat being played */
+.strip-cell,
+.strip-head {
   width: 44px;
   height: 44px;
-  min-height: 0;
-  padding: 0;
-  border: 0;
   border-radius: 3px;
-  background: var(--panel-2);
-  color: var(--text);
   font-size: 17px;
   font-weight: 800;
   white-space: nowrap;
   overflow: hidden;
 }
 
-.strip-cell.long {
-  font-size: 13px;
-  letter-spacing: -0.02em;
+.strip-cell {
+  flex: none;
+  min-width: 0; /* the app's buttons are wider, which would leave a sliver beside the white box */
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: var(--panel-2);
+  color: var(--text);
 }
 
 .strip-head {
   position: absolute;
   top: 0;
-  left: 0;
+  left: 6px; /* where the first box starts: the bar line and its padding */
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 3px;
   background: var(--text);
   color: var(--bg);
-  font-size: 17px;
-  font-weight: 800;
-  white-space: nowrap;
-  overflow: hidden;
   pointer-events: none;
 }
 
-.strip-head.long {
+:is(.strip-cell, .strip-head)[data-size='s'] {
   font-size: 13px;
   letter-spacing: -0.02em;
+}
+
+:is(.strip-cell, .strip-head)[data-size='xs'] {
+  font-size: 10px;
+  letter-spacing: -0.03em;
 }
 
 /* The song's timeline: waveform, a lane of marker pins, the seek bar, then the times. */

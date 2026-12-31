@@ -1,5 +1,6 @@
 // Guitar mode: the song as a row of beat boxes grouped in bars. The box being played is white and
-// stays on the left and names the chord sounding; other boxes name a chord only where it starts.
+// stays on the left and names the chord sounding ("-" when there is none); other boxes name a chord
+// only where it starts.
 import { barStart, type Grid } from "./beats";
 import type { Sheet } from "./chordModel";
 import { esc } from "./ui";
@@ -8,6 +9,27 @@ export interface Strip {
   show(sheet: Sheet | null, grid: Grid | null): void;
   tick(time: number): void;
   remove(): void;
+}
+
+/** Long chord names get smaller type so they stay inside their box. */
+const size = (name: string): string => (name.length > 5 ? "xs" : name.length > 3 ? "s" : "");
+
+function barsHtml(bars: string[][]): string {
+  let playing = "";
+  let n = 0;
+  return bars
+    .map((beats, i) => {
+      const silent = !beats.some(Boolean);
+      if (silent) playing = "";
+      const cells = beats.map((chord, j) => {
+        const name = silent ? (j === 0 ? "-" : "") : chord !== playing ? chord : "";
+        if (chord) playing = chord;
+        const what = silent ? ", no guitar" : name ? `, ${esc(name)}` : "";
+        return `<button type="button" class="strip-cell" data-size="${size(name)}" data-beat="${n++}" data-chord="${esc(playing || "-")}" aria-label="Bar ${i + 1} beat ${j + 1}${what}">${esc(name)}</button>`;
+      });
+      return `<div class="strip-bar">${cells.join("")}</div>`;
+    })
+    .join("");
 }
 
 export function mountStrip(
@@ -65,11 +87,12 @@ export function mountStrip(
       shownX = x;
       track.style.transform = `translate3d(${-x}px,0,0)`;
     }
-    const chord = beat < 0 ? "" : (cells[beat]?.dataset.chord ?? "");
+    // before the first beat the box names what the song opens with
+    const chord = cells[at]?.dataset.chord ?? "";
     if (chord !== shownChord) {
       shownChord = chord;
       head.textContent = chord;
-      head.classList.toggle("long", chord.length > 3);
+      head.dataset.size = size(chord);
     }
   }
 
@@ -95,35 +118,19 @@ export function mountStrip(
       }
       const meter = sheet.bars[0].beats.length;
       // Bars with no guitar, including the ones after the last chord, still get boxes so the count-in is visible.
-      const bars = [...sheet.bars.map((bar) => bar.beats)];
+      const bars = sheet.bars.map((bar) => bar.beats);
       while (bars.length < Math.min(400, grid.bars?.length ?? 0))
         bars.push(Array.from({ length: meter }, () => ""));
-      const next = bars.map((beats) => beats.join(",")).join("|");
-      times = [];
-      bars.forEach((_, i) => {
+      // each bar is split by its own number of beats, so one odd bar cannot push the rest out of step
+      times = bars.flatMap((beats, i) => {
         const from = barStart(grid, meter, i);
-        const beat = (barStart(grid, meter, i + 1) - from) / meter;
-        for (let j = 0; j < meter; j++) times.push(from + j * beat);
+        const beat = (barStart(grid, meter, i + 1) - from) / beats.length;
+        return beats.map((_, j) => from + j * beat);
       });
+      const next = bars.map((beats) => beats.join(",")).join("|");
       if (next !== signature) {
         signature = next;
-        let playing = "";
-        let n = 0;
-        track.innerHTML = bars
-          .map((list, i) => {
-            const empty = !list.some(Boolean);
-            const beats = list.map((chord, j) => {
-              if (empty) {
-                playing = "";
-                return `<button type="button" class="strip-cell" data-beat="${n++}" data-chord="-" aria-label="Bar ${i + 1} beat ${j + 1}, no guitar">${j === 0 ? '-' : ''}</button>`;
-              }
-              const name = chord && chord !== playing ? chord : "";
-              if (chord) playing = chord;
-              return `<button type="button" class="strip-cell${name.length > 3 ? " long" : ""}" data-beat="${n++}" data-chord="${esc(playing)}" aria-label="Bar ${i + 1} beat ${j + 1}${name ? `, ${esc(name)}` : ""}">${esc(name)}</button>`;
-            });
-            return `<div class="strip-bar">${beats.join("")}</div>`;
-          })
-          .join("");
+        track.innerHTML = barsHtml(bars);
         cells = [...track.querySelectorAll<HTMLElement>(".strip-cell")];
         current = -1;
         shownX = NaN;
