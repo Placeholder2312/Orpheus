@@ -1,12 +1,14 @@
-// Guitar mode: finds a song's beat and chords when asked, moves a line through the chord bars as it plays, and keeps the page on it.
+// Guitar mode: finds a song's beat and chords, moves a line through the chord bars as it plays, and keeps the page on it.
 import { canGenerate } from './guitar';
-import { barAt, barStart, detectGrid, gridFromModel, readGrid, rescaleBars, startHere, writeGrid, type Grid } from './beats';
+import { CHORD_SOURCE_RANK, gridMatchesAudio, heardMatchesAudio, heardPriority } from './analysisSchema';
+import { BEAT_MODEL, barAt, barStart, detectGrid, gridFromModel, readGrid, rescaleBars, startHere, writeGrid, type Grid } from './beats';
 import type { BeatMap } from './beatModel';
 import { readHeard, writeHeard } from './chordHeard';
 import type { Sheet } from './chordModel';
 import { mountStrip } from './chordStrip';
 import { stopAnalysis } from './analysisStop';
 import { esc, icon, icons } from './ui';
+import type { RubatoPass } from './rubatoPass';
 
 export interface Follow {
   /** `beat` is the recording to count beats on, `harmony` the ones to hear chords in. */
@@ -21,11 +23,15 @@ export interface Follow {
 
 interface Options {
   songId: string;
+  /** Which audio this song's analysis belongs to. */
+  signature?: string;
+  /** True when the song already has a saved chord sheet, so automatic work leaves it alone. */
+  manualSheet?: boolean;
   time: () => number;
   playing: () => boolean;
   seek: (time: number) => void;
-  /** The beat or the heard chords changed, so the page's chords may too. */
-  changed: () => void;
+  /** The beat or the heard chords changed, so the page's chords may too. `share` sends complete results to the server. */
+  changed: (share?: boolean) => void;
   /** Loads the recordings without playing them. */
   load: () => Promise<void>;
 }
@@ -33,7 +39,7 @@ interface Options {
 const WORKING = 'Working on the bars…';
 const HEARING = 'Listening for the chords…';
 
-export function mountFollow(card: HTMLElement, { songId, time, seek, changed, load }: Options): Follow {
+export function mountFollow(card: HTMLElement, { songId, signature, manualSheet, time, seek, changed, load }: Options): Follow {
   let grid = readGrid(songId);
   let buffer: AudioBuffer | null = null;
   let harmony: AudioBuffer[] = [];
@@ -51,6 +57,13 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
   let checked = 0;
   let running: Promise<void> | null = null;
   let runController: AbortController | null = null;
+  let allowRetry = true;
+  let audioVersion = 0;
+  let pass: RubatoPass | null = null;
+  let passToken = 0;
+  let autoToken = 0;
+  let autoActive = false;
+  let autoPromise: Promise<void> | null = null;
 
   const row = document.createElement('div');
   row.className = 'follow';
@@ -119,12 +132,13 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
     row.hidden = !text && !working;
     stateEl.innerHTML = working && status ? `${icon(icons.loader, 14)} ${esc(status)}` : esc(text);
     stopButton.hidden = !working;
-    againButton.hidden = working || (!text && !failure);
+    againButton.hidden = working || (!text && !failure) || !allowRetry;
     fileButton.hidden = failure === null || working;
-    const downloading = work === 'downloading' && progress >= 0;
-    progressEl.hidden = !downloading;
-    if (downloading) {
+    const showing = work !== 'idle' && progress >= 0;
+    progressEl.hidden = !showing;
+    if (showing) {
       const percent = Math.max(0, Math.min(100, Math.round(progress * 100)));
+      progressBar.setAttribute('aria-label', work === 'downloading' ? 'Model download' : 'Progress');
       progressBar.style.width = `${percent}%`;
       progressBar.setAttribute('aria-valuenow', String(percent));
     }
@@ -146,14 +160,214 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
     center();
   }
 
-  /** Hears the chords once per recording; what was heard is remembered on this phone. */
+  /** True once a beat grid that fits this recording is saved locally. */
+  function hasValidGrid(): boolean {
+    const stored = readGrid(songId);
+    return !!stored && gridMatchesAudio(stored, signature);
+  }
+
+  function cancelPass(): void {
+    passToken++;
+    const current = pass;
+    pass = null;
+    current?.cancel();
+  }
+
+  /** A completed Rubato or deep result for this recording means the fast pass can be skipped. */
+  function autoEligible(): boolean {
+    const heard = readHeard(songId);
+    if (!heard || !heardMatchesAudio(heard, signature)) return true;
+    if (heard.complete === false) return true;
+    return heardPriority(heard) < CHORD_SOURCE_RANK.rubato;
+  }
+
+  function stopAuto(reset = true): void {
+    const wasAuto = autoActive;
+    if (wasAuto) {
+      autoToken++;
+      autoActive = false;
+    }
+    autoPromise = null;
+    cancelPass();
+    if (wasAuto && reset && !gone) {
+      work = 'idle';
+      progress = -1;
+      status = '';
+      notice = '';
+      allowRetry = true;
+      paintRow();
+    }
+  }
+
+  function maybeAuto(): void {
+    if (gone || stopped || autoActive || running) return;
+    if (!canGenerate() || manualSheet || !signature || !autoEligible()) return;
+    autoActive = true;
+    const token = ++autoToken;
+    autoPromise = autoRun(token)
+      .catch(() => undefined)
+      .finally(() => {
+        if (token === autoToken) {
+          autoActive = false;
+          autoPromise = null;
+        }
+      });
+  }
+
+  /**
+   * Fast pass on a desktop: preloads audio, finds the quick grid, then streams the Rubato chord
+   * timeline into local storage. Never runs the accurate beat model and never touches saved chords.
+   */
+  async function autoRun(token: number): Promise<void> {
+    const live = (): boolean => !gone && !stopped && token === autoToken;
+    if (!autoEligible()) return;
+    let ready = false;
+    try {
+      const { rubatoStatus } = await import('./rubatoBundle');
+      ready = (await rubatoStatus()).state === 'ready';
+    } catch {
+      ready = false;
+    }
+    if (!live() || !ready) return;
+    work = 'working';
+    progress = -1;
+    status = HEARING;
+    notice = '';
+    allowRetry = true;
+    paintRow();
+    if (!buffer) {
+      await load();
+      if (!live()) return;
+      if (!buffer) {
+        work = 'idle';
+        status = 'The song is not loaded yet.';
+        paintRow();
+        return;
+      }
+    } else {
+      // Let the message paint before the quick grid keeps the page busy for a moment.
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+      if (!live()) return;
+    }
+    if (!buffer) return;
+    const beatMeter = meter();
+    let quick: Grid | null = null;
+    try {
+      quick = detectGrid(buffer, beatMeter);
+    } catch {
+      quick = null;
+    }
+    if (!live()) return;
+    if (quick) {
+      const saved = writeGrid(songId, { ...quick, meter: beatMeter, audioSignature: signature });
+      grid = readGrid(songId);
+      if (saved) changed(false);
+    } else {
+      // No usable quick grid: keep any existing grid and leave the heard timeline provisional.
+      grid = readGrid(songId);
+    }
+    if (!live()) return;
+    const buffers = harmony.length ? harmony : [buffer];
+    const audioSeconds = Math.max(...buffers.map((part) => part.duration));
+    const run = ++passToken;
+    let started: RubatoPass;
+    try {
+      const { startRubatoPass } = await import('./rubatoPass');
+      if (!live() || run !== passToken) return;
+      started = startRubatoPass({
+        buffers,
+        onReady() {
+          if (!live() || run !== passToken) return;
+          progress = 0;
+          paintRow();
+        },
+        onProgress(done) {
+          if (!live() || run !== passToken) return;
+          progress = Math.max(0, Math.min(1, done));
+          paintRow();
+        },
+        onCommitted(next) {
+          if (!live() || run !== passToken || !next.length) return;
+          const lastAt = next[next.length - 1][0];
+          const partial = Math.max(0.01, Math.min(audioSeconds, lastAt + 0.25));
+          const saved = writeHeard(songId, {
+            seconds: partial,
+            heard: next,
+            source: 'rubato',
+            model: 'v13',
+            audioSignature: signature,
+            complete: false,
+          });
+          if (saved) changed(false);
+        },
+      });
+    } catch {
+      if (!live()) return;
+      work = 'idle';
+      status = '';
+      notice = 'Could not hear the chords.';
+      allowRetry = false;
+      paintRow();
+      return;
+    }
+    pass = started;
+    const outcome = await started.promise;
+    if (!live() || run !== passToken) return;
+    pass = null;
+    work = 'idle';
+    progress = -1;
+    if (outcome.status === 'done') {
+      // Only a real grid makes the saved timeline a finished result.
+      const complete = hasValidGrid();
+      const saved = writeHeard(songId, {
+        seconds: outcome.seconds,
+        heard: outcome.heard,
+        source: 'rubato',
+        model: 'v13',
+        audioSignature: signature,
+        complete,
+      });
+      if (complete) {
+        status = '';
+        notice = '';
+        paintRow();
+        changed(saved);
+      } else {
+        status = '';
+        notice = 'No clear beat found';
+        paintRow();
+        changed(false);
+      }
+    } else if (outcome.status === 'error') {
+      status = '';
+      notice = 'Could not hear the chords.';
+      allowRetry = true;
+      paintRow();
+    }
+  }
+
+  /** Legacy fallback: hears the chords with BTC when the Rubato fast pass is not used. */
   async function listen(): Promise<void> {
     if (!harmony.length || stopped) return;
+    const version = audioVersion;
     const seconds = Math.max(...harmony.map((b) => b.duration));
     const known = readHeard(songId);
-    if (grid && known && Math.abs(known.seconds - seconds) < 0.5) return;
+    if (grid && known && Math.abs(known.seconds - seconds) < 0.5 && heardMatchesAudio(known, signature)) {
+      if (known.complete !== false && heardPriority(known) >= CHORD_SOURCE_RANK.btc) return;
+      // A provisional fast result whose grid has just been found is now a finished result.
+      if (known.complete === false && heardPriority(known) >= CHORD_SOURCE_RANK.rubato && hasValidGrid()) {
+        const saved = writeHeard(songId, { ...known, complete: true });
+        status = '';
+        paintRow();
+        if (saved) changed(true);
+        return;
+      }
+    }
     work = 'working';
+    progress = -1;
     status = HEARING;
+    notice = '';
+    allowRetry = true;
     paintRow();
     let result = null;
     try {
@@ -162,7 +376,7 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
     } catch {
       result = null;
     }
-    if (gone) return;
+    if (gone || version !== audioVersion) return;
     work = 'idle';
     if (stopped) {
       status = 'Stopped.';
@@ -170,20 +384,28 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
       return;
     }
     if (result) {
-      writeHeard(songId, { seconds, heard: result.heard });
-      // Where the beat model found no bars, the chord changes say where they are.
-      if (result.own && !grid?.bars) {
-        grid = { ...result.own, start: result.own.bars[0], meter: meter() };
-        writeGrid(songId, grid);
-      }
+      const complete = hasValidGrid();
+      const saved = writeHeard(songId, {
+        seconds,
+        heard: result.heard,
+        source: 'btc',
+        model: 'btc-majmin',
+        audioSignature: signature,
+        complete,
+      });
+      status = '';
+      paintRow();
+      if (saved) changed(complete);
+      return;
     }
-    status = result ? '' : 'Could not hear the chords.';
+    status = 'Could not hear the chords.';
     paintRow();
-    if (result) changed();
   }
 
   async function find(): Promise<void> {
     if (!buffer) return;
+    const version = audioVersion;
+    const beatMeter = meter();
     work = 'working';
     progress = -1;
     shownPercent = -1;
@@ -192,10 +414,10 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
     paintRow();
     // let the message show before the quick method keeps the page busy
     await new Promise((resolve) => window.setTimeout(resolve, 200));
-    if (stopped || gone) return;
+    if (stopped || gone || version !== audioVersion) return;
     let found: Grid | null = null;
     try {
-      found = detectGrid(buffer!, meter());
+      found = detectGrid(buffer!, beatMeter);
     } catch {
       found = null;
     }
@@ -208,7 +430,7 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
       map = await modelBeats(
         buffer!,
         (text) => {
-          if (stopped || gone) return;
+          if (stopped || gone || version !== audioVersion) return;
           if (text.startsWith('Getting')) {
             work = 'downloading';
             if (progress < 0) progress = 0;
@@ -223,7 +445,7 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
         {
           signal: abort.signal,
           onProgress: (loaded, total) => {
-            if (stopped || gone) return;
+            if (stopped || gone || version !== audioVersion) return;
             const fraction = total > 0 ? Math.max(0, Math.min(1, loaded / total)) : 0;
             const percent = Math.round(fraction * 100);
             progress = fraction;
@@ -243,13 +465,14 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
     } finally {
       if (runController === abort) runController = null;
     }
-    if (stopped || gone) return;
+    if (stopped || gone || abort.signal.aborted || version !== audioVersion) return;
     work = 'idle';
     progress = -1;
-    const fromModel = map ? gridFromModel(map, meter()) : null;
-    if (fromModel) found = fromModel;
-    grid = found;
-    if (grid) writeGrid(songId, grid);
+    const fromModel = map ? gridFromModel(map, beatMeter) : null;
+    if (fromModel) found = { ...fromModel, model: BEAT_MODEL };
+    const next: Grid | null = found ? { ...found, meter: found.meter ?? beatMeter, audioSignature: signature } : null;
+    if (next) writeGrid(songId, next);
+    grid = readGrid(songId) ?? next;
     if (failure) {
       notice = failure === 'download' ? 'The accurate model did not download.' : 'The accurate model file was not the right size.';
       if (map) notice += ' Using the small model.';
@@ -287,9 +510,9 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
       paintRow();
       return;
     }
-    writeGrid(songId, null);
+    if (readGrid(songId)?.by !== 'hand') writeGrid(songId, null);
     writeHeard(songId, null);
-    grid = null;
+    grid = readGrid(songId);
     changed();
     status = '';
     void detect();
@@ -302,9 +525,11 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
   });
 
   async function run(): Promise<void> {
+    stopAuto(true);
     stopped = false;
     failure = null;
     notice = '';
+    allowRetry = true;
     if (!buffer) {
       work = 'working';
       status = WORKING;
@@ -318,6 +543,7 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
         return;
       }
     }
+    grid = readGrid(songId);
     if (grid) {
       work = 'idle';
       status = '';
@@ -326,7 +552,10 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
     paintRow();
   }
 
-  const detect = (): Promise<void> => (running ??= run().finally(() => (running = null)));
+  const detect = (): Promise<void> => {
+    if (autoActive && autoPromise) return autoPromise;
+    return (running ??= run().finally(() => (running = null)));
+  };
 
   // Tap a chord in the grid to play from there.
   card.addEventListener('click', (event) => {
@@ -350,6 +579,7 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
     const action = (event.target as HTMLElement).closest<HTMLElement>('[data-f]')?.dataset.f;
     if (action === 'stop') {
       stopped = true;
+      stopAuto(false);
       runController?.abort();
       stopAnalysis();
       work = 'idle';
@@ -360,12 +590,14 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
       fileInput.click();
     } else if (action === 'again') {
       menu.open = false;
+      stopAuto(false);
       stopped = false;
       failure = null;
       notice = '';
-      writeGrid(songId, null);
+      allowRetry = true;
+      if (readGrid(songId)?.by !== 'hand') writeGrid(songId, null);
       writeHeard(songId, null);
-      grid = null;
+      grid = readGrid(songId);
       changed();
       void detect();
     } else if ((action === 'longer' || action === 'shorter') && grid) {
@@ -386,10 +618,33 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
   });
 
   paintRow();
+  maybeAuto();
   return {
     audio(next, parts) {
+      const same = buffer === next && harmony.length === parts.length && harmony.every((part, i) => part === parts[i]);
+      if (same) return;
+      const hadAudio = buffer !== null;
       buffer = next;
       harmony = parts;
+      if (!hadAudio) {
+        // First arrival of this recording: a waiting load or fast pass picks it up.
+        if (!autoActive && !running) maybeAuto();
+        return;
+      }
+      audioVersion++;
+      const wasAuto = autoActive;
+      stopAuto(true);
+      runController?.abort();
+      stopAnalysis();
+      if (!wasAuto && !gone) {
+        work = 'idle';
+        progress = -1;
+        status = '';
+        notice = '';
+        allowRetry = true;
+        paintRow();
+      }
+      if (!stopped && !gone && !running) maybeAuto();
     },
     detect,
     sheet(next) {
@@ -414,7 +669,10 @@ export function mountFollow(card: HTMLElement, { songId, time, seek, changed, lo
     },
     dispose() {
       gone = true;
+      stopAuto(false);
+      audioVersion++;
       runController?.abort();
+      stopAnalysis();
       window.removeEventListener('wheel', userScroll);
       window.removeEventListener('touchmove', userScroll);
       row.remove();

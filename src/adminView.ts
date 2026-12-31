@@ -686,6 +686,86 @@ export function mountAdmin(root: HTMLElement): () => void {
     })();
   }
 
+  function rubatoCardHtml(): string {
+    const phone = !canGenerate();
+    return `<section class="card" id="rubato-card">
+      <h2>Chord model</h2>
+      <p class="muted small" id="rubato-status" role="status">Checking…</p>
+      ${
+        phone
+          ? '<p class="muted small">Set this up on a laptop.</p>'
+          : `<p class="muted small">Rubato bundle ZIP. Stays on this device.</p>
+        <input type="file" id="rubato-file" data-rubato-file accept=".zip,application/zip" hidden />
+        <div class="lyrics-actions">
+          <button type="button" class="btn small-btn" data-action="rubato-import">${icon(icons.upload, 16)} <span>Import chord model</span></button>
+          <button type="button" class="btn small-btn danger" data-action="rubato-remove" hidden>${icon(icons.trash, 16)} <span>Remove</span></button>
+        </div>`
+      }
+    </section>`;
+  }
+
+  function paintRubato(state: "ready" | "missing" | "damaged" | "busy" | "message", text = ""): void {
+    const status = root.querySelector<HTMLElement>("#rubato-status");
+    if (!status) return;
+    const remove = root.querySelector<HTMLButtonElement>('[data-action="rubato-remove"]');
+    const importing = root.querySelector<HTMLButtonElement>('[data-action="rubato-import"]');
+    if (importing) importing.disabled = state === "busy";
+    if (state === "busy") {
+      status.textContent = text || "Working.";
+      if (remove) remove.hidden = true;
+    } else if (state === "ready") {
+      status.textContent = "Ready. Stored on this device only.";
+      if (remove) remove.hidden = false;
+    } else if (state === "damaged") {
+      status.textContent = "Damaged. Import the bundle again.";
+      if (remove) remove.hidden = false;
+    } else if (state === "missing") {
+      status.textContent = "Not set up.";
+      if (remove) remove.hidden = true;
+    } else {
+      status.textContent = text || "Not set up.";
+      if (remove) remove.hidden = true;
+    }
+  }
+
+  async function refreshRubatoCard(): Promise<void> {
+    if (!root.querySelector("#rubato-card")) return;
+    try {
+      const { rubatoStatus } = await lazyImport(() => import("./rubatoBundle"));
+      const info = await rubatoStatus();
+      if (!alive || !root.querySelector("#rubato-card")) return;
+      paintRubato(info.state);
+    } catch {
+      if (alive && root.querySelector("#rubato-card")) paintRubato("message", "Could not read the chord model.");
+    }
+  }
+
+  async function importRubatoFile(file: File): Promise<void> {
+    if (!alive) return;
+    paintRubato("busy", "Importing the chord model.");
+    try {
+      const { importRubatoBundle } = await lazyImport(() => import("./rubatoBundle"));
+      const result = await importRubatoBundle(file);
+      if (!alive) return;
+      if (result.ok) paintRubato("ready");
+      else paintRubato("message", result.message);
+    } catch {
+      if (alive) paintRubato("message", "Could not use the chord model. Import the Rubato bundle again.");
+    }
+  }
+
+  async function removeRubatoModel(): Promise<void> {
+    if (!alive) return;
+    paintRubato("busy", "Removing the chord model.");
+    try {
+      const { removeRubatoBundle } = await lazyImport(() => import("./rubatoBundle"));
+      await removeRubatoBundle();
+      if (alive) paintRubato("missing");
+    } catch {
+      if (alive) paintRubato("message", "Could not remove the chord model.");
+    }
+  }
+
   function render(): void {
     if (!alive) return;
     const status = `${offlineCopy ? `<div class="offline-banner" role="status"><span class="offline-dot" aria-hidden="true"></span><span>Offline · showing your saved set. Connect to save changes.</span>${retryButton()}</div>` : ""}
@@ -724,6 +804,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       binPanel.refresh();
     }
     bindDetectActions(root);
+    if (tab === "settings") void refreshRubatoCard();
   }
 
   function renderSet(current: OrpheusSet): string {
@@ -776,7 +857,8 @@ export function mountAdmin(root: HTMLElement): () => void {
     } else if (tab === "singers") content = communityCard(current);
     else if (tab === "bin") content = '<div id="bin-slot"></div>';
     else {
-      content = `<section class="card">
+      content = `${rubatoCardHtml()}
+      <section class="card">
         <h2>Notes and tuning</h2>
         <div class="field">
           <span class="label">Note names</span>
@@ -1127,6 +1209,15 @@ export function mountAdmin(root: HTMLElement): () => void {
         });
       });
     scope
+      .querySelectorAll<HTMLInputElement>("input[data-rubato-file]")
+      .forEach((input) => {
+        input.addEventListener("change", () => {
+          const file = input.files?.[0];
+          input.value = "";
+          if (file && alive) void importRubatoFile(file);
+        });
+      });
+    scope
       .querySelectorAll<HTMLButtonElement>("[data-action]")
       .forEach((button) => {
         button.addEventListener("click", () => {
@@ -1198,6 +1289,10 @@ export function mountAdmin(root: HTMLElement): () => void {
             processing?.abort();
           } else if (action === "stop-process") {
             processing?.abort();
+          } else if (action === "rubato-import") {
+            root.querySelector<HTMLInputElement>("#rubato-file")?.click();
+          } else if (action === "rubato-remove") {
+            void removeRubatoModel();
           } else if (action === "add") {
             openEditor();
           } else if (action === "cancel-edit") {

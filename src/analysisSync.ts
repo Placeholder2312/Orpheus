@@ -19,7 +19,9 @@ const sent: Record<string, string> = {};
 /** Sends this device's beat and heard chords for a song; a failure only means another device does the work. */
 export function shareAnalysis(id: string): void {
   const grid = readGrid(id);
-  const heard = readHeard(id);
+  const storedHeard = readHeard(id);
+  // A still-running pass is device-local only; completed results are shared.
+  const heard = storedHeard && storedHeard.complete !== false ? storedHeard : null;
   if ((!grid && !heard) || !navigator.onLine) return;
   const body = JSON.stringify({ id, grid, heard });
   if (sent[id] === body) return;
