@@ -51,6 +51,8 @@ export function mountStrip(
   let last = 0;
   let shownX = NaN;
   let shownChord = "\0";
+  let shownSheet: Sheet | null = null;
+  let shownGrid: Grid | null = null;
 
   /** The beat being played; -1 before the first. */
   const beatAt = (time: number): number => {
@@ -107,6 +109,10 @@ export function mountStrip(
 
   return {
     show(sheet, grid) {
+      // the page asks twice a second; the boxes are only worked out again when something is new
+      if (sheet && grid && sheet === shownSheet && grid === shownGrid) return tick(last);
+      shownSheet = sheet;
+      shownGrid = grid;
       strip.hidden = !sheet?.bars.length || !grid;
       if (!sheet || !grid || !sheet.bars.length) {
         signature = "";

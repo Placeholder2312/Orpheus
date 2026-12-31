@@ -24,12 +24,12 @@ describe('addOdds', () => {
 });
 
 describe('heardBars', () => {
-  it('puts each change on its beat and names nothing twice', () => {
+  it('puts each change on its beat', () => {
     const heard: Heard = [[0, 'Em'], [2, 'C'], [5, 'D']];
     expect(heardBars(heard, bars, 4, 8)).toEqual([
       ['Em', '', '', ''],
       ['C', '', '', ''],
-      ['', '', 'D', ''],
+      ['C', '', 'D', ''],
       ['D', '', '', ''],
     ]);
   });
@@ -40,6 +40,9 @@ describe('heardBars', () => {
       ['C', '', '', ''],
       ['G', '', '', ''],
     ]);
+  });
+  it('names a held chord on every bar, so it is not mistaken for a bar with no guitar', () => {
+    expect(heardBars([[0, 'Dm']], bars, 4, 8)).toEqual(Array.from({ length: 4 }, () => ['Dm', '', '', '']));
   });
   it('leaves silence empty', () => {
     expect(heardBars([[0, ''], [4, 'G']], bars, 4, 8).slice(0, 3)).toEqual([['', '', '', ''], ['', '', '', ''], ['G', '', '', '']]);
