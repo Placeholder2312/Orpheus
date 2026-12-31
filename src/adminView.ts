@@ -1,4 +1,5 @@
 import { canGenerate } from "./guitar";
+import { insertSong, linkBlocks, lostRecordings, moveBlock, removeSong, separateSong, setBreak, toBlocks, type Block } from "./setBlocks";
 import {
   audioUrl,
   decodeDuration,
@@ -225,6 +226,8 @@ export function mountAdmin(root: HTMLElement): () => void {
   const openFolds = new Set<string>();
   type Tab = "songs" | "singers" | "bin" | "settings";
   let tab: Tab = "songs";
+  /** Where the next new song goes, when it was added from Insert here or Add member. */
+  let pending: { after: string | null; join: boolean } | undefined;
   let editing: Draft | null = null;
   const uploadTokens: Record<PartKind, number> = {
     vocals: 0,
@@ -430,8 +433,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     const title = esc(song.title || "Untitled");
     const toolbar = `<div class="song-toolbar">
       <button type="button" class="btn small-btn primary" data-action="edit" data-id="${sid}" aria-label="Edit ${title}" ${busy ? "disabled" : ""}>${icon(icons.edit, 16)} <span>Edit</span></button>
-      <button type="button" class="btn small-btn" data-action="up" data-id="${sid}" aria-label="Move ${title} up" ${index <= 0 || busy ? "disabled" : ""}>${icon(icons.up, 16)} <span>Up</span></button>
-      <button type="button" class="btn small-btn" data-action="down" data-id="${sid}" aria-label="Move ${title} down" ${index >= current.songs.length - 1 || busy ? "disabled" : ""}>${icon(icons.down, 16)} <span>Down</span></button>
+      ${memberOf(current, song.id) ? `<button type="button" class="btn small-btn" data-action="separate" data-id="${sid}" aria-label="Take ${title} out of its Mashup" ${busy ? "disabled" : ""}>${icon(icons.link, 16)} <span>Separate</span></button>` : ""}
       <button type="button" class="btn small-btn" data-action="hide" data-id="${sid}" aria-label="Save ${title} for later" ${busy ? "disabled" : ""}>${icon(icons.pause, 16)} <span>Later</span></button>
       <button type="button" class="btn small-btn danger" data-action="delete" data-id="${sid}" aria-label="Delete ${title}" ${busy ? "disabled" : ""}>${icon(icons.trash, 16)} <span>Delete</span></button>
     </div>`;
@@ -712,6 +714,7 @@ export function mountAdmin(root: HTMLElement): () => void {
 
     if (!set) return;
     attachSetActions();
+    bindDrag();
     const slot = root.querySelector("#medley-slot");
     if (slot && set) {
       slot.replaceWith(medleyPanel.element); // the same node each time, so uploads in progress survive
@@ -726,18 +729,39 @@ export function mountAdmin(root: HTMLElement): () => void {
     bindDetectActions(root);
   }
 
+  const memberOf = (current: OrpheusSet, id: string): boolean =>
+    toBlocks(current.songs).some((block) => block.songs.length > 1 && block.songs.some((song) => song.id === id));
+
+  const handleHtml = (song: Song): string =>
+    `<button type="button" class="drag-handle" data-drag data-id="${esc(song.id)}" aria-label="Move ${esc(song.title || "Untitled")}. Drag, or press the up and down arrow keys." ${busy ? "disabled" : ""}><svg viewBox="0 0 12 18" width="12" height="18" aria-hidden="true" fill="currentColor"><circle cx="3" cy="3" r="1.5"/><circle cx="9" cy="3" r="1.5"/><circle cx="3" cy="9" r="1.5"/><circle cx="9" cy="9" r="1.5"/><circle cx="3" cy="15" r="1.5"/><circle cx="9" cy="15" r="1.5"/></svg></button>`;
+
+  /** The setlist as blocks: a song, or a Mashup with its members, with a gap row between blocks. */
+  function blocksHtml(current: OrpheusSet, blocks: Block[]): string {
+    const insertButton = (gap: number): string =>
+      `<button type="button" class="mashup-link insert-btn" data-action="insert" data-gap="${gap}" ${busy ? "disabled" : ""}>${icon(icons.plus, 16)}<span>Insert here</span></button>`;
+    let number = 0;
+    let out = blocks.length ? `<li class="link-row gap-row">${insertButton(0)}</li>` : "";
+    blocks.forEach((block, b) => {
+      const start = number + 1;
+      const rows = block.songs.map((song) => renderSongItem(song, number++, current, handleHtml(song))).join("");
+      const end = number;
+      out += block.songs.length > 1
+        ? `<li class="block mashup-block" data-block="${b}"><div class="mashup-head">${icon(icons.link, 16)}<span>Mashup · ${start}–${end}</span></div><ul class="member-list">${rows}</ul><div class="mashup-foot"><button type="button" class="btn small-btn" data-action="add-member" data-id="${esc(block.songs[block.songs.length - 1].id)}" ${busy ? "disabled" : ""}>${icon(icons.plus, 16)} <span>Add member</span></button><button type="button" class="btn small-btn" data-action="recording">${icon(icons.volume, 16)} <span>Recording</span></button></div></li>`
+        : `<li class="block" data-block="${b}"><ul class="member-list">${rows}</ul></li>`;
+      if (b < blocks.length - 1) {
+        const last = block.songs[block.songs.length - 1];
+        const next = blocks[b + 1].songs[0].title || "Untitled";
+        out += `<li class="link-row gap-row${block.break ? " has-break" : ""}">${insertButton(b + 1)}<button type="button" class="mashup-link" data-action="link-blocks" data-index="${b}" aria-label="Make a Mashup with ${esc(next)}" ${busy ? "disabled" : ""}>${icon(icons.link, 16)}<span>Mashup</span></button><button type="button" class="mashup-link break-btn${block.break ? " on" : ""}" data-action="break-block" data-index="${b}" aria-pressed="${block.break}" aria-label="${block.break ? "Break here. Tap to remove" : "Add a break here"}" ${busy ? "disabled" : ""}>${icon(icons.pause, 16)}<span>Break</span></button>${block.break ? `<input class="break-label" data-break-label="${esc(last.id)}" maxlength="20" placeholder="Break" value="${esc(block.breakLabel ?? "")}" aria-label="Break name, for example Interval" ${busy ? "disabled" : ""} />` : ""}</li>`;
+      }
+    });
+    return out;
+  }
+
   function renderSet(current: OrpheusSet): string {
     const accidentalButton = (value: Accidentals, label: string) =>
       `<button type="button" class="${current.accidentals === value ? "primary" : ""}" data-action="accidentals" data-value="${value}" ${busy ? "disabled" : ""}>${label}</button>`;
-    const items = current.songs
-      .map((song, index) => {
-        const html = renderSongItem(song, index, current);
-        if (index >= current.songs.length - 1) return html;
-        const linked = song.transition;
-        const next = current.songs[index + 1].title || "Untitled";
-        return `${html}<li class="link-row${linked ? " on" : ""}"><button type="button" class="mashup-link" data-action="link" data-id="${esc(song.id)}" aria-pressed="${linked}" aria-label="${linked ? "Mashup with" : "Make a mashup with"} ${esc(next)}${linked ? ". Tap to unlink" : ""}" ${busy ? "disabled" : ""}>${icon(icons.link, 16)}<span>Mashup</span></button><button type="button" class="mashup-link break-btn${song.breakAfter ? " on" : ""}" data-action="break" data-id="${esc(song.id)}" aria-pressed="${song.breakAfter === true}" aria-label="${song.breakAfter ? "Break after this song. Tap to remove" : "Add a break after this song"}" ${busy ? "disabled" : ""}>${icon(icons.pause, 16)}<span>Break</span></button>${song.breakAfter ? `<input class="break-label" data-break-label="${esc(song.id)}" maxlength="20" placeholder="Break" value="${esc(song.breakLabel ?? "")}" aria-label="Break name, for example Interval" ${busy ? "disabled" : ""} />` : ""}</li>`;
-      })
-      .join("");
+    const blocks = toBlocks(current.songs);
+    const items = blocksHtml(current, blocks);
 
     const messages = `${notice ? `<div class="notice" role="status">${icon(icons.check, 16)} ${esc(notice)}</div>` : ""}
       ${error ? `<div class="error" role="alert">${icon(icons.alert, 16)} ${esc(error)}</div>` : ""}`;
@@ -838,6 +862,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     song: Song,
     index: number,
     current: OrpheusSet,
+    handle = "",
   ): string {
     const warnings = warningsHtml(song);
     const title = song.title || "Untitled";
@@ -850,7 +875,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           : "no audio";
     const meta = [songKeyLabel(song, current.accidentals), length].join(" · ");
     return `<li class="song-item${open ? " open" : ""}">
-      <button type="button" class="song-toggle" data-action="toggle-song" data-id="${esc(song.id)}" aria-expanded="${open}" aria-controls="detail-${esc(song.id)}">
+      ${handle}<button type="button" class="song-toggle" data-action="toggle-song" data-id="${esc(song.id)}" aria-expanded="${open}" aria-controls="detail-${esc(song.id)}">
         <span class="song-number" aria-hidden="true">${index + 1}</span>
         <span class="song-info">
           <span class="song-title">${esc(title)}</span>
@@ -1097,6 +1122,63 @@ export function mountAdmin(root: HTMLElement): () => void {
     render();
   }
 
+  /** Drag a block by its handle (mouse, touch or pen), or move it with the arrow keys. A Mashup moves as one. */
+  function bindDrag(): void {
+    const list = root.querySelector<HTMLElement>(".song-list");
+    if (!list || !set) return;
+    const apply = (from: number, gap: number): void => {
+      if (!set || busy) return;
+      const songs = moveBlock(set.songs, from, gap);
+      if (songs.every((song, i) => song === set!.songs[i] || song.id === set!.songs[i].id)) return;
+      void commitSet({ ...set, songs }, "Order saved.");
+    };
+    list.querySelectorAll<HTMLButtonElement>(".drag-handle").forEach((handle) => {
+      const block = handle.closest<HTMLElement>(".block");
+      if (!block) return;
+      const from = Number(block.dataset.block);
+      handle.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+        event.preventDefault();
+        apply(from, event.key === "ArrowUp" ? from - 1 : from + 2);
+      });
+      handle.addEventListener("pointerdown", (event) => {
+        if (busy || (event.pointerType === "mouse" && event.button !== 0)) return;
+        event.preventDefault();
+        handle.setPointerCapture(event.pointerId);
+        const blocks = [...list.querySelectorAll<HTMLElement>(":scope > .block")];
+        let gap = from;
+        block.classList.add("dragging");
+        const mark = (): void => {
+          blocks.forEach((item, i) => {
+            item.classList.toggle("drop-before", i === gap && gap !== from && gap !== from + 1);
+            item.classList.toggle("drop-after", i === blocks.length - 1 && gap === blocks.length && gap !== from + 1);
+          });
+        };
+        const move = (e: PointerEvent): void => {
+          const mids = blocks.map((item) => {
+            const box = item.getBoundingClientRect();
+            return box.top + box.height / 2;
+          });
+          gap = mids.filter((mid) => mid < e.clientY).length;
+          if (e.clientY < 70) window.scrollBy(0, -14);
+          else if (e.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
+          mark();
+        };
+        const end = (e: PointerEvent): void => {
+          handle.removeEventListener("pointermove", move);
+          handle.removeEventListener("pointerup", end);
+          handle.removeEventListener("pointercancel", end);
+          block.classList.remove("dragging");
+          blocks.forEach((item) => item.classList.remove("drop-before", "drop-after"));
+          if (e.type === "pointerup") apply(from, gap);
+        };
+        handle.addEventListener("pointermove", move);
+        handle.addEventListener("pointerup", end);
+        handle.addEventListener("pointercancel", end);
+      });
+    });
+  }
+
   function attachSetActions(scope: ParentNode = root): void {
     scope
       .querySelectorAll<HTMLDetailsElement>("details[data-fold]")
@@ -1199,11 +1281,13 @@ export function mountAdmin(root: HTMLElement): () => void {
           } else if (action === "stop-process") {
             processing?.abort();
           } else if (action === "add") {
+            pending = undefined;
             openEditor();
           } else if (action === "cancel-edit") {
             cancelUploads();
             clearAnalysis();
             editing = null;
+            pending = undefined;
             error = "";
             render();
           } else if (
@@ -1227,120 +1311,43 @@ export function mountAdmin(root: HTMLElement): () => void {
               openEditor(song);
               if (editing && editing.duration <= 0) void healDuration(editing);
             }
-          } else if (action === "link") {
-            const id = button.dataset.id;
-            if (!set || !id || busy) return;
-            const target = set.songs.find((item) => item.id === id);
-            if (!target) return;
-            const on = !target.transition;
-            void commitSet(
-              {
-                ...set,
-                songs: set.songs.map((item) =>
-                  item.id === id
-                    ? {
-                        ...item,
-                        transition: on,
-                        breakAfter: on ? false : item.breakAfter,
-                      }
-                    : item,
-                ),
-              },
-              on ? "Mashup on. These songs now play as one." : "Mashup off.",
-            );
-          } else if (action === "break") {
-            const id = button.dataset.id;
-            if (!set || !id || busy) return;
-            const target = set.songs.find((item) => item.id === id);
-            if (!target) return;
-            const on = !target.breakAfter;
-            void commitSet(
-              {
-                ...set,
-                songs: set.songs.map((item) =>
-                  item.id === id
-                    ? {
-                        ...item,
-                        breakAfter: on,
-                        breakLabel: on ? item.breakLabel : undefined,
-                        transition: on ? false : item.transition,
-                      }
-                    : item,
-                ),
-              },
-              on ? "Break added." : "Break removed.",
-            );
-          } else if (action === "up" || action === "down") {
-            const id = button.dataset.id;
-            if (!set || !id || busy) return;
-            const index = set.songs.findIndex((song) => song.id === id);
-            const target = index + (action === "up" ? -1 : 1);
-            if (index < 0 || target < 0 || target >= set.songs.length) return;
-            // Mashups and breaks belong to the gaps between positions, not to the songs: they stay put when a song moves.
-            const gaps = set.songs.map(({ transition, breakAfter, breakLabel }) => ({ transition, breakAfter, breakLabel }));
-            const moved = [...set.songs];
-            [moved[index], moved[target]] = [moved[target], moved[index]];
-            const songs = moved.map((song, at) => ({ ...song, ...gaps[at] }));
-            void commitSet({ ...set, songs }, "Order saved.");
-          } else if (action === "remove-community") {
-            const id = button.dataset.id;
-            const song = set?.community?.find((item) => item.id === id);
-            if (!set || !id || !song || busy || !password) return;
-            if (
-              !window.confirm(
-                `Remove "${song.title || "Untitled"}" from Singers' songs?`,
-              )
-            )
-              return;
-            busy = true;
-            render();
-            void removeCommunitySong(password, id)
-              .then(() => {
-                if (set)
-                  set = {
-                    ...set,
-                    community: (set.community ?? []).filter(
-                      (item) => item.id !== id,
-                    ),
-                  };
-                notice = "Song removed.";
-              })
-              .catch((caught: unknown) => {
-                error = errorMessage(caught, "Could not remove the song.");
-              })
-              .finally(() => {
-                busy = false;
-                render();
-              });
+          } else if (action === "insert") {
+            if (!set || busy) return;
+            const gap = Number(button.dataset.gap);
+            const blocks = toBlocks(set.songs);
+            const above = blocks[gap - 1]?.songs;
+            pending = { after: gap > 0 && above ? above[above.length - 1].id : null, join: false };
+            openEditor();
+          } else if (action === "add-member") {
+            if (!set || busy) return;
+            pending = { after: button.dataset.id ?? null, join: true };
+            openEditor();
+          } else if (action === "recording") {
+            root.querySelector("#medley-slot")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          } else if (action === "link-blocks") {
+            if (!set || busy) return;
+            void structural(linkBlocks(set.songs, Number(button.dataset.index)), "Mashup on. These songs now play as one.");
+          } else if (action === "break-block") {
+            if (!set || busy) return;
+            const index = Number(button.dataset.index);
+            const on = !toBlocks(set.songs)[index]?.break;
+            void commitSet({ ...set, songs: setBreak(set.songs, index, on) }, on ? "Break added." : "Break removed.");
+          } else if (action === "separate") {
+            if (!set || busy || !button.dataset.id) return;
+            void structural(separateSong(set.songs, button.dataset.id), "Song taken out of the Mashup.");
           } else if (action === "hide") {
             const id = button.dataset.id;
             if (!set || !id || busy) return;
-            const at = set.songs.findIndex((item) => item.id === id);
-            if (at < 0) return;
-            const song = set.songs[at];
-            const songs = set.songs.filter((item) => item.id !== id);
-            // Its neighbour must not end up linked to a different song; a break after it stays in place.
-            const before = songs[at - 1];
-            if (before) {
-              const breaks =
-                song.breakAfter === true || before.breakAfter === true;
-              songs[at - 1] = {
-                ...before,
-                transition: false,
-                breakAfter: breaks,
-                breakLabel: before.breakLabel ?? song.breakLabel,
-              };
-            }
+            const song = set.songs.find((item) => item.id === id);
+            if (!song) return;
+            const songs = removeSong(set.songs, id);
             const stored = {
               ...song,
               transition: false,
               breakAfter: false,
               breakLabel: undefined,
             };
-            void commitSet(
-              { ...set, songs, later: [...(set.later ?? []), stored] },
-              "Saved for later.",
-            );
+            void structural(songs, "Saved for later.", { later: [...(set.later ?? []), stored] });
           } else if (action === "unhide") {
             const id = button.dataset.id;
             const song = set?.later?.find((item) => item.id === id);
@@ -1360,10 +1367,7 @@ export function mountAdmin(root: HTMLElement): () => void {
             if (!song) return;
             if (!window.confirm(`Delete "${song.title || "Untitled"}"?`))
               return;
-            void commitSet(
-              { ...set, songs: set.songs.filter((item) => item.id !== id) },
-              "Song deleted.",
-            );
+            void structural(removeSong(set.songs, id), "Song deleted.");
           }
         });
       });
@@ -1617,8 +1621,11 @@ export function mountAdmin(root: HTMLElement): () => void {
     if (!set || busy || editing !== draft) return;
     if (anyUploadActive(draft)) return;
     const song = draftToSong(draft);
+    const where = pending;
     const songs = draft.isNew
-      ? [...set.songs, song]
+      ? where
+        ? insertSong(set.songs, song, where.after, where.join)
+        : [...set.songs, song]
       : set.songs.map((item) => (item.id === song.id ? song : item));
     await commitSet(
       { ...set, songs },
@@ -1626,8 +1633,21 @@ export function mountAdmin(root: HTMLElement): () => void {
       () => {
         clearAnalysis();
         editing = null;
+        pending = undefined;
       },
     );
+  }
+
+  /** A change to which songs sit together. A joined recording that would stop matching is kept, but the trainer is told first. */
+  async function structural(songs: Song[], message: string, extra: Partial<OrpheusSet> = {}): Promise<void> {
+    if (!set) return;
+    const lost = lostRecordings(set.songs, songs, set.medleys);
+    if (lost.length) {
+      const names = lost.map((names) => names.join(" + ")).join("; ");
+      const ok = window.confirm(`The joined recording for ${names} will no longer match this Mashup. It is kept, and you can replace it under Mashup recordings. Continue?`);
+      if (!ok) return;
+    }
+    await commitSet({ ...set, ...extra, songs }, message);
   }
 
   async function commitSet(

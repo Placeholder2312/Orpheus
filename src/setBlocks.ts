@@ -1,6 +1,6 @@
 /**
- * The Admin setlist as blocks: a song on its own, or a Mashup whose songs move together. A Break belongs to the
- * block before it. Storage is unchanged: `transition` links a song to the next and `breakAfter` sits on a block's
+ * The Admin setlist as blocks: a song on its own, or a Mashup whose songs move together. A Break sits after a block and stays in
+ * its place when blocks move. Storage is unchanged: `transition` links a song to the next and `breakAfter` sits on a block's
  * last song. Every operation here is pure and returns a new song list.
  */
 import { chainFor, joinedAudio, medleyId } from './medley';
@@ -44,9 +44,11 @@ const indexOfSong = (blocks: readonly Block[], id: string): number => blocks.fin
 export function moveBlock(songs: readonly Song[], from: number, gap: number): Song[] {
   const blocks = toBlocks(songs);
   if (from < 0 || from >= blocks.length || gap < 0 || gap > blocks.length || gap === from || gap === from + 1) return [...songs];
+  // A Break marks a place in the show, not a block: it stays where it is while the blocks move past it.
+  const breaks = blocks.map(({ break: on, breakLabel }) => ({ break: on, breakLabel }));
   const [block] = blocks.splice(from, 1);
   blocks.splice(gap > from ? gap - 1 : gap, 0, block);
-  return fromBlocks(blocks);
+  return fromBlocks(blocks.map((item, i) => ({ ...item, ...breaks[i] })));
 }
 
 /**
