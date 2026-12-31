@@ -48,8 +48,8 @@ describe('analysis', () => {
   });
   it('keeps a deep chord result when a fast one arrives later, and keeps long chord names', async () => {
     const env = fakeEnv();
-    const deep = { seconds: 200, heard: [[0, 'C#maj7#11']], source: 'lv-chordia', model: 'lv1', audioSignature: 'sig-a', complete: true };
-    const fast = { seconds: 200, heard: [[0, 'C']], source: 'rubato', model: 'v13', audioSignature: 'sig-a', complete: true };
+    const deep = { seconds: 200, heard: [[0, 'C#maj7#11']], source: 'lv-chordia', model: 'lv1', processingVersion: 'lv-chordia:v1', audioSignature: 'sig-a', complete: true };
+    const fast = { seconds: 200, heard: [[0, 'C']], source: 'rubato', model: 'v13', processingVersion: 'rubato:v1', audioSignature: 'sig-a', complete: true };
     await put(env, { id: 'a', heard: deep });
     await put(env, { id: 'a', heard: fast });
     expect((await analysis(env)).a.heard).toEqual(deep);

@@ -34,6 +34,8 @@ export interface AnalysisHeard {
   heard: [number, string][];
   source?: ChordSource;
   model?: string;
+  /** Identifies the model/post-processing version that made this result; used to decide what to redo. */
+  processingVersion?: string;
   audioSignature?: string;
   /** False while a pass is still running; only a complete pass counts as cached. */
   complete?: boolean;
@@ -90,6 +92,7 @@ export function cleanHeard(raw: unknown): AnalysisHeard | undefined {
   const out: AnalysisHeard = { seconds: h.seconds, heard };
   if (typeof h.source === 'string' && (CHORD_SOURCES as readonly string[]).includes(h.source)) out.source = h.source as ChordSource;
   if (typeof h.model === 'string' && h.model.length <= 64) out.model = h.model;
+  if (typeof h.processingVersion === 'string' && h.processingVersion && h.processingVersion.length <= 64) out.processingVersion = h.processingVersion;
   if (typeof h.audioSignature === 'string' && h.audioSignature && h.audioSignature.length <= MAX_SIGNATURE) out.audioSignature = h.audioSignature;
   if (typeof h.complete === 'boolean') out.complete = h.complete;
   return out;

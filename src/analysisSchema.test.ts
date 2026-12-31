@@ -69,6 +69,12 @@ describe('cleaning and keys', () => {
     expect(cleanAnalysisEntry({ grid: { bpm: 90, start: 1, bars: 'nope' } })).toEqual({});
     expect(cleanAnalysisEntry({ heard: { seconds: 10, heard: [[0, 'C'.repeat(33)]] } })).toEqual({});
   });
+  it('keeps a valid processing version and drops empty or oversized ones', () => {
+    const base = { seconds: 10, heard: [[0, 'C']] };
+    expect(cleanAnalysisEntry({ heard: { ...base, processingVersion: 'v1' } }).heard?.processingVersion).toBe('v1');
+    expect(cleanAnalysisEntry({ heard: { ...base, processingVersion: '' } }).heard?.processingVersion).toBeUndefined();
+    expect(cleanAnalysisEntry({ heard: { ...base, processingVersion: 'x'.repeat(65) } }).heard?.processingVersion).toBeUndefined();
+  });
   it('uses separate keys per song and field, even for Mashup ids', () => {
     const key = analysisKey('a+b/c', 'heard');
     expect(key).not.toContain('a+b/c');

@@ -4,9 +4,10 @@ import { medleyAudioSignature, songAudioSignature } from './audioSignature';
 import { BEAT_MODEL, needsBeat, readGrid, writeGrid, gridFromModel, type Grid } from './beats';
 import { accurateModel } from './accurateModel';
 import { modelBeats } from './beatRun';
-import { allSongs, fetchAudioBytes } from './data';
+import { allSongs } from './data';
 import { chainFor, joinedAudio, medleyId } from './medley';
 import { partKey, partsOf } from './parts';
+import { createAudioCache, type AudioCache, type AudioLease } from './processAudio';
 import { listenLimits, type Pulse } from './processHealth';
 import type { OrpheusSet, Song } from './types';
 
@@ -68,10 +69,6 @@ export interface ProcessResult {
   stopped: 'cancelled' | 'model' | 'save' | null;
 }
 
-async function decode(key: string): Promise<AudioBuffer> {
-  return new OfflineAudioContext(1, 1, 44100).decodeAudioData(await fetchAudioBytes(key));
-}
-
 async function save(id: string, grid: Grid): Promise<boolean> {
   try {
     const response = await fetch('/api/analysis', {
@@ -87,14 +84,9 @@ async function save(id: string, grid: Grid): Promise<boolean> {
   }
 }
 
-/** Stops waiting when the run is stopped, so a file that never arrives cannot hold the Stop button. */
-function unlessStopped<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const stop = (): void => reject(new Error('stopped'));
-    if (signal.aborted) return stop();
-    signal.addEventListener('abort', stop, { once: true });
-    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
-  });
+export interface BeatRunOptions {
+  /** Shared decoded-audio cache with the chord worklist. */
+  audio?: AudioCache;
 }
 
 export async function processBeats(
@@ -102,8 +94,10 @@ export async function processBeats(
   signal: AbortSignal,
   onStatus: (text: string) => void,
   onPulse: (pulse: Pulse) => void = () => undefined,
+  options: BeatRunOptions = {},
 ): Promise<ProcessResult> {
   const result: ProcessResult = { saved: {}, unclear: [], unread: [], stopped: null };
+  if (!songs.length) return result;
   onStatus('Getting ready.');
   onPulse({ done: 0, slowAfter: 15_000, stuckAfter: 45_000 });
   const model = await accurateModel({
@@ -119,47 +113,53 @@ export async function processBeats(
     return result;
   }
   let slowest = 0; // the longest one piece has taken on this device
+  const audio = options.audio ?? createAudioCache();
   for (const [i, song] of songs.entries()) {
     if (signal.aborted) break;
     const title = song.title;
     onStatus(`${i + 1} of ${songs.length}: ${title}`);
     const at = (part: number): number => (i + part) / songs.length;
     onPulse({ done: at(0), slowAfter: 20_000, stuckAfter: 60_000 }); // fetching the recording
-    let buffer: AudioBuffer;
+    let lease: AudioLease;
     try {
-      buffer = await unlessStopped(decode(song.key), signal);
+      lease = await audio.acquire([song.key], signal);
     } catch {
       if (signal.aborted) break;
       result.unread.push(title);
       continue;
     }
-    if (signal.aborted) break;
-    onPulse({ done: at(0.05), ...listenLimits(slowest) });
-    let last = 0;
-    const map = await modelBeats(buffer, () => undefined, {
-      signal,
-      bytes: model.bytes,
-      onPiece: (done, total) => {
-        const now = Date.now();
-        if (done) slowest = Math.max(slowest, now - last);
-        last = now;
-        onPulse({ done: at(0.05 + 0.9 * (done / total)), ...listenLimits(slowest) });
-      },
-    });
-    if (signal.aborted) break;
-    const made = map ? gridFromModel(map) : null;
-    const grid = made ? { ...made, model: BEAT_MODEL, ...(song.signature ? { audioSignature: song.signature } : {}) } : null;
-    if (!grid) {
-      result.unclear.push(title);
-      continue;
-    }
-    onPulse({ done: at(0.95), slowAfter: 10_000, stuckAfter: 40_000 }); // saving
-    result.saved[song.id] = grid;
-    if (readGrid(song.id)?.by !== 'hand') writeGrid(song.id, grid);
-    if (!(await save(song.id, grid))) {
-      delete result.saved[song.id];
-      result.stopped = 'save';
-      return result;
+    try {
+      const buffer = lease.buffers[0];
+      if (signal.aborted) break;
+      onPulse({ done: at(0.05), ...listenLimits(slowest) });
+      let last = 0;
+      const map = await modelBeats(buffer, () => undefined, {
+        signal,
+        bytes: model.bytes,
+        onPiece: (done, total) => {
+          const now = Date.now();
+          if (done) slowest = Math.max(slowest, now - last);
+          last = now;
+          onPulse({ done: at(0.05 + 0.9 * (done / total)), ...listenLimits(slowest) });
+        },
+      });
+      if (signal.aborted) break;
+      const made = map ? gridFromModel(map) : null;
+      const grid = made ? { ...made, model: BEAT_MODEL, ...(song.signature ? { audioSignature: song.signature } : {}) } : null;
+      if (!grid) {
+        result.unclear.push(title);
+        continue;
+      }
+      onPulse({ done: at(0.95), slowAfter: 10_000, stuckAfter: 40_000 }); // saving
+      result.saved[song.id] = grid;
+      if (readGrid(song.id)?.by !== 'hand') writeGrid(song.id, grid);
+      if (!(await save(song.id, grid))) {
+        delete result.saved[song.id];
+        result.stopped = 'save';
+        return result;
+      }
+    } finally {
+      lease.release();
     }
   }
   if (signal.aborted) result.stopped = 'cancelled';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { medleyAudioSignature } from './audioSignature';
-import { beatItems, beatKey, mashupsWithoutBeats, processSummary, songsWithoutBeats } from './processBeats';
+import { beatItems, beatKey, mashupsWithoutBeats, processBeats, processSummary, songsWithoutBeats } from './processBeats';
 import type { OrpheusSet, Song } from './types';
 
 const song = (id: string, more: Partial<Song> = {}) => ({ id, title: id, vocals: `${id}-v`, guitar: `${id}-g`, instrumental: '', ...more }) as Song;
@@ -22,6 +22,12 @@ describe('process songs', () => {
   });
   it('says what happened', () => {
     expect(processSummary({ saved: { a: { bpm: 1, start: 0 } }, unclear: ['B'], unread: [], stopped: null })).toBe('Saved beats for 1 song. No clear beat in B.');
+  });
+  it('does nothing, and loads no model, when there are no beat items', async () => {
+    const statuses: string[] = [];
+    const result = await processBeats([], new AbortController().signal, (text) => statuses.push(text));
+    expect(result).toEqual({ saved: {}, unclear: [], unread: [], stopped: null });
+    expect(statuses).toEqual([]);
   });
 });
 

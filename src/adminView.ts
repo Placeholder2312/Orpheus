@@ -13,6 +13,8 @@ import {
 } from "./data";
 import { lazyImport } from "./lazy";
 import { beatItems, processBeats, processSummary } from "./processBeats";
+import { chordItems, chordSummary, processChords } from "./processChords";
+import { createAudioCache } from "./processAudio";
 import { ago, health, type Pulse } from "./processHealth";
 import type { KeyAnalysisResult } from "./keyAudio";
 import type { KeyGuess, KeyMode } from "./key";
@@ -241,8 +243,14 @@ export function mountAdmin(root: HTMLElement): () => void {
   /** The "Process songs" run: its stop handle while it works, and what to show. */
   let processing: AbortController | null = null;
   let processText = "";
-  let processPulse: Pulse = { done: 0, slowAfter: 15_000, stuckAfter: 45_000 };
-  let pulsedAt = 0;
+  let beatText = "";
+  let chordText = "";
+  let beatPulse: Pulse = { done: 0, slowAfter: 15_000, stuckAfter: 45_000 };
+  let chordPulse: Pulse = { done: 0, slowAfter: 15_000, stuckAfter: 45_000 };
+  let beatPulsedAt = 0;
+  let chordPulsedAt = 0;
+  let beatDone = true;
+  let chordDone = true;
   let restartWanted = false;
 
   /** Song ids whose detail panel is open on the dashboard list. */
@@ -251,17 +259,29 @@ export function mountAdmin(root: HTMLElement): () => void {
   const detections = new Map<string, RowDetection>();
   const detectControllers = new Map<string, AbortController>();
 
-  /** A card of its own: the button, and while it runs, shapes keeping time over one line of what it is doing. */
+  /** A card of its own: the button, and while it runs, both worklists side by side with their own progress. */
   function processCardHtml(current: OrpheusSet): string {
-    const missing = beatItems(current).length;
+    const beats = beatItems(current).length;
+    const chords = chordItems(current).length;
+    const missing = beats + chords;
     const phone = !canGenerate();
     const log = `<p class="process-log" id="beats-text" role="status">${esc(processText)}</p>`;
     if (processing)
       return `<section class="card process-card running">
         <div class="process-shapes" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <p class="process-state" id="process-state" role="status"></p>
-        <div class="progress process-bar"><span id="process-bar"></span></div>
-        ${log}
+        <div class="process-rows">
+          <div class="process-row">
+            <span class="process-label">Beats</span>
+            <div class="progress process-bar"><span id="beat-bar"></span></div>
+            <p class="process-log" id="beat-status" role="status">${esc(beatText)}</p>
+          </div>
+          <div class="process-row">
+            <span class="process-label">Chords</span>
+            <div class="progress process-bar"><span id="chord-bar"></span></div>
+            <p class="process-log" id="chord-status" role="status">${esc(chordText)}</p>
+          </div>
+        </div>
         <p class="process-hint" id="process-hint"></p>
         <div class="process-buttons">
           <button type="button" class="btn small-btn" data-action="restart-process" hidden>${icon(icons.retry, 16)} <span>Restart</span></button>
@@ -269,7 +289,8 @@ export function mountAdmin(root: HTMLElement): () => void {
         </div>
       </section>`;
     // the button's own words say why it cannot be pressed
-    const label = !missing ? "All songs processed" : phone ? "Process songs on a laptop" : `Process songs (${missing})`;
+    const count = [beats ? `${beats} beat${beats === 1 ? "" : "s"}` : "", chords ? `${chords} chord${chords === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
+    const label = !missing ? "All songs processed" : phone ? "Process songs on a laptop" : `Process songs (${count})`;
     return `<section class="card process-card">
         <button type="button" class="${missing && !phone ? "primary" : "btn"}" data-action="process" ${busy || offlineCopy || phone || !missing ? "disabled" : ""}>${icon(icons.metronome, 20)} <span>${label}</span></button>
         ${processText ? log : ""}
@@ -286,17 +307,34 @@ export function mountAdmin(root: HTMLElement): () => void {
   function paintProcess(): void {
     const card = root.querySelector<HTMLElement>(".process-card.running");
     if (!card) return;
-    const quiet = Date.now() - pulsedAt;
-    const state = health(quiet, processPulse);
-    const [word, hint] = HEALTH_WORDS[state];
-    card.dataset.health = state;
+    const now = Date.now();
+    const beatQuiet = now - beatPulsedAt;
+    const chordQuiet = now - chordPulsedAt;
+    const beatState = beatDone ? "done" : health(beatQuiet, beatPulse);
+    const chordState = chordDone ? "done" : health(chordQuiet, chordPulse);
+    const active = [beatState, chordState].filter((value): value is "working" | "slow" | "stuck" => value !== "done");
+    const state: "working" | "slow" | "stuck" | "done" = active.includes("stuck") ? "stuck" : active.includes("slow") ? "slow" : active.length ? "working" : "done";
     const put = (selector: string, text: string): void => {
-      const el = card.querySelector(selector)!;
-      if (el.textContent !== text) el.textContent = text; // unchanged text is not read out again
+      const el = card.querySelector(selector);
+      if (el && el.textContent !== text) el.textContent = text; // unchanged text is not read out again
     };
-    put("#process-state", word);
-    put("#process-hint", state === "working" ? hint : `No progress for ${ago(quiet)}. ${hint}`);
-    card.querySelector<HTMLElement>("#process-bar")!.style.width = `${Math.round(processPulse.done * 100)}%`;
+    if (state === "done") {
+      card.dataset.health = "working";
+      put("#process-state", "Finishing");
+      put("#process-hint", "");
+    } else {
+      const [word, hint] = HEALTH_WORDS[state];
+      const quiet = Math.max(beatDone ? 0 : beatQuiet, chordDone ? 0 : chordQuiet);
+      card.dataset.health = state;
+      put("#process-state", word);
+      put("#process-hint", state === "working" ? hint : `No progress for ${ago(quiet)}. ${hint}`);
+    }
+    const setBar = (selector: string, pulse: Pulse): void => {
+      const el = card.querySelector<HTMLElement>(selector);
+      if (el) el.style.width = `${Math.round(Math.max(0, Math.min(1, pulse.done)) * 100)}%`;
+    };
+    setBar("#beat-bar", beatPulse);
+    setBar("#chord-bar", chordPulse);
     card.querySelector<HTMLElement>('[data-action="restart-process"]')!.hidden = state !== "stuck";
   }
 
@@ -304,14 +342,21 @@ export function mountAdmin(root: HTMLElement): () => void {
     if (!set || processing) return;
     const controller = new AbortController();
     processing = controller;
-    processText = "Getting ready.";
-    processPulse = { done: 0, slowAfter: 15_000, stuckAfter: 45_000 };
-    pulsedAt = Date.now();
+    processText = "";
+    beatText = "";
+    chordText = "";
+    beatPulse = { done: 0, slowAfter: 15_000, stuckAfter: 45_000 };
+    chordPulse = { done: 0, slowAfter: 15_000, stuckAfter: 45_000 };
+    beatPulsedAt = Date.now();
+    chordPulsedAt = Date.now();
+    beatDone = false;
+    chordDone = false;
     render();
     const ticking = window.setInterval(paintProcess, 1000);
-    const say = (text: string): void => {
-      processText = text;
-      const el = document.getElementById("beats-text");
+    const setStatus = (which: "beat" | "chord", text: string): void => {
+      if (which === "beat") beatText = text;
+      else chordText = text;
+      const el = document.getElementById(which === "beat" ? "beat-status" : "chord-status");
       if (el && alive) el.textContent = text;
     };
     try {
@@ -319,28 +364,96 @@ export function mountAdmin(root: HTMLElement): () => void {
       const fresh = await loadSet();
       if (!alive) return;
       if (fresh.offline) {
-        say("No connection to the server.");
+        processText = "No connection to the server.";
         return;
       }
       set = fresh.set;
-      const result = await processBeats(beatItems(set), controller.signal, say, (pulse) => {
-        processPulse = pulse;
-        pulsedAt = Date.now();
-        paintProcess();
-      });
-      if (set)
-        set = {
-          ...set,
-          analysis: {
-            ...set.analysis,
-            ...Object.fromEntries(
-              Object.entries(result.saved).map(([id, grid]) => [id, { ...set?.analysis?.[id], grid }]),
-            ),
-          },
-        };
-      say(processSummary(result));
+      const beats = beatItems(fresh.set);
+      const chords = chordItems(fresh.set);
+      const audio = createAudioCache();
+      if (!beats.length) {
+        beatDone = true;
+        beatPulse = { ...beatPulse, done: 1 };
+        setStatus("beat", "Nothing to do.");
+      }
+      if (!chords.length) {
+        chordDone = true;
+        chordPulse = { ...chordPulse, done: 1 };
+        setStatus("chord", "Nothing to do.");
+      }
+      const beatTask = beats.length
+        ? (async () => {
+            try {
+              const result = await processBeats(
+                beats,
+                controller.signal,
+                (text) => setStatus("beat", text),
+                (pulse) => {
+                  beatPulse = pulse;
+                  beatPulsedAt = Date.now();
+                  paintProcess();
+                },
+                { audio },
+              );
+              if (set && alive)
+                set = {
+                  ...set,
+                  analysis: {
+                    ...set.analysis,
+                    ...Object.fromEntries(
+                      Object.entries(result.saved).map(([id, grid]) => [id, { ...set?.analysis?.[id], grid }]),
+                    ),
+                  },
+                };
+              return processSummary(result);
+            } catch {
+              return "Beat processing failed. Try again.";
+            } finally {
+              beatDone = true;
+              beatPulse = { ...beatPulse, done: 1 };
+              paintProcess();
+            }
+          })()
+        : Promise.resolve("");
+      const chordTask = chords.length
+        ? (async () => {
+            try {
+              const result = await processChords(
+                chords,
+                controller.signal,
+                (text) => setStatus("chord", text),
+                (pulse) => {
+                  chordPulse = pulse;
+                  chordPulsedAt = Date.now();
+                  paintProcess();
+                },
+                { audio },
+              );
+              if (set && alive)
+                set = {
+                  ...set,
+                  analysis: {
+                    ...set.analysis,
+                    ...Object.fromEntries(
+                      Object.entries(result.saved).map(([id, heard]) => [id, { ...set?.analysis?.[id], heard }]),
+                    ),
+                  },
+                };
+              return chordSummary(result);
+            } catch {
+              return "Chord processing failed. Try again.";
+            } finally {
+              chordDone = true;
+              chordPulse = { ...chordPulse, done: 1 };
+              paintProcess();
+            }
+          })()
+        : Promise.resolve("");
+      // The worklists are independent: a failure in one never discards the other's saved results.
+      const [beatResult, chordResult] = await Promise.all([beatTask, chordTask]);
+      processText = [beatResult, chordResult].filter(Boolean).join(" ");
     } catch {
-      say("Something went wrong. Try again.");
+      processText = "Something went wrong. Try again.";
     } finally {
       window.clearInterval(ticking);
       processing = null;
