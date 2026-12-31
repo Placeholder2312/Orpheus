@@ -12,6 +12,7 @@ describe('backup keys', () => {
   });
   it('only restores plain data key names', () => {
     expect(validDataKey('analysis.json')).toBe(true);
+    expect(validDataKey('analysis/a%2Bb/grid.json')).toBe(true);
     expect(validDataKey('../x')).toBe(false);
     expect(validDataKey('audio/a.mp3')).toBe(false);
     expect(validDataKey('prev/set.json')).toBe(false);

@@ -4,7 +4,7 @@ import { isBackupKey } from './backup';
 const MAX_VALUE = 24 * 1024 * 1024;
 const MAX_AUDIO = 25 * 1024 * 1024;
 
-export const validDataKey = (name: string): boolean => /^[A-Za-z0-9._/-]{1,120}$/.test(name) && !name.includes('..') && isBackupKey(name);
+export const validDataKey = (name: string): boolean => /^[A-Za-z0-9._/%-]{1,160}$/.test(name) && !name.includes('..') && isBackupKey(name);
 const validAudioKey = (key: string): boolean => /^audio\/[A-Za-z0-9_-]+\.mp3$/.test(key);
 
 /**
