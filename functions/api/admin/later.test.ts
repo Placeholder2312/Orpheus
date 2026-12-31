@@ -18,3 +18,14 @@ describe('save for later', () => {
     expect(store.get('bin.json') ?? '').not.toContain('audio/a.mp3');
   });
 });
+
+describe('joined recordings', () => {
+  it('stay in use after their songs are unlinked, so the bin never offers to delete them', async () => {
+    const data: Record<string, string> = {
+      'set.json': JSON.stringify({ version: 1, songs: [{ id: 'a' }] }),
+      'medleys.json': JSON.stringify({ 'a+b': { audio: { vocals: 'audio/joined.mp3', duration: 20, marks: [{ start: 8, next: 12 }] } } }),
+    };
+    const env = { STORE: { get: async (k: string) => data[k] ?? null } };
+    expect(await usedAudio(env as never)).toContain('audio/joined.mp3');
+  });
+});

@@ -1,5 +1,7 @@
 /** Song-page pieces used only when linked songs are played as one. */
+import { playLength, readCrop } from './crop';
 import { fetchAudioBytes } from './data';
+import { AppError, errorCode } from './errors';
 import { decodeMono, joinSongs, toBuffer } from './medleyAudio';
 import { chainFor, joinedAudio, keyPlan, medleyId, memoryLevel, sharedParts, type Mark, type MemoryLevel } from './medley';
 import { baseShift, clampShift, getStoredShift } from './music';
@@ -80,13 +82,13 @@ export function buildMedley(set: OrpheusSet, songId: string): MedleyState | null
   const joined = joinedAudio(saved, chain);
   const own = sharedParts(chain);
   const parts = joined ? PART_ORDER.filter((kind) => joined[kind]) : own.length ? own : (['vocals'] as PartKind[]);
-  const duration = joined ? joined.duration : chain.reduce((sum, song) => sum + song.duration, 0);
+  const duration = joined ? joined.duration : chain.reduce((sum, song) => sum + playLength(song), 0);
   const marks: Mark[] = [];
   if (joined) marks.push(...joined.marks);
   else {
     let at = 0;
     for (const song of chain.slice(0, -1)) {
-      at += song.duration;
+      at += playLength(song);
       marks.push({ start: at, next: at });
     }
   }
@@ -128,7 +130,7 @@ export function medleyParts(medley: MedleyState): PartKind[] {
 }
 
 /** Loaders for the player. `onMarks` runs once the song starts are known. */
-export function medleyLoaders(medley: MedleyState, onMarks: () => void): PlayerLoad {
+export function medleyLoaders(medley: MedleyState, onMarks: () => void, onNotice: (message: string) => void = () => undefined): PlayerLoad {
   const load: PlayerLoad = {};
   let queue: Promise<unknown> = Promise.resolve(); // one decode at a time keeps the memory peak low
   const inTurn = <T>(job: () => Promise<T>): Promise<T> => {
@@ -146,12 +148,20 @@ export function medleyLoaders(medley: MedleyState, onMarks: () => void): PlayerL
         });
     } else {
       load[kind] = () => inTurn(async () => {
-        const { buffer, joins } = await joinSongs(
+        const { buffer, joins, bad } = await joinSongs(
           medley.chain.map((song) => {
             const key = partKey(song, kind) || PART_ORDER.map((k) => partKey(song, k)).find(Boolean) || '';
-            return () => fetchAudioBytes(key);
+            const load = async (): Promise<ArrayBuffer> => {
+              try {
+                return await fetchAudioBytes(key);
+              } catch (caught) {
+                throw new AppError(errorCode(caught), `${song.title || 'Untitled'}: ${caught instanceof Error ? caught.message : 'Could not load audio.'}`);
+              }
+            };
+            return { load, range: readCrop(song) };
           }),
         );
+        if (bad.length) onNotice(`The trim of ${bad.map((i) => medley.chain[i].title || 'Untitled').join(' and ')} is past the end of its recording, so all of it plays.`);
         medley.marks = joins.map((at) => ({ start: at, next: at }));
         medley.duration = buffer.duration;
         onMarks();

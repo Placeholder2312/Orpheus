@@ -57,7 +57,8 @@ export function writeCrop(id: string, crop: Crop | null): void {
 export function playLength(song: Song): number {
   const c = readCrop(song);
   const duration = song.duration || 0;
-  return c ? c.end - c.start : duration;
+  // a trim that starts past the end of the song is ignored, as it is when playing
+  return c && c.end > c.start ? c.end - c.start : duration;
 }
 
 export function clampCrop(start: number, end: number, duration: number): Crop | null {

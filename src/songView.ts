@@ -578,7 +578,13 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       const current = player;
       if (!current.duration) markLoading(medley.id, true);
       const playing = medley;
-      const load = medleyLoaders(playing, () => current.setPlan(medleyPlan(playing)));
+      const load = medleyLoaders(playing, () => current.setPlan(medleyPlan(playing)), (message) => {
+        const notice = document.getElementById('player-notice');
+        if (notice) {
+          notice.hidden = false;
+          notice.textContent = message;
+        }
+      });
       playCounted(current, load, playing.id, () => void current.toggle(load));
       return;
     }

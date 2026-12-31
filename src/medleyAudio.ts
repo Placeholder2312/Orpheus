@@ -18,12 +18,45 @@ export function toBuffer(samples: Float32Array): AudioBuffer {
   return buffer;
 }
 
-/** Joins the songs end to end into one recording, freeing each piece once it is copied. */
+/** The part of a song its trim keeps, in seconds of the recording. */
+export interface Range {
+  start: number;
+  end: number;
+}
+
+/** A cut made in the middle of a sound clicks, so it is eased over this long. */
+const EASE = 0.02;
+
+/**
+ * The trimmed part of a recording, always as long as the trim says (silence makes up a shorter file), so that
+ * every recording of a song stays in step. A trim that starts past the end is `bad`: the whole recording is kept.
+ */
+export function cutPiece(samples: Float32Array, range: Range | null, rate = MEDLEY_RATE): { piece: Float32Array; bad: boolean } {
+  if (!range) return { piece: samples, bad: false };
+  const from = Math.round(range.start * rate);
+  const length = Math.round((range.end - range.start) * rate);
+  if (!(from >= 0 && from < samples.length && length > 0)) return { piece: samples, bad: true };
+  const piece = new Float32Array(length);
+  piece.set(samples.subarray(from, from + length));
+  const ease = Math.min(Math.round(EASE * rate), Math.floor(length / 2));
+  for (let i = 0; i < ease; i++) {
+    if (from > 0) piece[i] *= i / ease;
+    if (from + length < samples.length) piece[length - 1 - i] *= i / ease;
+  }
+  return { piece, bad: false };
+}
+
+/** Joins the songs end to end into one recording, each cut to its trim, freeing each piece once it is copied. */
 export async function joinSongs(
-  loaders: readonly (() => Promise<ArrayBuffer>)[],
-): Promise<{ buffer: AudioBuffer; joins: number[] }> {
+  songs: readonly { load: () => Promise<ArrayBuffer>; range: Range | null }[],
+): Promise<{ buffer: AudioBuffer; joins: number[]; bad: number[] }> {
   const pieces: Float32Array[] = [];
-  for (const load of loaders) pieces.push(await decodeMono(await load()));
+  const bad: number[] = [];
+  for (const [i, song] of songs.entries()) {
+    const cut = cutPiece(await decodeMono(await song.load()), song.range);
+    if (cut.bad) bad.push(i);
+    pieces.push(cut.piece);
+  }
   const total = pieces.reduce((sum, piece) => sum + piece.length, 0);
   const buffer = new AudioBuffer({ length: Math.max(1, total), numberOfChannels: 1, sampleRate: MEDLEY_RATE });
   const out = buffer.getChannelData(0);
@@ -33,7 +66,7 @@ export async function joinSongs(
     out.set(pieces[i], at);
     at += pieces[i].length;
     pieces[i] = new Float32Array(0); // free each piece as soon as it is copied
-    if (i < loaders.length - 1) joins.push(at / MEDLEY_RATE);
+    if (i < songs.length - 1) joins.push(at / MEDLEY_RATE);
   }
-  return { buffer, joins };
+  return { buffer, joins, bad };
 }

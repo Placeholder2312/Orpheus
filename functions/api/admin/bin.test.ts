@@ -44,13 +44,14 @@ describe('recycle bin', () => {
     expect(Object.keys(data).filter((k) => k.startsWith('audio/'))).toEqual(['audio/a.mp3']);
   });
 
-  it('keeps a joined recording only while its songs stay linked', async () => {
+  it('keeps a joined recording until the trainer removes it, even after its songs are unlinked', async () => {
     const songs = [song('a', 'audio/a.mp3', { transition: true }), song('b', 'audio/b.mp3')];
     const medleys = JSON.stringify({ 'a+b': { audio: { vocals: 'audio/j.mp3', duration: 40, marks: [] } } });
     const store = { 'set.json': JSON.stringify({ songs }), 'medleys.json': medleys, 'audio/j.mp3': 'x' };
-    expect((await call(onRequestGet, fakeEnv({ ...store }).env)).files).toEqual([]);
     const unlinked = JSON.stringify({ songs: [songs[1], songs[0]] });
-    expect((await call(onRequestGet, fakeEnv({ ...store, 'set.json': unlinked }).env)).files).toHaveLength(1);
+    expect((await call(onRequestGet, fakeEnv({ ...store, 'set.json': unlinked }).env)).files).toEqual([]);
+    const removed = JSON.stringify({ 'a+b': {} });
+    expect((await call(onRequestGet, fakeEnv({ ...store, 'medleys.json': removed }).env)).files).toHaveLength(1);
   });
 
   it('lists nothing when the set cannot be read', async () => {

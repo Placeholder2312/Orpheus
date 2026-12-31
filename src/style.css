@@ -2744,7 +2744,7 @@ textarea {
 }
 .link-row:has(.break-label) {
   display: grid;
-  grid-template-columns: auto auto;
+  grid-template-columns: auto auto auto;
   justify-content: center;
   align-items: center;
   height: auto;
@@ -4937,4 +4937,132 @@ body:has(.float-player.on) .page {
   flex: none;
   line-height: 1.3;
   height: 2.6em;
+}
+
+/* Admin setlist blocks */
+.song-list > .block {
+  list-style: none;
+  position: relative;
+}
+.member-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.member-list > .song-item {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+.member-list > .song-item > .song-toggle {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.member-list > .song-item > .song-detail {
+  flex: 1 0 100%;
+}
+.drag-handle {
+  flex: 0 0 44px;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  touch-action: none;
+}
+.drag-handle:active {
+  cursor: grabbing;
+}
+.mashup-block {
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+  padding: 4px 0 8px;
+  margin: 6px 0;
+}
+.mashup-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 4px;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.mashup-foot {
+  display: flex;
+  gap: 8px;
+  padding: 6px 14px 4px;
+}
+.gap-row {
+  justify-content: center;
+}
+.insert-btn {
+  color: var(--muted);
+}
+.song-list > .block.dragging {
+  opacity: 0.5;
+}
+.song-list > .block.drop-before::before,
+.song-list > .block.drop-after::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.song-list > .block.drop-before::before {
+  top: -4px;
+}
+.song-list > .block.drop-after::after {
+  bottom: -4px;
+}
+
+.kept-head {
+  margin: 14px 0 2px;
+  font-size: 0.95rem;
+}
+.kept-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.kept-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* Quieter setlist gaps: a plain + to insert, and Mashup and Break as light text buttons until switched on */
+.gap-row::before {
+  display: none;
+}
+.gap-row .insert-btn {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 999px;
+  justify-content: center;
+}
+.gap-row .mashup-link:not(.on) {
+  background: none;
+  border-color: transparent;
+  color: var(--muted);
+}
+.gap-row .break-label {
+  margin-top: 0;
+}
+.mashup-foot .btn {
+  background: none;
+  border-color: transparent;
+  color: var(--muted);
 }
