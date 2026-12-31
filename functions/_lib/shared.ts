@@ -1,3 +1,5 @@
+import { ANALYSIS_PREFIX, cleanAnalysisEntry, mergeAnalysisEntry, parseAnalysisKey, type AnalysisEntry, type AnalysisMap } from '../../src/analysisSchema';
+
 export interface Env {
   STORE: KVNamespace;
   ADMIN_PASSWORD?: string;
@@ -179,8 +181,10 @@ export type Markers = Record<string, { t: number }[]>;
 export const MARKERS_KEY = 'markers.json';
 
 /** What was worked out from a song's audio (the beat and the heard chords), kept so no device has to do it again. */
-export type Analysis = Record<string, { grid?: unknown; heard?: { seconds: number; heard: [number, string][] } }>;
+export type Analysis = AnalysisMap;
+/** The old single-key file is still read during migration; new results live in per-song keys. */
 export const ANALYSIS_KEY = 'analysis.json';
+export const ANALYSIS_KEY_PREFIX = ANALYSIS_PREFIX;
 
 /** Where each song starts and stops, set by anyone and seen on every device. The recording is never changed. */
 export type Crops = Record<string, { start: number; end: number }>;
@@ -196,13 +200,61 @@ export async function readCrops(env: Env): Promise<Crops> {
 }
 
 export async function readAnalysis(env: Env): Promise<Analysis> {
+  const out: Analysis = {};
   try {
     const parsed = JSON.parse((await env.STORE.get(ANALYSIS_KEY)) ?? '{}') as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Analysis) : {};
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
+        const entry = cleanAnalysisEntry(value);
+        if (entry.grid || entry.heard) out[id] = entry;
+      }
+    }
   } catch {
-    return {};
+    // a broken legacy file is ignored; per-song keys still load
   }
+  // Each song and field lives in its own key, so two devices cannot clobber each other's work.
+  const store = env.STORE as unknown as {
+    list?: (options: { prefix: string; cursor?: string }) => Promise<{ keys: { name: string }[]; list_complete: boolean; cursor?: string }>;
+  };
+  if (typeof store.list !== 'function') return out;
+  let cursor: string | undefined;
+  do {
+    let page: { keys: { name: string }[]; list_complete: boolean; cursor?: string };
+    try {
+      page = await store.list({ prefix: ANALYSIS_PREFIX, ...(cursor ? { cursor } : {}) });
+    } catch {
+      break;
+    }
+    const keys = page.keys
+      .map((key) => ({ name: key.name, parsed: parseAnalysisKey(key.name) }))
+      .filter((item): item is { name: string; parsed: NonNullable<ReturnType<typeof parseAnalysisKey>> } => item.parsed !== null);
+    const values = await Promise.all(
+      keys.map(async (item) => {
+        try {
+          return { parsed: item.parsed, raw: await env.STORE.get(item.name) };
+        } catch {
+          return { parsed: item.parsed, raw: null };
+        }
+      }),
+    );
+    for (const { parsed, raw } of values) {
+      if (!raw) continue;
+      try {
+        const value = JSON.parse(raw) as unknown;
+        const entry = parsed.field === 'grid' ? cleanAnalysisEntry({ grid: value }) : cleanAnalysisEntry({ heard: value });
+        if (!entry.grid && !entry.heard) continue;
+        out[parsed.id] = mergeAnalysisEntry(out[parsed.id], entry);
+      } catch {
+        // skip only the broken artifact
+      }
+    }
+    cursor = page.list_complete ? undefined : page.cursor;
+    if (!page.list_complete && !cursor) break;
+  } while (cursor);
+  return out;
 }
+
+export type { AnalysisEntry };
 export const MAX_MARKERS = 60;
 
 export async function readMarkers(env: Env): Promise<Markers> {

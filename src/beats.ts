@@ -1,9 +1,9 @@
 // Finds the tempo and where each bar starts, so the chord page can follow the music.
 // A song is saved as {bpm, start}: `start` is the time of the first beat of the first bar.
+import { mergeGrid, type AnalysisGrid } from './analysisSchema';
+
 export const METERS = [3, 4, 6] as const;
-export interface Grid {
-  bpm: number;
-  start: number;
+export interface Grid extends AnalysisGrid {
   /** Where every bar starts, when the beat model found them (it follows a band that speeds up or slows down). */
   bars?: number[];
   /** Beats in a bar, as the beat model counted them. */
@@ -12,6 +12,8 @@ export interface Grid {
   model?: number;
   /** Set once a person has corrected it by hand (tap, longer/shorter, Bar 1), so a batch redo leaves it alone. */
   by?: 'hand';
+  /** The audio this automatic grid was made from; hand grids are kept regardless. */
+  audioSignature?: string;
 }
 
 /** The current accurate beat model (Beat This! final0 v2). Grids made by older ones are redone by Process songs. */
@@ -224,14 +226,20 @@ function readAll(): Record<string, Grid> {
   }
 }
 export const readGrid = (id: string): Grid | null => readAll()[id] ?? null;
-export function writeGrid(id: string, grid: Grid | null): void {
+/** Saves a grid unless it would overwrite a hand-corrected one or a better automatic result. Returns whether it was saved. */
+export function writeGrid(id: string, grid: Grid | null): boolean {
   try {
     const all = readAll();
-    if (grid) all[id] = grid;
-    else delete all[id];
+    if (grid) {
+      const next = mergeGrid(all[id], grid) as Grid | undefined;
+      if (!next || next === all[id]) return false;
+      all[id] = next;
+    } else delete all[id];
     localStorage.setItem(KEY, JSON.stringify(all));
+    return true;
   } catch {
     // the beat just will not be remembered
+    return false;
   }
 }
 

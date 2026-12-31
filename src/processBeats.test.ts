@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { medleyAudioSignature } from './audioSignature';
 import { beatItems, beatKey, mashupsWithoutBeats, processSummary, songsWithoutBeats } from './processBeats';
 import type { OrpheusSet, Song } from './types';
 
@@ -41,7 +42,7 @@ describe('Mashup beats', () => {
   const medleys = { 'a+b': { audio: { track: 'joined', duration: 300, marks: [{ start: 150, next: 160 }] } } };
   it('asks for the joined recording of a Mashup that has one and no saved beat', () => {
     const set = { songs: linked, later: [], community: [], medleys } as unknown as OrpheusSet;
-    expect(mashupsWithoutBeats(set)).toEqual([{ id: 'a+b', title: 'a + b', key: 'joined' }]);
+    expect(mashupsWithoutBeats(set)).toEqual([{ id: 'a+b', title: 'a + b', key: 'joined', signature: medleyAudioSignature({ track: 'joined', duration: 300 }) }]);
     expect(beatItems(set).map((item) => item.id)).toEqual(['a', 'b', 'a+b']);
   });
   it('skips a Mashup that already has its beat or no joined recording', () => {

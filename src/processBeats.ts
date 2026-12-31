@@ -1,4 +1,6 @@
 // Admin's "Process songs": finds the beat of every song that has none saved, with the big model only, and shares it.
+import { gridMatchesAudio } from './analysisSchema';
+import { medleyAudioSignature, songAudioSignature } from './audioSignature';
 import { BEAT_MODEL, needsBeat, readGrid, writeGrid, gridFromModel, type Grid } from './beats';
 import { accurateModel } from './accurateModel';
 import { modelBeats } from './beatRun';
@@ -9,7 +11,10 @@ import { listenLimits, type Pulse } from './processHealth';
 import type { OrpheusSet, Song } from './types';
 
 export function songsWithoutBeats(set: OrpheusSet): Song[] {
-  return allSongs(set).filter((song) => needsBeat(set.analysis?.[song.id]?.grid as Grid | undefined) && partsOf(song).length > 0);
+  return allSongs(set).filter((song) => {
+    const grid = set.analysis?.[song.id]?.grid as Grid | undefined;
+    return (needsBeat(grid) || !gridMatchesAudio(grid, songAudioSignature(song))) && partsOf(song).length > 0;
+  });
 }
 
 /** Something to find the beat of: a song, or a Mashup's joined recording (its id is the Mashup's id). */
@@ -17,6 +22,8 @@ export interface BeatItem {
   id: string;
   title: string;
   key: string;
+  /** Which audio the beat was found for. */
+  signature?: string;
 }
 
 /** Mashups with a joined recording and no saved beat: the metronome follows that one recording through every tempo change. */
@@ -29,16 +36,21 @@ export function mashupsWithoutBeats(set: OrpheusSet): BeatItem[] {
     const id = medleyId(chain);
     const audio = joinedAudio(set.medleys?.[id], chain);
     const key = audio?.track || audio?.guitar || audio?.vocals;
-    if (!audio || !key || seen.has(id) || !needsBeat(set.analysis?.[id]?.grid as Grid | undefined)) continue;
+    const signature = audio ? medleyAudioSignature(audio) : undefined;
+    const grid = set.analysis?.[id]?.grid as Grid | undefined;
+    if (!audio || !key || seen.has(id) || (!needsBeat(grid) && gridMatchesAudio(grid, signature))) continue;
     seen.add(id);
-    items.push({ id, title: chain.map((part) => part.title || 'Untitled').join(' + '), key });
+    items.push({ id, title: chain.map((part) => part.title || 'Untitled').join(' + '), key, ...(signature ? { signature } : {}) });
   }
   return items;
 }
 
 /** Everything the Process button works on. */
 export function beatItems(set: OrpheusSet): BeatItem[] {
-  return [...songsWithoutBeats(set).map((song) => ({ id: song.id, title: song.title || 'Untitled', key: beatKey(song) })), ...mashupsWithoutBeats(set)];
+  return [
+    ...songsWithoutBeats(set).map((song) => ({ id: song.id, title: song.title || 'Untitled', key: beatKey(song), signature: songAudioSignature(song) })),
+    ...mashupsWithoutBeats(set),
+  ];
 }
 
 /** The recording the song page listens to for the beat: the full track, else the guitar, else the vocals. */
@@ -60,13 +72,13 @@ async function decode(key: string): Promise<AudioBuffer> {
   return new OfflineAudioContext(1, 1, 44100).decodeAudioData(await fetchAudioBytes(key));
 }
 
-async function save(grids: Record<string, Grid>): Promise<boolean> {
+async function save(id: string, grid: Grid): Promise<boolean> {
   try {
     const response = await fetch('/api/analysis', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      // every save carries all of this run's beats, so a stale read on the server cannot lose an earlier one
-      body: JSON.stringify({ items: Object.entries(grids).map(([id, grid]) => ({ id, grid })) }),
+      // each beat has its own key on the server, so one save cannot lose another song's beat
+      body: JSON.stringify({ id, grid }),
       signal: AbortSignal.timeout(30000),
     });
     return response.ok;
@@ -136,7 +148,7 @@ export async function processBeats(
     });
     if (signal.aborted) break;
     const made = map ? gridFromModel(map) : null;
-    const grid = made ? { ...made, model: BEAT_MODEL } : null;
+    const grid = made ? { ...made, model: BEAT_MODEL, ...(song.signature ? { audioSignature: song.signature } : {}) } : null;
     if (!grid) {
       result.unclear.push(title);
       continue;
@@ -144,7 +156,7 @@ export async function processBeats(
     onPulse({ done: at(0.95), slowAfter: 10_000, stuckAfter: 40_000 }); // saving
     result.saved[song.id] = grid;
     if (readGrid(song.id)?.by !== 'hand') writeGrid(song.id, grid);
-    if (!(await save(result.saved))) {
+    if (!(await save(song.id, grid))) {
       delete result.saved[song.id];
       result.stopped = 'save';
       return result;

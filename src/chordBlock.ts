@@ -19,6 +19,7 @@ import { saveChords } from "./data";
 import { errorMessage } from "./errors";
 import { chordSteps, moveChord } from "./guitar";
 import { currentSheet, heardSheet } from "./chordHeard";
+import { songAudioSignature } from "./audioSignature";
 import { keyLabel, songKey } from "./music";
 import type { Accidentals, ChordSheet, Song } from "./types";
 import { esc, icon, icons } from "./ui";
@@ -275,7 +276,8 @@ export function mountChordBlock(
 
   /** Opens the editor with the song's chords, detecting them first if that has not been done. */
   async function autoFill(): Promise<void> {
-    let found = heardSheet(song.id, flats);
+    const signature = songAudioSignature(song);
+    let found = heardSheet(song.id, flats, signature);
     if (!found && detect) {
       detecting = true;
       show();
@@ -286,7 +288,7 @@ export function mountChordBlock(
       }
       // the guitarist may have moved on, or started typing, while it listened
       if (!el.isConnected || editing) return;
-      found = heardSheet(song.id, flats);
+      found = heardSheet(song.id, flats, signature);
       show();
     }
     if (found) edit(found);
