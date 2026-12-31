@@ -43,15 +43,8 @@ export async function usedAudio(env: Env): Promise<Set<string>> {
   for (const song of [...songs, ...(set.later ?? []), ...((await readCommunity(env)) as unknown as BinSong[])]) {
     for (const part of AUDIO_PARTS) if (typeof song[part] === 'string' && song[part]) used.add(song[part] as string);
   }
-  // A joined recording counts only while its songs are still linked in that order.
-  for (const [id, medley] of Object.entries(await readMedleys(env))) {
-    const ids = id.split('+');
-    const first = songs.findIndex((song) => song.id === ids[0]);
-    const linked =
-      first >= 0 &&
-      !songs[first - 1]?.transition &&
-      ids.every((songId, i) => songs[first + i]?.id === songId && (i === ids.length - 1 ? !songs[first + i].transition || first + i === songs.length - 1 : songs[first + i].transition));
-    if (!linked) continue;
+  // A joined recording stays in use until the trainer removes it, even when its songs are no longer linked.
+  for (const medley of Object.values(await readMedleys(env))) {
     for (const key of [medley.audio?.vocals, medley.audio?.guitar, medley.audio?.track]) if (key) used.add(key);
   }
   return used;

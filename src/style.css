@@ -4996,3 +4996,21 @@ body:has(.float-player.on) .page {
 .song-list > .block.drop-after::after {
   bottom: -4px;
 }
+
+.kept-head {
+  margin: 14px 0 2px;
+  font-size: 0.95rem;
+}
+.kept-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.kept-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}

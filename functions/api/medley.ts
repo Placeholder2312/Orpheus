@@ -40,9 +40,11 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   } catch {
     songIds = [];
   }
-  if (ids.length < 2 || !ids.every((id) => songIds.includes(id))) return json({ error: 'Those songs do not exist.' }, 404);
-
   const medleys = await readMedleys(env);
+  // a kept recording can be removed after one of its songs has gone
+  const removingKept = body.audio === null && Object.hasOwn(medleys, body.id);
+  if (!removingKept && (ids.length < 2 || !ids.every((id) => songIds.includes(id)))) return json({ error: 'Those songs do not exist.' }, 404);
+
   const medley: StoredMedley = {};
   if (body.audio !== null) {
     const audio = cleanAudio(body.audio);
