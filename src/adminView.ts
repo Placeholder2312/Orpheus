@@ -737,6 +737,42 @@ export function mountAdmin(root: HTMLElement): () => void {
     lockUnverified();
   }
 
+  const lastBackup = (): string => {
+    try {
+      return localStorage.getItem("orpheus.lastBackup") ?? "";
+    } catch {
+      return "";
+    }
+  };
+
+  /** The whole shared set as one file: songs, chords, markers, beats, lyrics, singers' songs. No audio. */
+  async function downloadBackup(): Promise<void> {
+    try {
+      const response = await fetch("/api/set", { cache: "no-store" });
+      if (!response.ok) throw new Error("The server did not answer.");
+      const text = await response.text();
+      JSON.parse(text);
+      const now = new Date();
+      const name = `Orpheus backup ${now.toISOString().slice(0, 16).replace("T", " ").replace(":", "-")}.json`;
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+      try {
+        localStorage.setItem("orpheus.lastBackup", now.toLocaleString());
+      } catch {
+        /* the date is only a reminder */
+      }
+      notice = "Backup downloaded.";
+      error = "";
+    } catch (cause) {
+      error = `Backup failed. ${cause instanceof Error ? cause.message : ""}`.trim();
+      notice = "";
+    }
+    render();
+  }
+
   const memberOf = (current: OrpheusSet, id: string): boolean =>
     toBlocks(current.songs).some((block) => block.songs.length > 1 && block.songs.some((song) => song.id === id));
 
@@ -824,6 +860,12 @@ export function mountAdmin(root: HTMLElement): () => void {
             <button type="button" data-action="save-a4" ${busy ? "disabled" : ""}>Save</button>
           </div>
         </div>
+      </section>
+      <section class="card">
+        <h2>Backup</h2>
+        <p class="muted small">Saves your songs, chords, markers, beats, lyrics and singers' songs to a file. The audio files are not included.</p>
+        <button type="button" data-action="backup" ${busy ? "disabled" : ""}>${icon(icons.download, 18)} <span>Download backup</span></button>
+        <p class="muted small">${lastBackup() ? `Last backup: ${esc(lastBackup())}` : "No backup yet."}</p>
       </section>
       <section class="card">
         <h2>Password</h2>
@@ -1257,6 +1299,8 @@ export function mountAdmin(root: HTMLElement): () => void {
                 bindDetectActions(panel);
               }
             }
+          } else if (action === "backup") {
+            void downloadBackup();
           } else if (action === "accidentals") {
             const value = button.dataset.value as Accidentals;
             if (set && set.accidentals !== value) {
