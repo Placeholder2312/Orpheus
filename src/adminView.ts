@@ -1,5 +1,5 @@
 import { canGenerate } from "./guitar";
-import { backupAudioKeys, buildBackup, openBackupTarget } from "./backup";
+import { buildBackup, openBackupTarget, restoreBackup } from "./backup";
 import { insertSong, linkBlocks, lostRecordings, moveBlock, removeSong, separateSong, setBreak, toBlocks, type Block } from "./setBlocks";
 import {
   audioUrl,
@@ -723,6 +723,12 @@ export function mountAdmin(root: HTMLElement): () => void {
     if (!set) return;
     attachSetActions();
     bindDrag();
+    root.querySelector<HTMLInputElement>("#restore-file")?.addEventListener("change", (event) => {
+      const input = event.target as HTMLInputElement;
+      const file = input.files?.[0];
+      input.value = "";
+      if (file) void restoreFromFile(file);
+    });
     const slot = root.querySelector("#medley-slot");
     if (slot && set) {
       slot.replaceWith(medleyPanel.element); // the same node each time, so uploads in progress survive
@@ -746,49 +752,17 @@ export function mountAdmin(root: HTMLElement): () => void {
     }
   };
 
-  /** The whole shared set as one file: songs, chords, markers, beats, lyrics, singers' songs. No audio. */
-  async function downloadBackup(): Promise<void> {
-    try {
-      const response = await fetch("/api/set", { cache: "no-store" });
-      if (!response.ok) throw new Error("The server did not answer.");
-      const text = await response.text();
-      JSON.parse(text);
-      const now = new Date();
-      const name = `Orpheus backup ${now.toISOString().slice(0, 16).replace("T", " ").replace(":", "-")}.json`;
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-      link.download = name;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-      try {
-        localStorage.setItem("orpheus.lastBackup", now.toLocaleString());
-      } catch {
-        /* the date is only a reminder */
-      }
-      notice = "Backup downloaded.";
-      error = "";
-    } catch (cause) {
-      error = `Backup failed. ${cause instanceof Error ? cause.message : ""}`.trim();
-      notice = "";
-    }
-    render();
-  }
+  const backupProgress = (text: string): void => {
+    const line = root.querySelector("#backup-progress");
+    if (line) line.textContent = text;
+  };
 
   /** Everything, audio included, as one zip. Written straight to a file where the browser allows it. */
   async function downloadFullBackup(): Promise<void> {
-    const progress = (text: string): void => {
-      const line = root.querySelector("#backup-progress");
-      if (line) line.textContent = text;
-    };
     try {
       const stamp = new Date().toISOString().slice(0, 16).replace("T", " ").replace(":", "-");
-      const target = await openBackupTarget(`Orpheus full backup ${stamp}.zip`); // asks where to save, so it runs first
-      progress("Reading the set…");
-      const response = await fetch("/api/set", { cache: "no-store" });
-      if (!response.ok) throw new Error("The server did not answer.");
-      const text = await response.text();
-      const keys = backupAudioKeys(JSON.parse(text));
-      const result = await buildBackup(text, keys, target, (done, total) => progress(`Saving audio ${Math.min(done + 1, total)} of ${total}…`));
+      const target = await openBackupTarget(`Orpheus backup ${stamp}.zip`); // asks where to save, so it runs first
+      const result = await buildBackup(password, target, backupProgress);
       try {
         localStorage.setItem("orpheus.lastBackup", new Date().toLocaleString());
       } catch {
@@ -796,13 +770,38 @@ export function mountAdmin(root: HTMLElement): () => void {
       }
       notice = result.missing.length
         ? `Backup saved, but ${result.missing.length} audio file${result.missing.length === 1 ? "" : "s"} could not be read.`
-        : `Full backup saved with ${result.files} audio file${result.files === 1 ? "" : "s"}.`;
+        : `Backup saved: ${result.audio} audio file${result.audio === 1 ? "" : "s"} and all your data.`;
       error = "";
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === "AbortError") return; // the save dialog was closed
       error = `Backup failed. ${cause instanceof Error ? cause.message : ""}`.trim();
       notice = "";
     }
+    render();
+  }
+
+  /** Puts a backup file back. Nothing visible changes until the whole file has been read and checked. */
+  async function restoreFromFile(file: File): Promise<void> {
+    const ok = window.confirm(`Restore "${file.name}"? This replaces the songs, chords, markers, beats and lyrics that are saved now with the ones in the backup. What is there now is kept once as a safety copy on the server.`);
+    if (!ok) return;
+    busy = true;
+    render();
+    try {
+      const result = await restoreBackup(file, password, backupProgress);
+      busy = false;
+      const lost = result.missing.length;
+      const { set: fresh } = await loadSet();
+      set = fresh;
+      saveSavedSet(fresh);
+      notice = lost
+        ? `Restored, but ${lost} audio file${lost === 1 ? " was" : "s were"} not in the backup or on the server.`
+        : `Restored ${fresh.songs.length} songs and ${result.audio} audio file${result.audio === 1 ? "" : "s"}.`;
+      error = "";
+    } catch (cause) {
+      error = `Restore failed. ${cause instanceof Error ? cause.message : ""}`.trim();
+      notice = "";
+    }
+    busy = false;
     render();
   }
 
@@ -895,13 +894,14 @@ export function mountAdmin(root: HTMLElement): () => void {
         </div>
       </section>
       <section class="card">
-        <h2>Backup</h2>
-        <p class="muted small">Saves your songs, chords, markers, beats, lyrics and singers' songs to a small file, without the audio.</p>
-        <button type="button" data-action="backup" ${busy ? "disabled" : ""}>${icon(icons.download, 18)} <span>Download backup</span></button>
-        <p class="muted small">Or a full backup with every song's audio as one zip. This can be large and takes a while; keep this page open.</p>
-        <button type="button" data-action="backup-full" ${busy ? "disabled" : ""}>${icon(icons.download, 18)} <span>Download full backup</span></button>
-        <p class="muted small" id="backup-progress" role="status"></p>
-        <p class="muted small">${lastBackup() ? `Last backup: ${esc(lastBackup())}` : "No backup yet."}</p>
+        <h2>Backup and restore</h2>
+        <p class="muted small">One file with everything: songs, chords, markers, beats, lyrics, singers' songs and every audio file. It can be large; keep this page open.</p>
+        <div class="pair">
+          <button type="button" class="primary" data-action="backup-full" ${busy || !password ? "disabled" : ""}>${icon(icons.download, 18)} <span>Download backup</span></button>
+          <button type="button" data-action="restore-pick" ${busy || !password ? "disabled" : ""}>${icon(icons.upload, 18)} <span>Restore backup</span></button>
+        </div>
+        <input id="restore-file" type="file" accept=".zip,application/zip" hidden />
+        <p class="muted small" id="backup-progress" role="status">${lastBackup() ? `Last backup: ${esc(lastBackup())}` : "No backup yet."}</p>
       </section>
       <section class="card">
         <h2>Password</h2>
@@ -1337,8 +1337,8 @@ export function mountAdmin(root: HTMLElement): () => void {
             }
           } else if (action === "backup-full") {
             void downloadFullBackup();
-          } else if (action === "backup") {
-            void downloadBackup();
+          } else if (action === "restore-pick") {
+            root.querySelector<HTMLInputElement>("#restore-file")?.click();
           } else if (action === "accidentals") {
             const value = button.dataset.value as Accidentals;
             if (set && set.accidentals !== value) {
