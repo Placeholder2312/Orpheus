@@ -1,6 +1,7 @@
 import { chainFor, medleyId } from './medley';
 import { replaceCrops } from './crop';
-import type { ChordSheet, Accidentals, Medley, OrpheusSet, Song } from './types';
+import type { ChordSheet, Accidentals, Medley, OrpheusSet, ReferenceSong, Song } from './types';
+import { parseReferences } from './referenceModel';
 import type { KeyMode } from './key';
 
 import { AppError } from './errors';
@@ -316,6 +317,80 @@ export async function loadSetFast(): Promise<{ set: OrpheusSet; offline: boolean
   if (!saved) return loadSet();
   void loadSet();
   return { set: saved, offline: false };
+}
+
+const REFERENCES_CACHE_KEY = 'orpheus.references.v1';
+
+/** Last reference list fetched, used when the reference page is opened offline. */
+export function readCachedReferences(): ReferenceSong[] {
+  try {
+    const raw = localStorage.getItem(REFERENCES_CACHE_KEY);
+    if (!raw) return [];
+    return parseReferences(JSON.parse(raw)) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCachedReferences(references: ReferenceSong[]): void {
+  try {
+    localStorage.setItem(REFERENCES_CACHE_KEY, JSON.stringify(references));
+  } catch {
+    // offline copy is optional
+  }
+}
+
+/** Reads the reference songs from the server. A damaged document is an error, not an empty list. */
+export async function fetchReferences(): Promise<ReferenceSong[]> {
+  if (!navigator.onLine) throw new AppError('R-OFFLINE', 'You need to be online to load reference songs.');
+  let response: Response;
+  try {
+    response = await fetch('/api/references', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+  } catch {
+    throw new AppError('R-NET', 'Could not reach the server.');
+  }
+  const body = (await response.json().catch(() => ({}))) as { references?: unknown; error?: unknown };
+  if (!response.ok) {
+    throw new AppError(`R-${response.status}`, typeof body.error === 'string' ? body.error : 'Could not load reference songs.');
+  }
+  const references = parseReferences(body.references);
+  if (!references) throw new AppError('R-DATA', 'Stored reference songs are unavailable or invalid.');
+  saveCachedReferences(references);
+  return references;
+}
+
+/** Reference songs for a page, falling back to the saved copy when offline. */
+export async function loadReferences(): Promise<{ references: ReferenceSong[]; offline: boolean; error?: string }> {
+  try {
+    return { references: await fetchReferences(), offline: false };
+  } catch (caught) {
+    const error = caught instanceof AppError ? caught.code : 'R-NET';
+    return { references: readCachedReferences(), offline: true, error };
+  }
+}
+
+/** Replaces the reference list (admin password needed on the server). */
+export async function putReferences(password: string, references: ReferenceSong[]): Promise<ReferenceSong[]> {
+  if (!navigator.onLine) throw new AppError('R-OFFLINE', 'You need to be online to save reference songs.');
+  let response: Response;
+  try {
+    response = await fetch('/api/references', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${password}` },
+      body: JSON.stringify({ references }),
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch {
+    throw new AppError('R-NET', 'Could not reach the server. The reference songs were not saved.');
+  }
+  const body = (await response.json().catch(() => ({}))) as { references?: unknown; error?: unknown };
+  if (!response.ok) {
+    throw new AppError(`R-${response.status}`, typeof body.error === 'string' ? body.error : 'Could not save reference songs.');
+  }
+  const saved = parseReferences(body.references);
+  if (!saved) throw new AppError('R-DATA', 'The server sent back invalid reference songs.');
+  saveCachedReferences(saved);
+  return saved;
 }
 
 export function getStoredPassword(): string {

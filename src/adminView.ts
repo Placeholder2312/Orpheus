@@ -5,11 +5,13 @@ import {
   audioUrl,
   decodeDuration,
   fetchAudioBytes,
+  fetchReferences,
   getStoredPassword,
   loadSet,
   readSavedSet,
   saveSavedSet,
   putSet,
+  putReferences,
   removeCommunitySong,
   storePassword,
   uploadMp3,
@@ -39,7 +41,7 @@ import {
   partsOf,
   type PartKind,
 } from "./parts";
-import type { Accidentals, OrpheusSet, Song } from "./types";
+import type { Accidentals, OrpheusSet, ReferenceSong, Song } from "./types";
 import { errorCode } from "./errors";
 import { bindRetry, errorMessage, esc, icon, icons, retryButton, topBar } from "./ui";
 import { createMedleyPanel } from "./medleyAdmin";
@@ -147,7 +149,16 @@ export function chooseMp3Key(
   };
 }
 
+interface DraftTrack {
+  /** Stable DOM slot for this row while the editor is open. */
+  slot: string;
+  name: string;
+  key: string;
+  upload: UploadState;
+}
+
 interface Draft {
+  kind: "song" | "reference";
   isNew: boolean;
   id: string;
   title: string;
@@ -167,6 +178,8 @@ interface Draft {
   /** Optional cut length typed by the user (m:ss or minutes); applied to every MP3 picked. Not saved. */
   cutText?: string;
   uploads: Record<PartKind, UploadState>;
+  /** Named tracks of a reference song; unused for normal songs. */
+  tracks: DraftTrack[];
 }
 
 function idleUpload(): UploadState {
@@ -178,6 +191,7 @@ function idleUploads(): Record<PartKind, UploadState> {
 }
 
 function anyUploadActive(draft: Draft): boolean {
+  if (draft.kind === "reference") return draft.tracks.some((track) => track.upload.active);
   return PART_ORDER.some((kind) => draft.uploads[kind].active);
 }
 
@@ -194,6 +208,88 @@ function setDraftKey(draft: Draft, kind: PartKind, key: string): void {
   if (kind === "track") draft.instrumental = key;
   else if (kind === "vocals") draft.vocals = key;
   else draft.guitar = key;
+}
+
+interface UploadTarget {
+  key: string;
+  state: UploadState;
+  required: boolean;
+  label: string;
+  setKey: (key: string) => void;
+  setState: (state: UploadState) => void;
+}
+
+/** One upload slot: a normal song part, or a named track of a reference song. */
+function uploadTarget(draft: Draft, slot: string): UploadTarget | null {
+  if (draft.kind === "reference") {
+    const index = draft.tracks.findIndex((track) => track.slot === slot);
+    const track = draft.tracks[index];
+    if (!track) return null;
+    return {
+      get key() {
+        return track.key;
+      },
+      get state() {
+        return track.upload;
+      },
+      required: index === 0,
+      label: track.name.trim() || `Track ${index + 1}`,
+      setKey: (key) => {
+        track.key = key;
+      },
+      setState: (state) => {
+        track.upload = state;
+      },
+    };
+  }
+  const kind = slot as PartKind;
+  if (!PART_ORDER.includes(kind)) return null;
+  return {
+    get key() {
+      return draftKey(draft, kind);
+    },
+    get state() {
+      return draft.uploads[kind];
+    },
+    required: kind === REQUIRED_PART,
+    label: PART_LABEL[kind],
+    setKey: (key) => setDraftKey(draft, kind, key),
+    setState: (state) => {
+      draft.uploads[kind] = state;
+    },
+  };
+}
+
+function draftToReference(draft: Draft): ReferenceSong {
+  const tracks = draft.tracks
+    .filter((track) => track.key)
+    .map((track, index) => ({
+      name: track.name.trim().slice(0, 80) || `Track ${index + 1}`,
+      key: track.key,
+    }));
+  return {
+    id: draft.id,
+    title: draft.title.trim().slice(0, 200),
+    tracks,
+    duration: draft.duration,
+    tonic: draft.tonic,
+    audioTonic: storedAudioTonic(draft.tonic, draft.audioTonic),
+    mode: draft.tonic === null ? null : draft.mode,
+    lyrics: draft.lyrics,
+  };
+}
+
+function referenceWarningsHtml(draft: Draft): string {
+  const missing: string[] = [];
+  if (!draft.tracks[0]?.key) missing.push("track");
+  if (draft.tonic === null || draft.mode === null) missing.push("key");
+  return missing
+    .map((field) => `<span class="warning">${icon(icons.alert, 14)} Missing ${field}</span>`)
+    .join("");
+}
+
+function draftWarningsHtml(draft: Draft): string {
+  return draft.kind === "reference" ? referenceWarningsHtml(draft) : warningsHtml(draftToSong(draft));
 }
 
 function parseSingers(text: string): string[] {
@@ -244,6 +340,17 @@ function newId(): string {
   return `song-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+let trackSerial = 0;
+function nextTrackSlot(): string {
+  trackSerial++;
+  return `ref-${trackSerial}`;
+}
+
+function referenceId(): string {
+  if (typeof crypto.randomUUID === "function") return `ref-${crypto.randomUUID()}`;
+  return `ref-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 function noteNames(accidentals: Accidentals): string[] {
   return accidentals === "flat" ? FLAT_NAMES : SHARP_NAMES;
 }
@@ -273,13 +380,24 @@ export function mountAdmin(root: HTMLElement): () => void {
   /** Where the next new song goes, when it was added from Insert here or Add member. */
   let pending: { after: string | null; join: boolean; beforeBreak?: boolean } | undefined;
   let editing: Draft | null = null;
-  const uploadTokens: Record<PartKind, number> = {
-    vocals: 0,
-    guitar: 0,
-    track: 0,
+  let refsOpen = false;
+  let references: ReferenceSong[] | null = null;
+  let refsLoading = false;
+  let refsError = "";
+  let renamingReference: string | null = null;
+  let renamingText = "";
+  const uploadTokens = new Map<string, number>();
+  let uploadSerial = 0;
+  const beginUpload = (slot: string): number => {
+    const token = ++uploadSerial;
+    uploadTokens.set(slot, token);
+    return token;
   };
-  const cancelUploads = (): void => {
-    for (const kind of PART_ORDER) uploadTokens[kind]++;
+  const isCurrentUpload = (slot: string, token: number): boolean =>
+    uploadTokens.get(slot) === token;
+  const cancelUploads = (slot?: string): void => {
+    if (slot) uploadTokens.delete(slot);
+    else uploadTokens.clear();
   };
   let loadToken = 0;
   let analysis: AnalysisState | null = null;
@@ -677,6 +795,21 @@ export function mountAdmin(root: HTMLElement): () => void {
     analysis = null;
   }
 
+  function draftAudioParts(draft: Draft): { key: string; weight: number }[] {
+    if (draft.kind === "reference") {
+      return draft.tracks.filter((track) => track.key).map((track, index) => ({
+        key: track.key,
+        weight: index === 0 ? 1 : 0.5,
+      }));
+    }
+    return (["instrumental", "guitar", "vocals"] as const)
+      .map((field) => ({
+        key: draft[field],
+        weight: field === "vocals" ? 0.5 : 1,
+      }))
+      .filter((part): part is { key: string; weight: number } => !!part.key);
+  }
+
   function analysisStatusHtml(draft: Draft, current: OrpheusSet): string {
     if (!analysis) return "";
     if (analysis.active) {
@@ -718,7 +851,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       return `<button type="button" class="btn small-btn analysis-btn" data-action="cancel-analysis">Cancel</button>`;
     }
     const disabled = busy || anyUploadActive(draft) ? "disabled" : "";
-    if (!draft.instrumental && !draft.vocals && !draft.guitar) return "";
+    if (!draftAudioParts(draft).length) return "";
     return `<button type="button" class="btn small-btn analysis-btn" data-action="check-key" ${disabled}>Check key</button>`;
   }
 
@@ -755,12 +888,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     if (action !== "check-key") return false;
     if (!editing || !set || busy) return true;
     const draft = editing;
-    const parts = (["instrumental", "guitar", "vocals"] as const)
-      .map((field) => ({
-        key: draft[field],
-        weight: field === "vocals" ? 0.5 : 1,
-      }))
-      .filter((part): part is { key: string; weight: number } => !!part.key);
+    const parts = draftAudioParts(draft);
     if (parts.length === 0) return true;
     startAnalysis(draft, "track", async () => {
       // A recording that cannot be loaded is skipped; the others still give an answer.
@@ -1076,6 +1204,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     // Adding or editing takes the whole screen, so there is one thing to do.
     if (editing)
       return `${messages}<section class="card">${renderEditor(current)}</section>`;
+    if (refsOpen) return `${messages}${renderReferences(current)}`;
 
     const community = current.community?.length ?? 0;
     const tabButton = (
@@ -1101,6 +1230,10 @@ export function mountAdmin(root: HTMLElement): () => void {
           <button type="button" class="primary" data-action="add" ${busy ? "disabled" : ""}>${icon(icons.plus)} Add song</button>
         </div>
         ${current.songs.length ? `<ul class="song-list">${items}</ul>` : '<div class="empty muted">No songs yet. Add the first one.</div>'}
+      </section>
+      <section class="card row ref-open-card">
+        <div class="grow"><h2>Reference songs</h2><p class="muted small">Practice tracks and chord finding. Kept out of the set and singers' pages.</p></div>
+        <button type="button" data-action="open-references" ${busy ? "disabled" : ""}>Reference songs</button>
       </section>
       ${laterHtml(current)}
       <div id="medley-slot"></div>`;
@@ -1174,6 +1307,111 @@ export function mountAdmin(root: HTMLElement): () => void {
       )
       .join("");
     return `<section class="card"><details class="fold" data-fold="later"${openFolds.has("later") ? " open" : ""}><summary>Saved for later (${songs.length})</summary><ul class="song-list">${rows}</ul></details></section>`;
+  }
+
+  async function loadReferencesAdmin(): Promise<void> {
+    refsLoading = true;
+    refsError = "";
+    render();
+    try {
+      const loaded = await fetchReferences();
+      if (!alive) return;
+      references = loaded;
+    } catch (caught) {
+      if (!alive) return;
+      refsError = errorMessage(caught, "Could not load reference songs.");
+    } finally {
+      if (alive) {
+        refsLoading = false;
+        render();
+      }
+    }
+  }
+
+  async function saveReferenceList(
+    next: ReferenceSong[],
+    message: string,
+    after?: () => void,
+  ): Promise<void> {
+    if (busy) return;
+    if (!password) {
+      error = "Enter the admin password first.";
+      render();
+      return;
+    }
+    busy = true;
+    error = "";
+    notice = "";
+    render();
+    try {
+      const saved = await putReferences(password, next);
+      if (!alive) return;
+      references = saved;
+      after?.();
+      notice = message;
+    } catch (caught) {
+      if (alive) error = errorMessage(caught, "Could not save reference songs.");
+    } finally {
+      if (alive) {
+        busy = false;
+        render();
+      }
+    }
+  }
+
+  function renderReferences(current: OrpheusSet): string {
+    const title = (reference: ReferenceSong): string => reference.title || "Untitled";
+    const rows = (references ?? [])
+      .map((reference) => {
+        const id = esc(reference.id);
+        const name = esc(title(reference));
+        if (renamingReference === reference.id) {
+          return `<li class="song-item singer-item ref-item ref-renaming">
+            <label class="field grow"><span class="label">Reference song name</span>
+              <input id="f-rename-reference" type="text" autocomplete="off" maxlength="200" value="${esc(renamingText)}" ${busy ? "disabled" : ""} />
+            </label>
+            <div class="ref-actions">
+              <button type="button" class="primary" data-action="save-rename-reference" ${busy ? "disabled" : ""}>Save</button>
+              <button type="button" data-action="cancel-rename-reference" ${busy ? "disabled" : ""}>Cancel</button>
+            </div>
+          </li>`;
+        }
+        const tracks = reference.tracks.length;
+        const meta = [
+          songKeyLabel(reference, current.accidentals),
+          `${tracks} track${tracks === 1 ? "" : "s"}`,
+          reference.duration > 0 ? formatTime(reference.duration) : "",
+        ].filter(Boolean).join(" | ");
+        return `<li class="song-item singer-item ref-item">
+          <div class="song-info">
+            <div class="song-title">${name}</div>
+            <div class="muted small">${esc(meta)}</div>
+          </div>
+          <div class="ref-actions">
+            <button type="button" class="btn small-btn" data-action="edit-reference" data-id="${id}" aria-label="Edit ${name}" ${busy ? "disabled" : ""}>${icon(icons.edit, 16)} <span>Edit</span></button>
+            <button type="button" class="btn small-btn" data-action="rename-reference" data-id="${id}" aria-label="Rename ${name}" ${busy ? "disabled" : ""}>Rename</button>
+            <button type="button" class="btn small-btn danger" data-action="delete-reference" data-id="${id}" aria-label="Delete ${name}" ${busy ? "disabled" : ""}>${icon(icons.trash, 16)} <span>Delete</span></button>
+          </div>
+        </li>`;
+      })
+      .join("");
+    let body = "";
+    if (refsLoading && references === null) body = `<div class="row muted">${icon(icons.loader, 18)} Loading reference songs.</div>`;
+    else if (references === null) body = refsError ? "" : '<div class="empty muted">No reference songs yet.</div>';
+    else if (!references.length) body = '<div class="empty muted">No reference songs yet. Add the first one.</div>';
+    else body = `<ul class="song-list">${rows}</ul>`;
+    return `<section class="card">
+      <div class="section-head">
+        <div><h2>Reference songs</h2></div>
+        <div class="pair">
+          <button type="button" data-action="close-references" ${busy ? "disabled" : ""}>${icon(icons.back, 18)} <span>Back</span></button>
+          <button type="button" class="primary" data-action="add-reference" ${busy ? "disabled" : ""}>${icon(icons.plus)} Add reference song</button>
+        </div>
+      </div>
+      <p class="muted small">Practice tracks and chord finding. Kept out of the set and singers' pages.</p>
+      ${refsError ? `<div class="error" role="alert">${icon(icons.alert, 16)} ${esc(refsError)}</div>` : ""}
+      ${body}
+    </section>`;
   }
 
   function renderSongItem(
@@ -1302,6 +1540,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     const draft = editing;
     if (!draft) return "";
     const disabled = busy ? "disabled" : "";
+    const isReference = draft.kind === "reference";
     const names = noteNames(current.accidentals);
     const mp3Key = draft.audioTonic ?? draft.tonic;
     const sameKey = draft.audioTonic === null || draft.audioTonic === draft.tonic;
@@ -1322,47 +1561,93 @@ export function mountAdmin(root: HTMLElement): () => void {
       )
       .join("");
     const uploadActive = anyUploadActive(draft);
-    const uploadField = (kind: PartKind): string => {
-      const isRequired = kind === REQUIRED_PART;
-      const key = draftKey(draft, kind);
-      const state = draft.uploads[kind];
-      const name = PART_LABEL[kind];
+    const uploadField = (slot: string): string => {
+      const target = uploadTarget(draft, slot);
+      if (!target) return "";
+      const { key, state, required, label: name } = target;
+      const safe = esc(slot);
+      const labelText = isReference
+        ? `${name} MP3${required ? "" : " - optional"}`
+        : required
+          ? `${name} MP3`
+          : `${name} MP3 - optional`;
+      const buttonText = key
+        ? isReference
+          ? "Replace MP3"
+          : `Replace ${name.toLowerCase()}`
+        : isReference
+          ? "Choose MP3"
+          : `Choose ${name.toLowerCase()}`;
+      const removeAction = isReference ? "remove-ref-audio" : `remove-${slot}`;
       return `<div class="field">
-        <span class="label">${isRequired ? `${name} MP3` : `${name} MP3 · optional`}</span>
-        <label class="btn file-btn" for="f-file-${kind}">${icon(icons.upload)}<span>${key ? `Replace ${name.toLowerCase()}` : `Choose ${name.toLowerCase()}`}</span></label>
-        <input id="f-file-${kind}" class="sr-only" type="file" accept="audio/mpeg,.mp3" ${disabled} />
-        ${key ? `<div class="upload-current muted small"><span>${isRequired ? formatTime(draft.duration) : "Added"}</span><button type="button" class="btn small-btn" data-action="remove-${kind}" ${disabled}>Remove</button></div>` : ""}
-        <div id="upload-${kind}-status" class="upload-status"${state.active ? "" : " hidden"}>
-          <div class="muted small" id="upload-${kind}-label">${esc(state.message)}</div>
-          <div class="progress"><span id="upload-${kind}-bar" style="width:${Math.round(state.progress * 100)}%"></span></div>
+        <span class="label">${esc(labelText)}</span>
+        <label class="btn file-btn" for="f-file-${safe}">${icon(icons.upload)}<span>${buttonText}</span></label>
+        <input id="f-file-${safe}" class="sr-only" type="file" accept="audio/mpeg,.mp3" ${disabled}${isReference ? ` data-ref-file="${safe}"` : ""} />
+        ${key ? `<div class="upload-current muted small"><span>${required ? formatTime(draft.duration) : "Added"}</span><button type="button" class="btn small-btn" data-action="${removeAction}"${isReference ? ` data-slot="${safe}"` : ""} ${disabled}>Remove</button></div>` : ""}
+        <div id="upload-${safe}-status" class="upload-status"${state.active ? "" : " hidden"}>
+          <div class="muted small" id="upload-${safe}-label">${esc(state.message)}</div>
+          <div class="progress"><span id="upload-${safe}-bar" style="width:${Math.round(state.progress * 100)}%"></span></div>
         </div>
-        ${state.error ? `<div class="error" id="upload-${kind}-error">${icon(icons.alert, 16)} ${esc(state.error)}</div>` : ""}
-        ${!state.active && state.message ? `<div class="notice small" id="upload-${kind}-message">${icon(icons.check, 14)} ${esc(state.message)}</div>` : ""}
+        ${state.error ? `<div class="error" id="upload-${safe}-error">${icon(icons.alert, 16)} ${esc(state.error)}</div>` : ""}
+        ${!state.active && state.message ? `<div class="notice small" id="upload-${safe}-message">${icon(icons.check, 14)} ${esc(state.message)}</div>` : ""}
       </div>`;
     };
+    const tracksHtml = draft.tracks
+      .map((track, index) => {
+        const safe = esc(track.slot);
+        return `<div class="ref-track" data-track-slot="${safe}">
+          <label class="field">
+            <span class="label">Track ${index + 1} name${index === 0 ? " (required)" : ""}</span>
+            <input type="text" autocomplete="off" maxlength="80" data-ref-name="${safe}" value="${esc(track.name)}" placeholder="Track ${index + 1}" ${disabled} />
+          </label>
+          ${uploadField(track.slot)}
+          ${index > 0 ? `<button type="button" class="btn small-btn danger" data-action="remove-ref-track" data-slot="${safe}" ${disabled}>${icon(icons.trash, 16)} <span>Remove track</span></button>` : ""}
+        </div>`;
+      })
+      .join("\n");
+    const editorTitle = isReference
+      ? draft.isNew
+        ? "Add reference song"
+        : "Edit reference song"
+      : draft.isNew
+        ? "Add song"
+        : "Edit song";
+    const saveLabel = isReference
+      ? draft.isNew
+        ? "Add reference song"
+        : "Save reference song"
+      : draft.isNew
+        ? "Add song"
+        : "Save song";
     const step = (title: string, content: string) =>
       `<fieldset class="editor-step"><legend>${title}</legend>${content}</fieldset>`;
-    return `<form id="editor-form" class="editor">
-      <div class="section-head">
-        <h2>${draft.isNew ? "Add song" : "Edit song"}</h2>
-        <button type="button" class="icon-btn" data-action="cancel-edit" aria-label="Cancel editing" ${disabled}>${icon(icons.close)}</button>
-      </div>
-      ${step(
-        "1. Song",
-        `<label class="field">
+    const songFields = `<label class="field">
         <span class="label">Title</span>
         <input id="f-title" type="text" autocomplete="off" value="${esc(draft.title)}" placeholder="Song title" ${disabled} />
       </label>
-      <label class="field">
+      ${
+        isReference
+          ? ""
+          : `<label class="field">
         <span class="label">Singers</span>
         <input id="f-singers" type="text" autocomplete="off" value="${esc(draft.singersText)}" placeholder="Alex, Sam" ${disabled} />
       </label>
       <label class="check-field">
         <input id="f-transition" type="checkbox"${draft.transition ? " checked" : ""} ${disabled} />
         <span>Mashup: play straight into the next song</span>
-      </label>`,
-      )}
-      ${step("2. MP3 files", `${PART_ORDER.map(uploadField).join("\n      ")}`)}
+      </label>`
+      }`;
+    const audioSection = isReference
+      ? `${tracksHtml}
+      <button type="button" class="btn" data-action="add-ref-track" ${disabled}>${icon(icons.plus, 16)} <span>Add track</span></button>`
+      : PART_ORDER.map(uploadField).join("\n      ");
+    return `<form id="editor-form" class="editor">
+      <div class="section-head">
+        <h2>${editorTitle}</h2>
+        <button type="button" class="icon-btn" data-action="cancel-edit" aria-label="Cancel editing" ${disabled}>${icon(icons.close)}</button>
+      </div>
+      ${step("1. Song", songFields)}
+      ${step(isReference ? "2. Tracks" : "2. MP3 files", audioSection)}
       ${step(
         "3. Key",
         `<div class="pair">
@@ -1382,12 +1667,10 @@ export function mountAdmin(root: HTMLElement): () => void {
         <span class="label">Performance key</span>
         <select id="f-tonic" ${disabled}>${options}</select>
       </label>
-
-      ${startNoteHtml(draft, names, disabled)}
-
+      ${isReference ? "" : startNoteHtml(draft, names, disabled)}
       ${analysisHtml(draft, current)}`,
       )}
-      ${step("4. Lyrics", `<textarea id="f-lyrics" rows="10" aria-label="Lyrics" placeholder="Lyrics, notes or cues. Line breaks are kept." ${disabled}>${esc(draft.lyrics)}</textarea>`)}
+      ${step("4. Lyrics", `<textarea id="f-lyrics" rows="10" aria-label="Lyrics" placeholder="${isReference ? "Lyrics, notes or cues" : "Lyrics, notes or cues. Line breaks are kept."}" ${disabled}>${esc(draft.lyrics)}</textarea>`)}
       <details class="fold" data-fold="editor"${openFolds.has("editor") ? " open" : ""}>
       <summary>More options</summary>
       <label class="field">
@@ -1395,10 +1678,10 @@ export function mountAdmin(root: HTMLElement): () => void {
         <input id="f-cut" type="text" inputmode="decimal" autocomplete="off" value="${esc(draft.cutText ?? "")}" placeholder="e.g. 2:30" ${disabled} />
       </label>
       </details>
-      <div class="warnings" id="editor-warnings">${warningsHtml(draftToSong(draft))}</div>
+      <div class="warnings" id="editor-warnings">${draftWarningsHtml(draft)}</div>
       <div class="editor-bar">
         <button type="button" data-action="cancel-edit" ${disabled}>Cancel</button>
-        <button type="submit" class="primary" ${busy || uploadActive ? "disabled" : ""}>${icon(icons.save)} ${draft.isNew ? "Add song" : "Save song"}</button>
+        <button type="submit" class="primary" ${busy || uploadActive ? "disabled" : ""}>${icon(icons.save)} ${saveLabel}</button>
       </div>
     </form>`;
   }
@@ -1641,7 +1924,85 @@ export function mountAdmin(root: HTMLElement): () => void {
             root.querySelector<HTMLInputElement>("#rubato-file")?.click();
           } else if (action === "rubato-remove") {
             void removeRubatoModel();
+          } else if (action === "open-references") {
+            refsOpen = true;
+            renamingReference = null;
+            notice = "";
+            error = "";
+            void loadReferencesAdmin();
+          } else if (action === "close-references") {
+            refsOpen = false;
+            renamingReference = null;
+            notice = "";
+            error = "";
+            render();
+          } else if (action === "add-reference") {
+            openReferenceEditor();
+          } else if (action === "edit-reference") {
+            const reference = references?.find((item) => item.id === button.dataset.id);
+            if (reference) {
+              openReferenceEditor(reference);
+              if (editing && editing.duration <= 0) void healDuration(editing);
+            }
+          } else if (action === "rename-reference") {
+            const reference = references?.find((item) => item.id === button.dataset.id);
+            if (!reference) return;
+            renamingReference = reference.id;
+            renamingText = reference.title;
+            render();
+            root.querySelector<HTMLInputElement>("#f-rename-reference")?.focus();
+          } else if (action === "cancel-rename-reference") {
+            renamingReference = null;
+            renamingText = "";
+            render();
+          } else if (action === "save-rename-reference") {
+            if (!references || !renamingReference || busy) return;
+            const id = renamingReference;
+            const title = renamingText.trim().slice(0, 200);
+            if (!title) {
+              error = "Enter a name for the reference song.";
+              render();
+              return;
+            }
+            const next = references.map((item) => (item.id === id ? { ...item, title } : item));
+            void saveReferenceList(next, "Reference song renamed.", () => {
+              renamingReference = null;
+              renamingText = "";
+            });
+          } else if (action === "delete-reference") {
+            if (!references || busy) return;
+            const id = button.dataset.id ?? "";
+            const reference = references.find((item) => item.id === id);
+            if (!reference) return;
+            if (!window.confirm(`Delete "${reference.title || "Untitled"}"?`)) return;
+            const next = references.filter((item) => item.id !== id);
+            void saveReferenceList(next, "Reference song deleted.");
+          } else if (action === "add-ref-track") {
+            if (!editing || editing.kind !== "reference" || busy) return;
+            editing.tracks.push({ slot: nextTrackSlot(), name: "", key: "", upload: idleUpload() });
+            render();
+          } else if (action === "remove-ref-track") {
+            if (!editing || editing.kind !== "reference" || busy) return;
+            const slot = button.dataset.slot;
+            const index = editing.tracks.findIndex((track) => track.slot === slot);
+            if (index <= 0) return;
+            cancelUploads(slot);
+            editing.tracks.splice(index, 1);
+            if (analysis?.source === "track") clearAnalysis();
+            render();
+          } else if (action === "remove-ref-audio") {
+            if (!editing || editing.kind !== "reference" || busy) return;
+            const slot = button.dataset.slot;
+            const index = editing.tracks.findIndex((track) => track.slot === slot);
+            if (index < 0) return;
+            cancelUploads(slot);
+            editing.tracks[index].key = "";
+            editing.tracks[index].upload = idleUpload();
+            if (index === 0) editing.duration = 0;
+            if (analysis?.source === "track") clearAnalysis();
+            render();
           } else if (action === "add") {
+            refsOpen = false;
             pending = undefined;
             openEditor();
           } else if (action === "cancel-edit") {
@@ -1658,7 +2019,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           ) {
             if (!editing || busy) return;
             const kind = action.slice("remove-".length) as PartKind;
-            uploadTokens[kind]++;
+            cancelUploads(kind);
             setDraftKey(editing, kind, "");
             if (kind === "vocals") editing.startPc = undefined;
             if (kind === REQUIRED_PART) editing.duration = 0;
@@ -1771,6 +2132,10 @@ export function mountAdmin(root: HTMLElement): () => void {
       }
     });
 
+    root.querySelector<HTMLInputElement>("#f-rename-reference")?.addEventListener("input", (event) => {
+      renamingText = (event.target as HTMLInputElement).value;
+    });
+
     const form = root.querySelector<HTMLFormElement>("#editor-form");
     if (!form || !editing) return;
     const draft = editing;
@@ -1784,10 +2149,10 @@ export function mountAdmin(root: HTMLElement): () => void {
     const refreshWarnings = () => {
       const el = document.getElementById("editor-warnings");
       if (el && editing === draft)
-        el.innerHTML = warningsHtml(draftToSong(draft));
+        el.innerHTML = draftWarningsHtml(draft);
     };
 
-    attachStartNote(draft);
+    if (draft.kind === "song") attachStartNote(draft);
 
     title?.addEventListener("input", () => {
       draft.title = title.value;
@@ -1831,17 +2196,42 @@ export function mountAdmin(root: HTMLElement): () => void {
       ?.addEventListener("input", (event) => {
         draft.cutText = (event.target as HTMLInputElement).value;
       });
-    for (const kind of PART_ORDER) {
-      const input = root.querySelector<HTMLInputElement>(`#f-file-${kind}`);
-      input?.addEventListener("change", () => {
-        const chosen = input.files?.[0];
-        if (!chosen) return;
-        if (kind === "vocals") draft.startPc = undefined;
-        void handleUpload(chosen, draft, kind);
-        if (kind === "track")
-          startAnalysis(draft, "track", async () => [
-            { bytes: await chosen.arrayBuffer(), weight: 1 },
-          ]);
+    if (draft.kind === "song") {
+      for (const kind of PART_ORDER) {
+        const input = root.querySelector<HTMLInputElement>(`#f-file-${kind}`);
+        input?.addEventListener("change", () => {
+          const chosen = input.files?.[0];
+          if (!chosen) return;
+          if (kind === "vocals") draft.startPc = undefined;
+          void handleUpload(chosen, draft, kind);
+          if (kind === "track")
+            startAnalysis(draft, "track", async () => [
+              { bytes: await chosen.arrayBuffer(), weight: 1 },
+            ]);
+        });
+      }
+    } else {
+      root.querySelectorAll<HTMLInputElement>("[data-ref-name]").forEach((input) => {
+        input.addEventListener("input", () => {
+          const slot = input.dataset.refName;
+          const track = draft.tracks.find((item) => item.slot === slot);
+          if (track) track.name = input.value;
+          refreshWarnings();
+        });
+      });
+      root.querySelectorAll<HTMLInputElement>("[data-ref-file]").forEach((input) => {
+        input.addEventListener("change", () => {
+          const chosen = input.files?.[0];
+          if (!chosen) return;
+          const slot = input.dataset.refFile;
+          if (!slot) return;
+          const isFirst = draft.tracks[0]?.slot === slot;
+          void handleUpload(chosen, draft, slot);
+          if (isFirst)
+            startAnalysis(draft, "track", async () => [
+              { bytes: await chosen.arrayBuffer(), weight: 1 },
+            ]);
+        });
       });
     }
     form.addEventListener("submit", (event) => {
@@ -1858,6 +2248,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     openFolds.delete("editor");
     editing = song
       ? {
+          kind: "song",
           isNew: false,
           id: song.id,
           title: song.title,
@@ -1873,8 +2264,10 @@ export function mountAdmin(root: HTMLElement): () => void {
           startPc: song.startPc,
           breakAfter: song.breakAfter,
           uploads: idleUploads(),
+          tracks: [],
         }
       : {
+          kind: "song",
           isNew: true,
           id: newId(),
           title: "",
@@ -1889,17 +2282,71 @@ export function mountAdmin(root: HTMLElement): () => void {
           lyrics: "",
           transition: false,
           uploads: idleUploads(),
+          tracks: [],
         };
     render();
   }
 
-  function setUpload(draft: Draft, kind: PartKind, state: UploadState): void {
-    draft.uploads[kind] = state;
+  function openReferenceEditor(reference?: ReferenceSong): void {
+    cancelUploads();
+    clearAnalysis();
+    error = "";
+    notice = "";
+    openFolds.delete("editor");
+    const tracks: DraftTrack[] = reference
+      ? reference.tracks.map((track, index) => ({
+          slot: nextTrackSlot(),
+          name: track.name || `Track ${index + 1}`,
+          key: track.key,
+          upload: idleUpload(),
+        }))
+      : [{ slot: nextTrackSlot(), name: "", key: "", upload: idleUpload() }];
+    if (!tracks.length) tracks.push({ slot: nextTrackSlot(), name: "", key: "", upload: idleUpload() });
+    editing = reference
+      ? {
+          kind: "reference",
+          isNew: false,
+          id: reference.id,
+          title: reference.title,
+          singersText: "",
+          ...draftKeysFromSong(reference),
+          mode: reference.mode ?? "major",
+          instrumental: "",
+          vocals: "",
+          guitar: "",
+          duration: reference.duration,
+          lyrics: reference.lyrics,
+          transition: false,
+          uploads: idleUploads(),
+          tracks,
+        }
+      : {
+          kind: "reference",
+          isNew: true,
+          id: referenceId(),
+          title: "",
+          singersText: "",
+          tonic: null,
+          audioTonic: null,
+          mode: "major",
+          instrumental: "",
+          vocals: "",
+          guitar: "",
+          duration: 0,
+          lyrics: "",
+          transition: false,
+          uploads: idleUploads(),
+          tracks,
+        };
+    render();
   }
 
-  /** A song saved without a length (older uploads) gets it read from its saved audio when opened. */
+  /** A song or reference saved without a length (older uploads) gets it read from its saved audio when opened. */
   async function healDuration(draft: Draft): Promise<void> {
-    const key = draft.vocals || draft.guitar || draft.instrumental;
+    const key =
+      draft.kind === "reference"
+        ? draft.tracks[0]?.key ?? ""
+        : draft.vocals || draft.guitar || draft.instrumental;
     if (!key) return;
     try {
       const bytes = await fetchAudioBytes(key);
@@ -1917,14 +2364,16 @@ export function mountAdmin(root: HTMLElement): () => void {
   async function handleUpload(
     chosen: File,
     draft: Draft,
-    kind: PartKind,
+    slot: string,
   ): Promise<void> {
-    // The required part sets the song length; any part does when the song has no length yet.
-    const readsDuration = kind === REQUIRED_PART || draft.duration <= 0;
+    const target = uploadTarget(draft, slot);
+    if (!target) return;
+    // The required track sets the length; any track does when there is no length yet.
+    const readsDuration = target.required || draft.duration <= 0;
     let file = chosen;
     const cut = parseCutSeconds(draft.cutText ?? "");
     if (Number.isNaN(cut)) {
-      setUpload(draft, kind, {
+      target.setState({
         ...idleUpload(),
         error: "Cut length must look like 2:30 or 2.5 (minutes).",
       });
@@ -1939,7 +2388,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         });
     }
     if (!password) {
-      setUpload(draft, kind, {
+      target.setState({
         ...idleUpload(),
         error: "Enter the admin password before uploading.",
       });
@@ -1947,63 +2396,64 @@ export function mountAdmin(root: HTMLElement): () => void {
       return;
     }
     if (file.size > MAX_MP3_BYTES) {
-      setUpload(draft, kind, {
+      target.setState({
         ...idleUpload(),
         error: "MP3 files must be 20 MB or smaller.",
       });
       render();
       return;
     }
-    const token = ++uploadTokens[kind];
-    const currentToken = () => uploadTokens[kind];
-    setUpload(draft, kind, {
+    const token = beginUpload(slot);
+    const currentToken = () => isCurrentUpload(slot, token);
+    target.setState({
       active: true,
       progress: 0,
-      message: "Uploading…",
+      message: "Uploading.",
       error: "",
     });
     render();
     try {
       const { key } = await uploadMp3(file, password, (fraction) => {
-        if (!alive || token !== currentToken() || editing !== draft) return;
-        const state = draft.uploads[kind];
+        if (!alive || !currentToken() || editing !== draft) return;
+        const state = target.state;
         state.progress = fraction;
-        state.message = `Uploading… ${Math.round(fraction * 100)}%`;
-        const bar = document.getElementById(`upload-${kind}-bar`);
-        const label = document.getElementById(`upload-${kind}-label`);
+        state.message = `Uploading. ${Math.round(fraction * 100)}%`;
+        const safe = esc(slot);
+        const bar = document.getElementById(`upload-${safe}-bar`);
+        const label = document.getElementById(`upload-${safe}-label`);
         if (bar) bar.style.width = `${Math.round(fraction * 100)}%`;
         if (label) label.textContent = state.message;
       });
-      if (!alive || token !== currentToken() || editing !== draft) return;
+      if (!alive || !currentToken() || editing !== draft) return;
       if (readsDuration) {
-        const state = draft.uploads[kind];
+        const state = target.state;
         state.progress = 1;
-        state.message = "Reading duration from audio…";
-        const label = document.getElementById(`upload-${kind}-label`);
+        state.message = "Reading duration from audio.";
+        const label = document.getElementById(`upload-${esc(slot)}-label`);
         if (label) label.textContent = state.message;
         const duration = await decodeDuration(file);
-        if (!alive || token !== currentToken() || editing !== draft) return;
-        setDraftKey(draft, kind, key);
+        if (!alive || !currentToken() || editing !== draft) return;
+        target.setKey(key);
         draft.duration = Math.round(duration * 1000) / 1000;
-        draft.uploads[kind] = {
+        target.setState({
           active: false,
           progress: 1,
           message: "",
           error: "",
-        };
+        });
       } else {
-        setDraftKey(draft, kind, key);
-        draft.uploads[kind] = {
+        target.setKey(key);
+        target.setState({
           active: false,
           progress: 1,
           message: "",
           error: "",
-        };
+        });
       }
       render();
     } catch (caught) {
-      if (!alive || token !== currentToken() || editing !== draft) return;
-      setUpload(draft, kind, {
+      if (!alive || !currentToken() || editing !== draft) return;
+      target.setState({
         ...idleUpload(),
         error: errorMessage(caught, "Upload failed."),
       });
@@ -2014,6 +2464,28 @@ export function mountAdmin(root: HTMLElement): () => void {
   async function saveEditor(draft: Draft): Promise<void> {
     if (!set || busy || editing !== draft) return;
     if (anyUploadActive(draft)) return;
+    if (draft.kind === "reference") {
+      if (!draft.tracks[0]?.key) {
+        error = "Add an MP3 for track 1.";
+        notice = "";
+        render();
+        return;
+      }
+      const saved = draftToReference(draft);
+      const list = references ?? [];
+      const next = draft.isNew
+        ? [...list, saved]
+        : list.map((item) => (item.id === saved.id ? saved : item));
+      await saveReferenceList(
+        next,
+        draft.isNew ? "Reference song added." : "Reference song saved.",
+        () => {
+          clearAnalysis();
+          editing = null;
+        },
+      );
+      return;
+    }
     const song = draftToSong(draft);
     // the editor has no field for the Break's name, so it is carried over
     const label = set.songs.find((item) => item.id === song.id)?.breakLabel;

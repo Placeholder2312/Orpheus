@@ -5073,3 +5073,45 @@ body:has(.float-player.on) .page {
   border-color: transparent;
   color: var(--muted);
 }
+/* Reference songs in admin */
+.ref-open-card {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.ref-open-card .grow {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.ref-open-card h2 {
+  margin-bottom: 4px;
+}
+.ref-open-card p {
+  margin: 0;
+}
+.ref-track {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ref-track > .btn {
+  align-self: flex-start;
+}
+.ref-item {
+  flex-wrap: wrap;
+}
+.ref-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ref-renaming {
+  align-items: flex-end;
+  gap: 12px;
+}
+.ref-renaming .field {
+  margin-bottom: 0;
+}
