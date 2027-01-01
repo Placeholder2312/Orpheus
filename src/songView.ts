@@ -3,6 +3,7 @@ import { allSongs, fetchAudioBytes, loadSetFast, saveLyrics, saveSingers, saveMa
 import { drawWaveform, PLACEHOLDER_PEAKS } from './waveform';
 import { loadReferences } from './data';
 import { referenceToSong } from './referenceModel';
+import { attachMiniPlayer } from './miniPlayer';
 import { mountChordBlock, type ChordBlock } from './chordBlock';
 import { mashupBars } from './mashupBars';
 import { mountStrip, type Strip } from './chordStrip';
@@ -125,6 +126,44 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let mashBar = -1;
   let follow: Follow | null = null;
   let mini: Float | null = null;
+  /** A reference song's tracks after the three the main player holds; each plays on its own. */
+  let extraTracks: { name: string; key: string }[] = [];
+  /** Reference songs are edited in Admin only: the song page's saves are for songs in the set. */
+  let isReference = false;
+  const extraUrls = new Map<string, string>();
+  const pauseExtras = (except?: HTMLAudioElement): void => {
+    root.querySelectorAll<HTMLAudioElement>('.ref-extra audio').forEach((audio) => {
+      if (audio !== except) audio.pause();
+    });
+  };
+  function bindExtras(): void {
+    root.querySelectorAll<HTMLAudioElement>('.ref-extra audio').forEach((audio) => {
+      attachMiniPlayer(audio);
+      audio.addEventListener('play', () => {
+        pauseExtras(audio);
+        if (player?.isPlaying) player.pause();
+      });
+      const key = audio.dataset.key!;
+      const known = extraUrls.get(key);
+      if (known) {
+        audio.src = known;
+        return;
+      }
+      // loaded whole: a streamed file cannot be sought, since the server sends no byte ranges
+      void fetchAudioBytes(key).then(
+        (bytes) => {
+          if (!alive) return;
+          const url = extraUrls.get(key) ?? URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
+          extraUrls.set(key, url);
+          audio.src = url;
+        },
+        () => {
+          const row = audio.closest('.ref-track-row');
+          if (alive && row) row.insertAdjacentHTML('beforeend', '<div class="error">Could not load this track.</div>');
+        },
+      );
+    });
+  }
   let metronome: Metronome | null = null;
   /** Cancels the count-in that is running, if one is. */
   let counting: (() => void) | null = null;
@@ -573,6 +612,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   function togglePlayback(): void {
     if (!player || !song) return;
     if (player.isBusy) return;
+    pauseExtras();
     if (counting) {
       stopCount();
       metronome?.quiet(false);
@@ -883,7 +923,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     const rootPc = rootPitchClass();
     const rootHint = '';
     root.innerHTML = `${topBar('set', pitchHref)}
-      <main class="page">
+      <main class="page${isReference ? ' is-reference' : ''}">
         <section class="song-head">
           <h1>${esc(song.title || 'Untitled')}</h1>
           <div id="singers-box"><p class="muted">${song.singers.length ? esc(song.singers.join(', ')) : 'No singers'}</p><button type="button" class="lyrics-edit-btn" id="singers-edit">${icon(icons.edit, 14)} <span>Edit singers</span></button></div>
@@ -938,8 +978,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         ${medley ? medleyMoreHtml(medley, `/song/${encodeURIComponent(songId)}?single=1`) : ''}
         ${isGuitarMode() ? '<section class="card lyrics-card" id="chords-card"></section>' : ''}
         ${medley ? medleyLyricsHtml(medley) : lyricsCardHtml(song.lyrics)}
+        ${extraTracks.length ? `<section class="card ref-extra"><h2>More tracks</h2><p class="muted small">Each plays on its own, not in time with the player above.</p>${extraTracks.map((track) => `<div class="ref-track-row"><div>${esc(track.name)}</div><audio preload="metadata" data-key="${esc(track.key)}"></audio></div>`).join('')}</section>` : ''}
       </main>`;
     mountChordCard();
+    bindExtras();
 
     document.getElementById('singers-edit')?.addEventListener('click', openSingersEditor);
     bindLyricsEdit();
@@ -1309,6 +1351,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       const { references } = await loadReferences();
       if (!alive) return;
       const reference = references.find((item) => item.id === songId);
+      isReference = !!reference;
+      extraTracks = reference?.tracks.slice(3) ?? [];
       if (reference) found = { ...referenceToSong(reference), vocals: reference.tracks[1]?.key ?? '', guitar: reference.tracks[2]?.key ?? '' };
     }
     if (!found) {
@@ -1374,6 +1418,8 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
   return () => {
     stopCount();
+    pauseExtras();
+    extraUrls.forEach((url) => URL.revokeObjectURL(url));
     follow?.dispose();
     mashStrip?.remove();
     metronome?.dispose();

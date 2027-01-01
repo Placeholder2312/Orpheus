@@ -5115,3 +5115,12 @@ body:has(.float-player.on) .page {
 .ref-renaming .field {
   margin-bottom: 0;
 }
+
+.ref-extra .ref-track-row {
+  margin-top: 12px;
+}
+.page.is-reference #singers-edit,
+.page.is-reference .mark-tools,
+.page.is-reference .lyrics-edit-btn {
+  display: none;
+}
