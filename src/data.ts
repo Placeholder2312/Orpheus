@@ -288,17 +288,19 @@ export async function saveMarkers(id: string, markers: { t: number }[]): Promise
 export async function loadSet(): Promise<{ set: OrpheusSet; offline: boolean; error?: string }> {
   let error: string | undefined;
   if (navigator.onLine) {
-    try {
-      // A dead connection can hang instead of failing; fall back to the saved set after 4 s.
-      const response = await fetch('/api/set', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
-      if (!response.ok) throw new AppError(`S-${response.status}`, `Set request failed (${response.status})`);
-      const set = parseSet(await response.json());
-      saveSavedSet(set);
-      replaceCrops(set.crops ?? {});
-      return { set, offline: false };
-    } catch (caught) {
-      // fall through to the last saved copy, remembering why so the Set screen can say so
-      error = caught instanceof AppError ? caught.code : caught instanceof DOMException && caught.name === 'TimeoutError' ? 'S-TIMEOUT' : 'S-NET';
+    // The set is read from many stored records, so one slow or failed try is retried once before calling it offline.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await fetch('/api/set', { cache: 'no-store', signal: AbortSignal.timeout(attempt ? 12000 : 8000) });
+        if (!response.ok) throw new AppError(`S-${response.status}`, `Set request failed (${response.status})`);
+        const set = parseSet(await response.json());
+        saveSavedSet(set);
+        replaceCrops(set.crops ?? {});
+        return { set, offline: false };
+      } catch (caught) {
+        // remember why, so the Set screen can say so
+        error = caught instanceof AppError ? caught.code : caught instanceof DOMException && caught.name === 'TimeoutError' ? 'S-TIMEOUT' : 'S-NET';
+      }
     }
   }
   const saved = readSavedSet();
