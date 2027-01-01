@@ -130,6 +130,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let extraTracks: { name: string; key: string }[] = [];
   /** Reference songs are edited in Admin only: the song page's saves are for songs in the set. */
   let isReference = false;
+  let refNames: Partial<Record<PartKind, string>> = {};
   const extraUrls = new Map<string, string>();
   const pauseExtras = (except?: HTMLAudioElement): void => {
     root.querySelectorAll<HTMLAudioElement>('.ref-extra audio').forEach((audio) => {
@@ -498,13 +499,15 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   /** Parts that get a slider: only the ones the song has. */
   function mixerParts(current: Song): PartKind[] {
     if (medley) return medley.parts;
-    return PART_ORDER.filter((kind) => partKey(current, kind) !== '');
+    // a reference song lists its tracks in the order and under the names given in Admin
+    const order: readonly PartKind[] = isReference ? ['track', 'vocals', 'guitar'] : PART_ORDER;
+    return order.filter((kind) => partKey(current, kind) !== '');
   }
 
   function renderMixer(): string {
     if (!song) return '';
     const row = (kind: PartKind) => {
-      const label = PART_LABEL[kind];
+      const label = esc((isReference && refNames[kind]) || PART_LABEL[kind]);
       return `
       <div class="mix-row">
         <span class="mix-label" id="mix-${kind}-label">${label}</span>
@@ -1353,6 +1356,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       const reference = references.find((item) => item.id === songId);
       isReference = !!reference;
       extraTracks = reference?.tracks.slice(3) ?? [];
+      refNames = reference ? { track: reference.tracks[0]?.name, vocals: reference.tracks[1]?.name, guitar: reference.tracks[2]?.name } : {};
       if (reference) found = referenceToSong(reference);
     }
     if (!found) {
