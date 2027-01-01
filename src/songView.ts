@@ -394,12 +394,13 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
 
   /** A mashup's keys in playing order, as one line. */
   function allKeysHtml(current: MedleyState): string {
-    return current.chain
-      .map((item, i) => {
-        const key = songKey(item);
-        return `<span>${esc(key ? keyLabel(shiftKey(key, shiftFor(i)), accidentals) : 'No key')}</span>`;
-      })
-      .join(' → ');
+    const labels = current.chain.map((item, i) => {
+      const key = songKey(item);
+      return key ? keyLabel(shiftKey(key, shiftFor(i)), accidentals) : 'No key';
+    });
+    // the same key all the way through is said once
+    const shown = new Set(labels).size === 1 ? [labels[0]] : labels;
+    return shown.map((label) => `<span>${esc(label)}</span>`).join(' → ');
   }
 
   function syncShiftUi(): void {
@@ -913,7 +914,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           if (names.join() !== item.singers.join()) item.singers = await saveSingers(item.id, names);
         }
         const line = items.length > 1 && song ? song.singers : items[0].singers;
-        box.innerHTML = `<p class="muted">${line.length ? esc(line.join(', ')) : 'No singers'}</p><button type="button" class="lyrics-edit-btn" id="singers-edit">${icon(icons.edit, 14)} <span>Edit singers</span></button>`;
+        box.innerHTML = `<p class="muted">${line.length ? esc(line.join(', ')) : 'No singers'}</p><button type="button" class="lyrics-edit-btn" id="singers-edit" aria-label="Edit singers">${icon(icons.edit, 14)} <span>Edit singers</span></button>`;
         document.getElementById('singers-edit')?.addEventListener('click', openSingersEditor);
       })().catch((caught: unknown) => {
         const error = document.getElementById('singers-error');
@@ -936,11 +937,11 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     root.innerHTML = `${topBar('set', pitchHref)}
       <main class="page${isReference ? ' is-reference' : ''}">
         <section class="song-head">
+          ${medley ? `<div class="kicker">Mashup · ${medley.chain.length} songs</div>` : ''}
           <h1>${esc(song.title || 'Untitled')}</h1>
-          <div id="singers-box"><p class="muted">${song.singers.length ? esc(song.singers.join(', ')) : 'No singers'}</p><button type="button" class="lyrics-edit-btn" id="singers-edit">${icon(icons.edit, 14)} <span>Edit singers</span></button></div>
-          ${medley ? `<p class="muted small">${medley.chain.length} songs played as one</p>` : ''}
+          <div id="singers-box"><p class="muted">${song.singers.length ? esc(song.singers.join(', ')) : 'No singers'}</p><button type="button" class="lyrics-edit-btn" id="singers-edit" aria-label="Edit singers">${icon(icons.edit, 14)} <span>Edit singers</span></button></div>
           ${lowMemory ? '<div class="warning-line">This phone is low on memory, so these songs open one at a time. <button type="button" class="btn small-btn" id="medley-retry">Try together again</button></div>' : ''}
-          <div class="muted small key-caption">${medley ? 'Your keys' : 'Your key'}</div>
+          <div class="muted small key-caption">Key</div>
           ${medley ? `<div class="all-keys" id="all-keys">${allKeysHtml(medley)}</div>` : `<div class="key-display" id="key-display">${esc(effectiveKeyText())}</div>${mp3KeyHtml()}`}
           <div class="shift-text" id="shift-text">${esc(shiftText())}</div>
           <div class="shift-row">

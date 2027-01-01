@@ -5202,3 +5202,37 @@ label,
   user-select: none;
   -webkit-touch-callout: none;
 }
+
+/* Song page header: a small Mashup label, singers with a quiet pencil, one clean key. */
+.song-head .kicker {
+  margin-bottom: 4px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+#singers-box {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+#singers-box p {
+  margin: 0;
+}
+
+#singers-box #singers-edit {
+  justify-content: center;
+  min-width: 40px;
+  padding: 0;
+}
+
+#singers-box #singers-edit span {
+  display: none;
+}
+
+.song-head .key-caption {
+  margin-top: 6px;
+  font-size: 13px;
+}
