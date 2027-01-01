@@ -1158,11 +1158,11 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     repeat = index;
     // the section may be closed, so its title says when something is on
     const summary = document.getElementById('more-summary');
-    if (summary) summary.textContent = index === null ? 'More' : 'More · Repeating the change';
+    if (summary) summary.textContent = index === null ? 'More options' : 'More options · Repeating';
     document.querySelectorAll<HTMLButtonElement>('[data-change]').forEach((button) => {
       const on = Number(button.dataset.change) === index;
       button.setAttribute('aria-pressed', String(on));
-      button.textContent = on ? 'Stop repeating' : `Repeat change ${medley && medley.marks.length > 1 ? Number(button.dataset.change) + 1 : ''}`;
+      button.textContent = on ? 'Stop repeating' : `Repeat key change${medley && medley.marks.length > 1 ? ` ${Number(button.dataset.change) + 1}` : ''}`;
     });
   }
 

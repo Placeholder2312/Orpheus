@@ -175,18 +175,22 @@ export function medleyLoaders(medley: MedleyState, onMarks: () => void, onNotice
 
 function songKeysHtml(medley: MedleyState): string {
   return `<div class="song-keys">
-    <h2>Change one song's key</h2>
-    <p class="muted small">Lower and Higher above move all songs together.</p>
+    <h2>Key of each song</h2>
+    <p class="muted small">Lower and Higher above change every song. Use − and + here to change just one.</p>
     ${medley.chain
       .map(
         (song, i) => `<div class="song-key-row">
-      <span class="song-key-name">${i + 1} · ${esc(song.title || 'Untitled')}<strong data-song-key="${i}"></strong></span>
-      <button type="button" class="btn small-btn" data-offset="${i}" data-step="-1" aria-label="Lower ${esc(song.title)} only">${icon(icons.minus, 16)}</button>
-      <button type="button" class="btn small-btn" data-offset="${i}" data-step="1" aria-label="Raise ${esc(song.title)} only">${icon(icons.plus, 16)}</button>
+      <span class="song-key-num">${i + 1}</span>
+      <span class="song-key-name">${esc(song.title || 'Untitled')}</span>
+      <span class="key-stepper">
+        <button type="button" data-offset="${i}" data-step="-1" aria-label="Lower ${esc(song.title)} only">${icon(icons.minus, 16)}</button>
+        <strong data-song-key="${i}"></strong>
+        <button type="button" data-offset="${i}" data-step="1" aria-label="Raise ${esc(song.title)} only">${icon(icons.plus, 16)}</button>
+      </span>
     </div>`,
       )
       .join('')}
-    <button type="button" class="btn small-btn" id="song-keys-reset">Same change for all songs</button>
+    <button type="button" class="btn small-btn" id="song-keys-reset">Reset each song's key</button>
   </div>`;
 }
 
@@ -217,13 +221,13 @@ export function medleyControlsHtml(medley: MedleyState): string {
 /** Folded away by default: what a singer only sometimes needs. */
 export function medleyMoreHtml(medley: MedleyState, singleHref: string): string {
   const changes = medley.marks
-    .map((_, i) => `<button type="button" class="btn small-btn" data-change="${i}" aria-pressed="false">Repeat change ${medley.marks.length > 1 ? i + 1 : ''}</button>`)
+    .map((_, i) => `<button type="button" class="btn small-btn" data-change="${i}" aria-pressed="false">Repeat key change${medley.marks.length > 1 ? ` ${i + 1}` : ''}</button>`)
     .join('');
   return `<details class="medley-more">
-    <summary id="more-summary">More</summary>
+    <summary id="more-summary">More options</summary>
     ${changes ? `<div class="medley-row">${changes}</div>` : ''}
     ${songKeysHtml(medley)}
-    <a class="medley-single" href="${singleHref}" data-nav>Practise one song at a time</a>
+    <a class="medley-single" href="${singleHref}" data-nav>Practice one song at a time</a>
   </details>`;
 }
 
