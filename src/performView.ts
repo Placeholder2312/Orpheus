@@ -1,9 +1,10 @@
 import { barAt, readGrid, type Grid } from './beats';
+import { mashupBars } from './mashupBars';
 import { bindExtras, bindShapes, chordViewHtml, extrasHtml } from './chordBlock';
 import { mountMetronome, type Metronome } from './metronome';
 import { phoneCapo } from './capo';
 import { currentSheet } from './chordHeard';
-import { atCapo } from './chordModel';
+import { atCapo, type Sheet } from './chordModel';
 import { mountStrip, type Strip } from './chordStrip';
 import { clampCrop, playLength, readCrop, writeCrop } from './crop';
 import { onKeys } from './keys';
@@ -405,9 +406,27 @@ export function mountPerform(root: HTMLElement): () => void {
     if (mixer && window.matchMedia('(min-width: 1000px)').matches) {
       metronome = mountMetronome(mixer, { songId: song.id, playing: () => playerState === 'playing' && !player?.isWaiting, time: () => player?.currentTime() ?? 0 });
     }
-    if (!sheet.bars.length) return;
-    const shown = atCapo(sheet, phoneCapo(song.id, sheet.capo), chordSteps(tonic, song.tonic, 0), flats);
-    const capo = phoneCapo(song.id, sheet.capo);
+    const group = plan?.groups.get(song.id);
+    let mash: { sheet: Sheet; grid: Grid } | null = null;
+    if (group && group.chain.length > 1) {
+      const starts = [0, ...group.marks.map((mark) => mark.next)];
+      mash = mashupBars(
+        group.chain.map((member, i) => {
+          const own = currentSheet(member, set?.chords?.[member.id], flats);
+          const crop = readCrop(member);
+          return {
+            sheet: atCapo(own.sheet, phoneCapo(member.id, own.sheet.capo), chordSteps(own.tonic, member.tonic, 0), flats),
+            grid: readGrid(member.id),
+            offset: starts[i] ?? 0,
+            from: crop?.start ?? 0,
+            to: crop?.end ?? (member.duration || Infinity),
+          };
+        }),
+      );
+      if (!mash) return;
+    } else if (!sheet.bars.length) return;
+    const shown = mash ? mash.sheet : atCapo(sheet, phoneCapo(song.id, sheet.capo), chordSteps(tonic, song.tonic, 0), flats);
+    const capo = mash ? 0 : phoneCapo(song.id, sheet.capo);
     const panel = document.createElement('aside');
     panel.className = 'stage-chords';
     panel.setAttribute('aria-label', 'Chords');
@@ -417,7 +436,7 @@ export function mountPerform(root: HTMLElement): () => void {
     if (bars) bars.open = true;
     bindExtras(panel);
     bindShapes(panel, song.id);
-    const grid = readGrid(song.id);
+    const grid = mash ? mash.grid : readGrid(song.id);
     if (!grid) return;
     chordGrid = grid;
     chordMeter = grid.meter ?? shown.bars[0]?.beats.length ?? 4;
