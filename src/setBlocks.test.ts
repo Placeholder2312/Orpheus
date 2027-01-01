@@ -48,9 +48,9 @@ describe('inserting', () => {
     expect(show(insertSong(list('a b'), song('x', { transition: true }), 'a'))).toBe('a x+b');
     expect(show(insertSong(list('a b'), song('x'), 'gone'))).toBe('a b x');
   });
-  it('lands the new song where it was asked and leaves the Break in its place near a Mashup', () => {
-    expect(show(insertSong(list('a| b c'), song('x'), null))).toBe('x| a b c');
-    expect(show(insertSong(list('a b+c| d'), song('x'), 'a'))).toBe('a x| b+c d');
+  it('lands the new song where it was asked and every Break stays with the song it follows', () => {
+    expect(show(insertSong(list('a| b c'), song('x'), null))).toBe('x a| b c');
+    expect(show(insertSong(list('a b+c| d'), song('x'), 'a'))).toBe('a x b+c| d');
     expect(show(insertSong(list('a b+c| d'), song('x'), 'c'))).toBe('a b+c| x d');
   });
 });
