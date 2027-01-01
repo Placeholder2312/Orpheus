@@ -699,11 +699,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     track: icons.music,
   };
 
-  function songDetailHtml(
-    song: Song,
-    current: OrpheusSet,
-    index = current.songs.indexOf(song),
-  ): string {
+  function songDetailHtml(song: Song, current: OrpheusSet): string {
     const parts = PART_ORDER.filter((kind) => songPartKey(song, kind));
     const detect = parts.length
       ? `<div class="track-list">${parts.map((kind) => detectionHtml(song, kind, current)).join("")}</div>`
@@ -716,8 +712,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       <button type="button" class="btn small-btn" data-action="hide" data-id="${sid}" aria-label="Save ${title} for later" ${busy ? "disabled" : ""}>${icon(icons.pause, 16)} <span>Later</span></button>
       <button type="button" class="btn small-btn danger" data-action="delete" data-id="${sid}" aria-label="Delete ${title}" ${busy ? "disabled" : ""}>${icon(icons.trash, 16)} <span>Delete</span></button>
     </div>`;
-    const more = detect;
-    return `<div class="song-detail" id="detail-${sid}">${toolbar}${more}</div>`;
+    return `<div class="song-detail" id="detail-${sid}">${toolbar}${detect}</div>`;
   }
 
   function refreshDetections(songId: string): void {
