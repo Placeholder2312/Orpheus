@@ -5183,3 +5183,22 @@ body:has(.float-player.on) .page {
 .page.is-reference .lyrics-edit-btn {
   display: none;
 }
+
+/* Tapping controls never selects their text or flashes a highlight; lyrics, notes and inputs stay selectable. */
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+button,
+summary,
+a,
+label,
+[role='button'],
+.key-seg,
+.song-toggle,
+.mix-row,
+.song-key-row,
+.key-stepper {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
