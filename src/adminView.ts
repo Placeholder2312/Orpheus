@@ -271,7 +271,7 @@ export function mountAdmin(root: HTMLElement): () => void {
   type Tab = "songs" | "singers" | "bin" | "settings";
   let tab: Tab = "songs";
   /** Where the next new song goes, when it was added from Insert here or Add member. */
-  let pending: { after: string | null; join: boolean } | undefined;
+  let pending: { after: string | null; join: boolean; beforeBreak?: boolean } | undefined;
   let editing: Draft | null = null;
   const uploadTokens: Record<PartKind, number> = {
     vocals: 0,
@@ -1669,6 +1669,7 @@ export function mountAdmin(root: HTMLElement): () => void {
             const id = button.dataset.id;
             const song = set?.songs.find((item) => item.id === id);
             if (song) {
+              pending = undefined;
               openEditor(song);
               if (editing && editing.duration <= 0) void healDuration(editing);
             }
@@ -1677,7 +1678,7 @@ export function mountAdmin(root: HTMLElement): () => void {
             const gap = Number(button.dataset.gap);
             const blocks = toBlocks(set.songs);
             const above = blocks[gap - 1]?.songs;
-            pending = { after: gap > 0 && above ? above[above.length - 1].id : null, join: false };
+            pending = { after: gap > 0 && above ? above[above.length - 1].id : null, join: false, beforeBreak: button.dataset.before === "1" };
             openEditor();
           } else if (action === "add-member") {
             if (!set || busy) return;
@@ -1992,10 +1993,11 @@ export function mountAdmin(root: HTMLElement): () => void {
     const label = set.songs.find((item) => item.id === song.id)?.breakLabel;
     if (song.breakAfter && label) song.breakLabel = label;
     const where = pending;
+    const end = set.songs[set.songs.length - 1];
     const songs = draft.isNew
       ? where
-        ? insertSong(set.songs, song, where.after, where.join)
-        : [...set.songs, song]
+        ? insertSong(set.songs, song, where.after, where.join, where.beforeBreak)
+        : insertSong(set.songs, song, end ? end.id : null)
       : set.songs.map((item) => (item.id === song.id ? song : item));
     await structural(songs, draft.isNew ? "Song added." : "Song saved.", {}, () => {
       clearAnalysis();

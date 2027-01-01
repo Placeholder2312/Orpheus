@@ -1,6 +1,6 @@
 /**
- * The Admin setlist as blocks: a song on its own, or a Mashup whose songs move together. A Break belongs to the block
- * before it and moves with it. Storage is unchanged: `transition` links a song to the next and `breakAfter` sits on a block's
+ * The Admin setlist as blocks: a song on its own, or a Mashup whose songs move together. A Break sits after a block and stays in
+ * its place when blocks move. Storage is unchanged: `transition` links a song to the next and `breakAfter` sits on a block's
  * last song. Every operation here is pure and returns a new song list.
  */
 import { chainFor, joinedAudio, medleyId } from './medley';
@@ -44,23 +44,41 @@ const indexOfSong = (blocks: readonly Block[], id: string): number => blocks.fin
 export function moveBlock(songs: readonly Song[], from: number, gap: number): Song[] {
   const blocks = toBlocks(songs);
   if (from < 0 || from >= blocks.length || gap < 0 || gap > blocks.length || gap === from || gap === from + 1) return [...songs];
+  // A Break marks a place in the show, not a block: it stays where it is while the blocks move past it.
+  const breaks = blocks.map(({ break: on, breakLabel }) => ({ break: on, breakLabel }));
   const [block] = blocks.splice(from, 1);
   blocks.splice(gap > from ? gap - 1 : gap, 0, block);
-  return fromBlocks(blocks);
+  return fromBlocks(blocks.map((item, i) => ({ ...item, ...breaks[i] })));
 }
 
 /**
  * Puts a new song after the block that holds `after` (null: at the start). With `join` it becomes that Mashup's
- * last member. A song that says it plays straight into the next one stays linked to what follows.
+ * last member. With `beforeBreak` it goes before that block's Break. A Break stays in its place as songs are inserted,
+ * and a song that says it plays straight into the next one stays linked to what follows.
  */
-export function insertSong(songs: readonly Song[], song: Song, after: string | null, join = false): Song[] {
+export function insertSong(songs: readonly Song[], song: Song, after: string | null, join = false, beforeBreak = false): Song[] {
   const blocks = toBlocks(songs);
   const at = after === null ? -1 : indexOfSong(blocks, after);
-  const fresh: Block = { songs: [song], break: song.breakAfter === true, breakLabel: song.breakLabel };
+  const breaks = blocks.map(({ break: on, breakLabel }) => ({ break: on, breakLabel }));
+  let fresh: Block = { songs: [song], break: song.breakAfter === true, breakLabel: song.breakLabel };
+  const pos = after !== null && at < 0 ? blocks.length : at + 1;
   if (join && at >= 0) blocks[at] = { ...blocks[at], songs: [...blocks[at].songs, song] };
-  // the song before which it was to go has gone: the end is the safe place
-  else blocks.splice(after !== null && at < 0 ? blocks.length : at + 1, 0, fresh);
-  const out = fromBlocks(blocks);
+  else {
+    if (beforeBreak && at >= 0 && blocks[at].break) {
+      breaks[at] = { break: false, breakLabel: undefined };
+      fresh = { ...fresh, break: true, breakLabel: blocks[at].breakLabel };
+    }
+    // the song before which it was to go has gone: the end is the safe place
+    blocks.splice(pos, 0, fresh);
+  }
+  const placed = blocks.map((block, i) => {
+    const old = breaks[i];
+    return old ? { ...block, break: old.break, breakLabel: old.breakLabel } : { ...block, break: false, breakLabel: undefined };
+  });
+  if (!join && fresh.break && placed[pos]) {
+    placed[pos] = { ...placed[pos], break: true, breakLabel: fresh.breakLabel ?? placed[pos].breakLabel };
+  }
+  const out = fromBlocks(placed);
   if (!song.transition) return out;
   return out.map((item, i) => (item.id === song.id && i < out.length - 1 ? { ...item, transition: true, breakAfter: undefined, breakLabel: undefined } : item));
 }
