@@ -1266,19 +1266,21 @@ export function mountAdmin(root: HTMLElement): () => void {
     if (!draft) return "";
     const disabled = busy ? "disabled" : "";
     const names = noteNames(current.accidentals);
-    const options = [`<option value="">Not set</option>`]
+    const options = [`<option value="">Same as MP3 key</option>`]
       .concat(
         names.map(
           (name, index) =>
-            `<option value="${index}"${draft.tonic === index ? " selected" : ""}>${name}</option>`,
+            `<option value="${index}"${!sameKey && draft.tonic === index ? " selected" : ""}>${name}</option>`,
         ),
       )
       .join("");
-    const audioOptions = [`<option value="">Same as performance key</option>`]
+    const mp3Key = draft.audioTonic ?? draft.tonic;
+    const sameKey = draft.audioTonic === null || draft.audioTonic === draft.tonic;
+    const audioOptions = [`<option value="">Not set</option>`]
       .concat(
         names.map(
           (name, index) =>
-            `<option value="${index}"${draft.audioTonic === index ? " selected" : ""}>${name}</option>`,
+            `<option value="${index}"${mp3Key === index ? " selected" : ""}>${name}</option>`,
         ),
       )
       .join("");
@@ -1328,8 +1330,8 @@ export function mountAdmin(root: HTMLElement): () => void {
         "3. Key",
         `<div class="pair">
         <label class="field">
-          <span class="label">Performance key</span>
-          <select id="f-tonic" ${disabled}>${options}</select>
+          <span class="label">MP3 key</span>
+          <select id="f-audio-tonic" ${disabled}>${audioOptions}</select>
         </label>
         <label class="field">
           <span class="label">Mode</span>
@@ -1339,6 +1341,10 @@ export function mountAdmin(root: HTMLElement): () => void {
           </select>
         </label>
       </div>
+      <label class="field">
+        <span class="label">Performance key</span>
+        <select id="f-tonic" ${disabled}>${options}</select>
+      </label>
 
       ${startNoteHtml(draft, names, disabled)}
 
@@ -1350,10 +1356,6 @@ export function mountAdmin(root: HTMLElement): () => void {
       <label class="field">
         <span class="label">Cut to (optional)</span>
         <input id="f-cut" type="text" inputmode="decimal" autocomplete="off" value="${esc(draft.cutText ?? "")}" placeholder="e.g. 2:30" ${disabled} />
-      </label>
-      <label class="field">
-        <span class="label">MP3 key (only if different)</span>
-        <select id="f-audio-tonic" ${disabled}>${audioOptions}</select>
       </label>
       </details>
       <div class="warnings" id="editor-warnings">${warningsHtml(draftToSong(draft))}</div>
@@ -1728,7 +1730,14 @@ export function mountAdmin(root: HTMLElement): () => void {
       draft.lyrics = lyrics.value;
     });
     tonic?.addEventListener("change", () => {
-      draft.tonic = tonic.value === "" ? null : Number(tonic.value);
+      const mp3 = draft.audioTonic ?? draft.tonic;
+      if (tonic.value === "") {
+        draft.tonic = mp3;
+        draft.audioTonic = null;
+      } else {
+        draft.tonic = Number(tonic.value);
+        draft.audioTonic = mp3 === null || mp3 === draft.tonic ? null : mp3;
+      }
       refreshWarnings();
       refreshAnalysis();
       showStartNote(draft);
@@ -1737,7 +1746,16 @@ export function mountAdmin(root: HTMLElement): () => void {
       .querySelector<HTMLSelectElement>("#f-audio-tonic")
       ?.addEventListener("change", (event) => {
         const value = (event.target as HTMLSelectElement).value;
-        draft.audioTonic = value === "" ? null : Number(value);
+        const mp3 = value === "" ? null : Number(value);
+        const same = draft.audioTonic === null || draft.audioTonic === draft.tonic;
+        if (same || mp3 === null) {
+          draft.tonic = mp3;
+          draft.audioTonic = null;
+          if (tonic) tonic.value = "";
+        } else {
+          draft.audioTonic = mp3 === draft.tonic ? null : mp3;
+        }
+        refreshWarnings();
         refreshAnalysis();
         showStartNote(draft);
       });
