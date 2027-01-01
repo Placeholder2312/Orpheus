@@ -8,11 +8,16 @@ export interface Manifest {
   format: typeof BACKUP_FORMAT;
   version: 1;
   createdAt: string;
-  kv: { name: string; bytes: number }[];
+  kv: { name: string; bytes: number; sha256?: string }[];
   audio: { key: string; bytes: number; name?: string; uploaded?: number }[];
 }
 
 const encoder = new TextEncoder();
+
+export async function sha256(text: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text) as BufferSource));
+  return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 
 export interface BackupResult {
   data: number;
@@ -55,7 +60,7 @@ export async function buildBackup(password: string, target: Sink, onProgress: (t
     format: BACKUP_FORMAT,
     version: 1,
     createdAt: new Date().toISOString(),
-    kv: kvNames.map((name) => ({ name, bytes: encoder.encode(listing.kv[name]).length })),
+    kv: await Promise.all(kvNames.map(async (name) => ({ name, bytes: encoder.encode(listing.kv[name]).length, sha256: await sha256(listing.kv[name]) }))),
     audio: [],
   };
   // The manifest is the first file in the zip, so it has to be known before the audio: sizes come from the listing, and a
@@ -202,7 +207,8 @@ export async function restoreBackup(file: File, password: string, onProgress: (t
   if (!found) throw new Error('This is not an Orpheus backup file.');
   for (const item of found.kv) {
     const text = data[item.name];
-    if (text === undefined || encoder.encode(text).length !== item.bytes) throw new Error(`The backup is damaged ("${item.name}"). Nothing was changed.`);
+    const changed = text === undefined || encoder.encode(text).length !== item.bytes || (item.sha256 !== undefined && (await sha256(text)) !== item.sha256);
+    if (changed) throw new Error(`The backup is damaged ("${item.name}"). Nothing was changed.`);
   }
   const lost = found.audio.filter((item) => !seen.has(item.key));
   const listed = (await fetch('/api/admin/backup', { headers: authHeaders(password), cache: 'no-store' }).then((r) => r.json()).catch(() => ({ audio: [] }))) as { audio: { key: string }[] };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validDataKey } from './restore';
+import { onRequestPut, validDataKey } from './restore';
 import { isBackupKey } from './backup';
 
 describe('backup keys', () => {
@@ -17,5 +17,25 @@ describe('backup keys', () => {
     expect(validDataKey('audio/a.mp3')).toBe(false);
     expect(validDataKey('prev/set.json')).toBe(false);
     expect(validDataKey('')).toBe(false);
+  });
+});
+
+describe('restoring audio', () => {
+  const put = async (bytes: Uint8Array) => {
+    const stored: string[] = [];
+    const STORE = { getWithMetadata: async () => ({ value: null }), put: async (key: string) => void stored.push(key) };
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([0x49, 0x44, 0x33, 1, 2, 3])));
+    const hash = [...digest.slice(0, 4)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    const request = new Request(`https://x/api/admin/restore?key=audio/abc-${hash}.mp3`, { method: 'PUT', headers: { Authorization: 'Bearer p' }, body: bytes as BodyInit });
+    const response = await onRequestPut({ request, env: { STORE, ADMIN_PASSWORD: 'p' } } as never);
+    return { status: response.status, stored: stored.length };
+  };
+
+  it('stores a file that matches the checksum in its name', async () => {
+    expect(await put(new Uint8Array([0x49, 0x44, 0x33, 1, 2, 3]))).toEqual({ status: 200, stored: 1 });
+  });
+
+  it('refuses a file with a changed byte', async () => {
+    expect(await put(new Uint8Array([0x49, 0x44, 0x33, 1, 2, 4]))).toEqual({ status: 422, stored: 0 });
   });
 });

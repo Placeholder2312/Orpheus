@@ -7,6 +7,14 @@ const MAX_AUDIO = 25 * 1024 * 1024;
 export const validDataKey = (name: string): boolean => /^[A-Za-z0-9._/%-]{1,160}$/.test(name) && !name.includes('..') && isBackupKey(name);
 const validAudioKey = (key: string): boolean => /^audio\/[A-Za-z0-9_-]+\.mp3$/.test(key);
 
+/** Uploads name each file `<id>-<first 8 hex of its SHA-256>.mp3`, so a changed byte shows up before it is stored. */
+async function matchesName(key: string, bytes: Uint8Array): Promise<boolean> {
+  const expected = /-([a-f0-9]{8})\.mp3$/.exec(key)?.[1];
+  if (!expected) return true; // a name without a checksum cannot be checked
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource));
+  return [...digest.slice(0, 4)].map((byte) => byte.toString(16).padStart(2, '0')).join('') === expected;
+}
+
 /**
  * Writes the data keys of a backup. Every value is checked first, so a bad backup changes nothing, and what each key held
  * before is kept once under `prev/`, so a restore made by mistake can be undone by hand.
@@ -56,6 +64,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   if (bytes.length === 0 || bytes.length > MAX_AUDIO) return json({ error: 'The audio file is empty or too large.' }, 413);
   const id3 = bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33;
   if (!id3 && !(bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)) return json({ error: 'That is not an MP3.' }, 415);
+  if (!(await matchesName(key, bytes))) return json({ error: 'This audio file is damaged in the backup.' }, 422);
   try {
     const existing = await env.STORE.getWithMetadata(key, 'stream');
     if (existing.value) {
