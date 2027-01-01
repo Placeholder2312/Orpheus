@@ -29,6 +29,44 @@ export function defaultSet(): ApiSet {
   return { version: 0, accidentals: 'sharp', a4: DEFAULT_A4, songs: [] };
 }
 
+export class StorageReadError extends Error {
+  constructor(key: string) {
+    super(`Stored data for ${key} is unavailable or invalid.`);
+    this.name = 'StorageReadError';
+  }
+}
+
+/** Reads one JSON document, keeping a missing key distinct from an unreadable document. */
+export async function readStoredJson(
+  env: Env,
+  key: string,
+  options: { strict?: boolean; throwOnReadFailure?: boolean } = {},
+): Promise<unknown | undefined> {
+  const strict = options.strict === true;
+  let raw: string | null;
+  try {
+    raw = await env.STORE.get(key);
+  } catch {
+    if (strict || options.throwOnReadFailure) throw new StorageReadError(key);
+    return undefined;
+  }
+  if (raw === null) return undefined;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    if (strict) throw new StorageReadError(key);
+    return undefined;
+  }
+}
+
+function isStoredObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function requireStoredShape(key: string, strict: boolean): void {
+  if (strict) throw new StorageReadError(key);
+}
+
 export function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -81,23 +119,21 @@ export type LyricsOverrides = Record<string, { text: string; updated: number }>;
 export const LYRICS_KEY = 'lyrics.json';
 export const MAX_LYRICS = 20000;
 
-export async function readLyricsOverrides(env: Env): Promise<LyricsOverrides> {
-  const raw = await env.STORE.get(LYRICS_KEY);
-  if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    const clean: LyricsOverrides = {};
-    for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
-      const entry = value as { text?: unknown; updated?: unknown } | null;
-      if (entry && typeof entry.text === 'string') {
-        clean[id] = { text: entry.text, updated: typeof entry.updated === 'number' ? entry.updated : 0 };
-      }
-    }
-    return clean;
-  } catch {
+export async function readLyricsOverrides(env: Env, strict = false): Promise<LyricsOverrides> {
+  const parsed = await readStoredJson(env, LYRICS_KEY, { strict, throwOnReadFailure: true });
+  if (parsed === undefined) return {};
+  if (!isStoredObject(parsed)) {
+    requireStoredShape(LYRICS_KEY, strict);
     return {};
   }
+  const clean: LyricsOverrides = {};
+  for (const [id, value] of Object.entries(parsed)) {
+    const entry = value as { text?: unknown; updated?: unknown } | null;
+    if (entry && typeof entry.text === 'string') {
+      clean[id] = { text: entry.text, updated: typeof entry.updated === 'number' ? entry.updated : 0 };
+    }
+  }
+  return clean;
 }
 
 /** Songs singers added themselves (the second set). Kept apart from set.json so nothing fights over one file. */
@@ -120,15 +156,14 @@ export const MAX_COMMUNITY_SONGS = 100;
 export const DAILY_UPLOAD_LIMIT = 40;
 export const AUDIO_KEY = /^audio\/[a-z0-9]+-[a-f0-9]{8}\.mp3$/;
 
-export async function readCommunity(env: Env): Promise<CommunitySong[]> {
-  const raw = await env.STORE.get(COMMUNITY_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? (parsed as CommunitySong[]) : [];
-  } catch {
+export async function readCommunity(env: Env, strict = false): Promise<CommunitySong[]> {
+  const parsed = await readStoredJson(env, COMMUNITY_KEY, { strict, throwOnReadFailure: true });
+  if (parsed === undefined) return [];
+  if (!Array.isArray(parsed)) {
+    requireStoredShape(COMMUNITY_KEY, strict);
     return [];
   }
+  return parsed as CommunitySong[];
 }
 
 /** No passcode: the link is only shared with singers. Just blocks other websites from posting. */
@@ -160,13 +195,14 @@ export interface StoredMedley {
 
 export const MEDLEYS_KEY = 'medleys.json';
 
-export async function readMedleys(env: Env): Promise<Record<string, StoredMedley>> {
-  try {
-    const parsed = JSON.parse((await env.STORE.get(MEDLEYS_KEY)) ?? '{}') as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, StoredMedley>) : {};
-  } catch {
+export async function readMedleys(env: Env, strict = false): Promise<Record<string, StoredMedley>> {
+  const parsed = await readStoredJson(env, MEDLEYS_KEY, { strict });
+  if (parsed === undefined) return {};
+  if (!isStoredObject(parsed)) {
+    requireStoredShape(MEDLEYS_KEY, strict);
     return {};
   }
+  return parsed as Record<string, StoredMedley>;
 }
 
 /** Guitar chords typed on the song page, kept apart from the set like lyric edits. `tonic` is the key they were typed in. */
@@ -186,51 +222,56 @@ export const ANALYSIS_KEY = 'analysis.json';
 export type Crops = Record<string, { start: number; end: number }>;
 export const CROPS_KEY = 'crops.json';
 
-export async function readCrops(env: Env): Promise<Crops> {
-  try {
-    const parsed = JSON.parse((await env.STORE.get(CROPS_KEY)) ?? '{}') as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Crops) : {};
-  } catch {
+export async function readCrops(env: Env, strict = false): Promise<Crops> {
+  const parsed = await readStoredJson(env, CROPS_KEY, { strict });
+  if (parsed === undefined) return {};
+  if (!isStoredObject(parsed)) {
+    requireStoredShape(CROPS_KEY, strict);
     return {};
   }
+  return parsed as Crops;
 }
 
-export async function readAnalysis(env: Env): Promise<Analysis> {
-  try {
-    const parsed = JSON.parse((await env.STORE.get(ANALYSIS_KEY)) ?? '{}') as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Analysis) : {};
-  } catch {
+export async function readAnalysis(env: Env, strict = false): Promise<Analysis> {
+  const parsed = await readStoredJson(env, ANALYSIS_KEY, { strict });
+  if (parsed === undefined) return {};
+  if (!isStoredObject(parsed)) {
+    requireStoredShape(ANALYSIS_KEY, strict);
     return {};
   }
+  return parsed as Analysis;
 }
 export const MAX_MARKERS = 60;
 
-export async function readMarkers(env: Env): Promise<Markers> {
-  try {
-    const parsed = JSON.parse((await env.STORE.get(MARKERS_KEY)) ?? '{}') as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Markers) : {};
-  } catch {
+export async function readMarkers(env: Env, strict = false): Promise<Markers> {
+  const parsed = await readStoredJson(env, MARKERS_KEY, { strict });
+  if (parsed === undefined) return {};
+  if (!isStoredObject(parsed)) {
+    requireStoredShape(MARKERS_KEY, strict);
     return {};
   }
+  return parsed as Markers;
 }
 
-export async function readChords(env: Env): Promise<ChordSheets> {
-  try {
-    const parsed = JSON.parse((await env.STORE.get(CHORDS_KEY)) ?? '{}') as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as ChordSheets) : {};
-  } catch {
+export async function readChords(env: Env, strict = false): Promise<ChordSheets> {
+  const parsed = await readStoredJson(env, CHORDS_KEY, { strict });
+  if (parsed === undefined) return {};
+  if (!isStoredObject(parsed)) {
+    requireStoredShape(CHORDS_KEY, strict);
     return {};
   }
+  return parsed as ChordSheets;
 }
 
 /** Singer changes made on the song page, kept apart from the set like lyric edits. */
 export const SINGERS_KEY = 'singers.json';
 
-export async function readSingerOverrides(env: Env): Promise<Record<string, string[]>> {
-  try {
-    const parsed = JSON.parse((await env.STORE.get(SINGERS_KEY)) ?? '{}') as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, string[]>) : {};
-  } catch {
+export async function readSingerOverrides(env: Env, strict = false): Promise<Record<string, string[]>> {
+  const parsed = await readStoredJson(env, SINGERS_KEY, { strict });
+  if (parsed === undefined) return {};
+  if (!isStoredObject(parsed)) {
+    requireStoredShape(SINGERS_KEY, strict);
     return {};
   }
+  return parsed as Record<string, string[]>;
 }

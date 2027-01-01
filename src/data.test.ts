@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AUDIO_CACHE_NAME,
   isSongAudioCached,
+  loadSet,
   MAX_MP3_BYTES,
   normalizeSong,
   parseSet,
+  saveSavedSet,
   songAudioKeys,
 } from './data';
 
@@ -125,6 +127,31 @@ describe('storage configuration', () => {
     expect(
       songAudioKeys({ instrumental: 'audio/same.mp3', vocals: 'audio/same.mp3' }),
     ).toEqual(['audio/same.mp3']);
+  });
+});
+
+describe('set loading', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the last saved set offline when the server reports a storage error', async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":"Stored set data is unavailable or invalid."}', { status: 503 })));
+
+    saveSavedSet(parseSet({ version: 5, songs: [{ id: 'saved-song', title: 'Saved song' }] }));
+    const saved = [...storage.values()][0];
+    const result = await loadSet();
+
+    expect(result).toMatchObject({ offline: true, error: 'S-503' });
+    expect(result.set.songs.map((song) => song.id)).toEqual(['saved-song']);
+    expect([...storage.values()]).toEqual([saved]);
   });
 });
 

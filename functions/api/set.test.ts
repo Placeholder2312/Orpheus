@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import { onRequestGet } from './set';
+import type { Env } from '../_lib/shared';
+
+const AUXILIARY_KEYS = [
+  'lyrics.json',
+  'singers.json',
+  'community.json',
+  'medleys.json',
+  'chords.json',
+  'markers.json',
+  'analysis.json',
+  'crops.json',
+] as const;
+
+const STORED_SET = JSON.stringify({
+  version: 3,
+  accidentals: 'sharp',
+  a4: 440,
+  songs: [{ id: 's1', title: 'Stored song', lyrics: 'Old words', singers: ['Original'] }],
+});
+
+function fakeEnv(values: Record<string, string> = {}, failures: Set<string> = new Set()): Env {
+  return {
+    STORE: {
+      get: async (key: string) => {
+        if (failures.has(key)) throw new Error(`KV read failed for ${key}`);
+        return values[key] ?? null;
+      },
+    },
+  } as unknown as Env;
+}
+
+function get(env: Env): Promise<Response> {
+  return (onRequestGet as unknown as (context: { env: Env }) => Promise<Response>)({ env });
+}
+
+describe('GET /api/set', () => {
+  it('returns the default set only when set.json is genuinely absent', async () => {
+    const response = await get(fakeEnv());
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      version: 0,
+      accidentals: 'sharp',
+      a4: 440,
+      songs: [],
+    });
+  });
+
+  it.each([
+    ['malformed JSON', '{'],
+    ['invalid set shape', JSON.stringify({ version: 3, songs: 'not an array' })],
+    ['null document', 'null'],
+  ])('fails closed when set.json is %s', async (_description, stored) => {
+    const response = await get(fakeEnv({ 'set.json': stored }));
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: 'Stored set data is unavailable or invalid.',
+    });
+  });
+
+  it('fails closed when the main set read throws', async () => {
+    const response = await get(fakeEnv({}, new Set(['set.json'])));
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: 'Stored set data is unavailable or invalid.',
+    });
+  });
+
+  it.each(AUXILIARY_KEYS)('fails closed when reading %s throws', async (key) => {
+    const response = await get(fakeEnv({ 'set.json': STORED_SET }, new Set([key])));
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: 'Stored set data is unavailable or invalid.',
+    });
+  });
+
+  it.each(AUXILIARY_KEYS)('fails closed when %s contains invalid JSON', async (key) => {
+    const response = await get(fakeEnv({ 'set.json': STORED_SET, [key]: '{' }));
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: 'Stored set data is unavailable or invalid.',
+    });
+  });
+
+  it.each(AUXILIARY_KEYS)('fails closed when %s has the wrong top-level shape', async (key) => {
+    const response = await get(fakeEnv({ 'set.json': STORED_SET, [key]: 'null' }));
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: 'Stored set data is unavailable or invalid.',
+    });
+  });
+
+  it('serves a valid set and its valid auxiliary documents', async () => {
+    const response = await get(fakeEnv({
+      'set.json': STORED_SET,
+      'lyrics.json': JSON.stringify({ s1: { text: 'Updated words', updated: 1 } }),
+      'singers.json': JSON.stringify({ s1: ['Other singer'] }),
+      'community.json': '[]',
+      'medleys.json': '{}',
+      'chords.json': '{}',
+      'markers.json': '{}',
+      'analysis.json': '{}',
+      'crops.json': '{}',
+    }));
+
+    expect(response.status).toBe(200);
+    const body = await response.json() as { songs: Array<{ lyrics: string; singers: string[] }> };
+    expect(body.songs[0]).toMatchObject({ lyrics: 'Updated words', singers: ['Other singer'] });
+  });
+});
