@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { onRequestPut, validDataKey } from './restore';
+import { onRequestPost, onRequestPut, validDataKey } from './restore';
+import { sharedRecordKey } from '../../_lib/shared';
 import { isBackupKey } from './backup';
 
 describe('backup keys', () => {
@@ -37,5 +38,36 @@ describe('restoring audio', () => {
 
   it('refuses a file with a changed byte', async () => {
     expect(await put(new Uint8Array([0x49, 0x44, 0x33, 1, 2, 4]))).toEqual({ status: 422, stored: 0 });
+  });
+});
+
+describe('restoring data', () => {
+  it('removes edits made after the backup and keeps a copy of each', async () => {
+    const store = new Map([
+      ['set.json', '{"songs":[]}'],
+      ['chords.json', '{}'],
+      ['bin.json', '{}'],
+      ['shared/v1/lyrics/s1', '{"value":{"text":"newer"}}'],
+      ['shared/v1/lyrics/s2', '{"value":{"text":"newer too"}}'],
+    ]);
+    const STORE = {
+      get: async (name: string) => store.get(name) ?? null,
+      put: async (name: string, value: string) => void store.set(name, value),
+      delete: async (name: string) => void store.delete(name),
+      list: async ({ prefix }: { prefix: string }) => ({ keys: [...store.keys()].filter((name) => name.startsWith(prefix)).map((name) => ({ name })), list_complete: true }),
+    };
+    const kv = { 'set.json': '{"songs":[]}', 'shared/v1/lyrics/s1': '{"value":{"text":"at backup"}}' };
+    const request = new Request('https://x/api/admin/restore', { method: 'POST', headers: { Authorization: 'Bearer p' }, body: JSON.stringify({ kv }) });
+    const response = await onRequestPost({ request, env: { STORE, ADMIN_PASSWORD: 'p' } } as never);
+    expect(response.status).toBe(200);
+    expect(store.get('shared/v1/lyrics/s1')).toBe('{"value":{"text":"at backup"}}');
+    expect(store.has('shared/v1/lyrics/s2')).toBe(false);
+    expect(store.get('prev/shared/v1/lyrics/s2')).toBe('{"value":{"text":"newer too"}}');
+    expect(store.has('chords.json')).toBe(false);
+    expect(store.has('bin.json')).toBe(true);
+  });
+
+  it('accepts the record key of any song id', () => {
+    expect(validDataKey(sharedRecordKey('lyrics', "x (1)'s ~!*.mp3"))).toBe(true);
   });
 });

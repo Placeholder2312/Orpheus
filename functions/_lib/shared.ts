@@ -74,7 +74,9 @@ function sharedRecordPrefix(collection: string): string {
 }
 
 export function sharedRecordKey(collection: string, id: string): string {
-  return `${sharedRecordPrefix(collection)}${encodeURIComponent(id).replace(/\./g, '%2E')}`;
+  // encodeURIComponent leaves these as they are; restore only accepts letters, digits and . _ % / - in a key name
+  const encoded = encodeURIComponent(id).replace(/[.!'()*~]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+  return `${sharedRecordPrefix(collection)}${encoded}`;
 }
 
 /** PUTs can be retried with the same body; different ids never share a write key, and same-id writes are last-write-wins. */
