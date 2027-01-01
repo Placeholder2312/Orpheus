@@ -1561,9 +1561,18 @@ export function mountAdmin(root: HTMLElement): () => void {
           if (action === "toggle-song") {
             const id = button.dataset.id;
             if (!id) return;
-            if (expanded.has(id)) expanded.delete(id);
-            else expanded.add(id);
             const item = button.closest("li");
+            if (expanded.has(id)) expanded.delete(id);
+            else {
+              expanded.clear();
+              expanded.add(id);
+              root.querySelectorAll<HTMLElement>(".song-item.open").forEach((other) => {
+                if (other === item) return;
+                other.classList.remove("open");
+                other.querySelector<HTMLButtonElement>(".song-toggle")?.setAttribute("aria-expanded", "false");
+                other.querySelector(".song-detail")?.remove();
+              });
+            }
             const song = set?.songs.find((entry) => entry.id === id);
             if (!item || !song || !set) return;
             const open = expanded.has(id);
@@ -1819,6 +1828,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     clearAnalysis();
     error = "";
     notice = "";
+    openFolds.delete("editor");
     editing = song
       ? {
           isNew: false,
