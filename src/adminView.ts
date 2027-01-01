@@ -1548,8 +1548,9 @@ export function mountAdmin(root: HTMLElement): () => void {
           if (action === "toggle-song") {
             const id = button.dataset.id;
             if (!id) return;
-            if (expanded.has(id)) expanded.delete(id);
-            else expanded.add(id);
+            const opening = !expanded.has(id);
+            closeSongs(); // one song open at a time
+            if (opening) expanded.add(id);
             const item = button.closest("li");
             const song = set?.songs.find((entry) => entry.id === id);
             if (!item || !song || !set) return;
@@ -1605,6 +1606,9 @@ export function mountAdmin(root: HTMLElement): () => void {
             );
           } else if (action === "tab") {
             tab = button.dataset.value as Tab;
+            closeSongs();
+            openFolds.clear();
+            medleyPanel.element.open = false;
             notice = "";
             error = "";
             render();
@@ -1792,7 +1796,19 @@ export function mountAdmin(root: HTMLElement): () => void {
     });
   }
 
+  /** Closes whatever is open on the song rows, so nothing stays open behind the next song. */
+  function closeSongs(): void {
+    expanded.clear();
+    detectControllers.forEach((controller) => controller.abort());
+    root.querySelectorAll<HTMLElement>(".song-item.open").forEach((item) => {
+      item.classList.remove("open");
+      item.querySelector(".song-toggle")?.setAttribute("aria-expanded", "false");
+      item.querySelector(".song-detail")?.remove();
+    });
+  }
+
   function openEditor(song?: Song): void {
+    openFolds.delete("editor"); // "More options" starts closed for every song
     cancelUploads();
     clearAnalysis();
     error = "";
@@ -1833,6 +1849,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           uploads: idleUploads(),
         };
     render();
+    window.scrollTo(0, 0);
   }
 
   function setUpload(draft: Draft, kind: PartKind, state: UploadState): void {

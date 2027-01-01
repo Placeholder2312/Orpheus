@@ -2196,12 +2196,17 @@ textarea {
 }
 
 .admin-page .song-toolbar {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+}
+.admin-page .song-toolbar > * {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
-/* Five actions in four columns: Edit takes its own row so nothing is left alone on the next. */
+/* Edit takes its own row; the other actions share the next one equally, however many there are. */
 .admin-page .song-toolbar [data-action='edit'] {
-  grid-column: 1 / -1;
+  flex: 1 0 100%;
   flex-direction: row;
 }
 
@@ -2241,11 +2246,11 @@ textarea {
   margin-right: 6px;
   border: solid var(--muted);
   border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
+  transform: translateY(-2px) rotate(45deg);
 }
 
 .fold[open] > summary::after {
-  transform: rotate(-135deg);
+  transform: translateY(2px) rotate(-135deg);
 }
 
 .admin-page .song-detail {
@@ -5087,4 +5092,33 @@ body:has(.float-player.on) .page {
 .song-item.just-saved > .song-toggle {
   background: var(--panel-2);
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* Admin rows line up with and without a Mashup outline around them */
+.admin-page .song-list > .block:not(.mashup-block) {
+  border: 1px solid transparent;
+}
+.admin-page .member-list > .song-item > .song-toggle {
+  padding-right: 10px;
+}
+.admin-page .mashup-block .song-detail {
+  padding-inline: 10px;
+}
+.admin-page .editor-step > legend + * {
+  margin-top: 10px;
+}
+.admin-page .card > h2 + p {
+  margin-top: 8px;
+}
+.admin-page .card > .pair + p,
+.admin-page .card > input[type='file'] + p {
+  margin-top: 10px;
+}
+.admin-page .card > h2 + p + .pair {
+  margin-top: 12px;
+}
+@media (max-width: 420px) {
+  .admin-page .pair:has([data-action='backup-full']) {
+    grid-template-columns: 1fr;
+  }
 }

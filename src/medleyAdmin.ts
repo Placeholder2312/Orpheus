@@ -194,7 +194,19 @@ export function createMedleyPanel(password: () => string): MedleyPanel {
     const draft = draftFor(chain);
     const audio = (): HTMLAudioElement | null => card.querySelector('audio');
     const fold = card.querySelector('details');
-    fold?.addEventListener('toggle', () => (fold.open ? openFolds.add(id) : openFolds.delete(id)));
+    fold?.addEventListener('toggle', () => {
+      if (!fold.open) {
+        openFolds.delete(id);
+        return;
+      }
+      openFolds.add(id);
+      // one Mashup open at a time, and none left playing behind it
+      element.querySelectorAll<HTMLDetailsElement>('details.mashup-more[open]').forEach((other) => {
+        if (other === fold) return;
+        other.open = false;
+        other.querySelector('audio')?.pause();
+      });
+    });
     const player = audio();
     if (player) attachMiniPlayer(player);
     const key = player?.dataset.key;
