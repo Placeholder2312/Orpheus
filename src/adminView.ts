@@ -1174,7 +1174,7 @@ export function mountAdmin(root: HTMLElement): () => void {
   /** The setlist as blocks: a song, or a Mashup with its members, with a gap row between blocks. */
   function blocksHtml(current: OrpheusSet, blocks: Block[]): string {
     const insertButton = (gap: number): string =>
-      `<button type="button" class="mashup-link insert-btn" data-action="insert" data-gap="${gap}" aria-label="Insert a song here" title="Insert a song here" ${busy ? "disabled" : ""}>${icon(icons.plus, 18)}</button>`;
+      `<button type="button" class="mashup-link insert-btn" data-action="insert" data-gap="${gap}" aria-label="Add a song here" ${busy ? "disabled" : ""}>${icon(icons.plus, 16)}<span>Song</span></button>`;
     let number = 0;
     let out = blocks.length ? `<li class="link-row gap-row">${insertButton(0)}</li>` : "";
     blocks.forEach((block, b) => {
@@ -1182,12 +1182,12 @@ export function mountAdmin(root: HTMLElement): () => void {
       const rows = block.songs.map((song) => renderSongItem(song, number++, current, handleHtml(song))).join("");
       const end = number;
       out += block.songs.length > 1
-        ? `<li class="block mashup-block" data-block="${b}"><div class="mashup-head">${icon(icons.link, 16)}<span>Mashup · ${start}–${end}</span></div><ul class="member-list">${rows}</ul><div class="mashup-foot"><button type="button" class="btn small-btn" data-action="add-member" data-id="${esc(block.songs[block.songs.length - 1].id)}" ${busy ? "disabled" : ""}>${icon(icons.plus, 16)} <span>Add member</span></button><button type="button" class="btn small-btn" data-action="recording">${icon(icons.volume, 16)} <span>Recording</span></button></div></li>`
+        ? `<li class="block mashup-block" data-block="${b}"><div class="mashup-head">${icon(icons.link, 16)}<span>Mashup · ${start}–${end}</span></div><ul class="member-list">${rows}</ul><div class="mashup-foot"><button type="button" class="btn small-btn" data-action="add-member" data-id="${esc(block.songs[block.songs.length - 1].id)}" ${busy ? "disabled" : ""}>${icon(icons.plus, 16)} <span>Add song</span></button><button type="button" class="btn small-btn" data-action="recording">${icon(icons.volume, 16)} <span>Recording</span></button></div></li>`
         : `<li class="block" data-block="${b}"><ul class="member-list">${rows}</ul></li>`;
       if (b < blocks.length - 1) {
         const last = block.songs[block.songs.length - 1];
         const next = blocks[b + 1].songs[0].title || "Untitled";
-        out += `<li class="link-row gap-row${block.break ? " has-break" : ""}">${insertButton(b + 1)}<button type="button" class="mashup-link" data-action="link-blocks" data-index="${b}" aria-label="Make a Mashup with ${esc(next)}" ${busy ? "disabled" : ""}>${icon(icons.link, 16)}<span>Mashup</span></button><button type="button" class="mashup-link break-btn${block.break ? " on" : ""}" data-action="break-block" data-index="${b}" aria-pressed="${block.break}" aria-label="${block.break ? "Break here. Tap to remove" : "Add a break here"}" ${busy ? "disabled" : ""}>${icon(icons.pause, 16)}<span>Break</span></button>${block.break ? `<input class="break-label" data-break-label="${esc(last.id)}" maxlength="20" placeholder="Break" value="${esc(block.breakLabel ?? "")}" aria-label="Break name, for example Interval" ${busy ? "disabled" : ""} />` : ""}</li>`;
+        out += `<li class="link-row gap-row${block.break ? " has-break" : ""}">${insertButton(b + 1)}<button type="button" class="mashup-link" data-action="link-blocks" data-index="${b}" aria-label="Make a Mashup with ${esc(next)}" ${busy ? "disabled" : ""}>${icon(icons.link, 16)}<span>Join</span></button><button type="button" class="mashup-link break-btn${block.break ? " on" : ""}" data-action="break-block" data-index="${b}" aria-pressed="${block.break}" aria-label="${block.break ? "Break here. Tap to remove" : "Add a break here"}" ${busy ? "disabled" : ""}>${icon(icons.pause, 16)}<span>Break</span></button>${block.break ? `<input class="break-label" data-break-label="${esc(last.id)}" maxlength="20" placeholder="Break" value="${esc(block.breakLabel ?? "")}" aria-label="Break name, for example Interval" ${busy ? "disabled" : ""} />` : ""}</li>`;
       }
     });
     return out;

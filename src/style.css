@@ -5108,29 +5108,54 @@ body:has(.float-player.on) .page {
   margin-top: 6px;
 }
 
-/* Quieter setlist gaps: a plain + to insert, and Mashup and Break as light text buttons until switched on */
+/* Setlist gaps: one labelled row on a hairline, always in the same order: Song, Join, Break. */
+.gap-row {
+  position: relative;
+  justify-content: center;
+  gap: 6px;
+  height: 52px;
+}
 .gap-row::before {
-  display: none;
+  display: block;
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px dashed var(--border);
+}
+.gap-row.has-break::before {
+  border-top: 2px solid var(--accent);
+}
+.gap-row .mashup-link {
+  z-index: 1;
+  min-height: 40px;
+  padding: 0 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
 }
 .gap-row .insert-btn {
-  min-width: 40px;
-  min-height: 40px;
-  padding: 0;
-  border-radius: 999px;
-  justify-content: center;
+  min-width: 0;
+  color: var(--text);
 }
-.gap-row .mashup-link:not(.on) {
-  background: none;
-  border-color: transparent;
-  color: var(--muted);
+.gap-row .mashup-link.break-btn.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
 }
 .gap-row .break-label {
   margin-top: 0;
 }
+.mashup-foot {
+  margin: 6px 14px 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--border);
+}
 .mashup-foot .btn {
-  background: none;
-  border-color: transparent;
-  color: var(--muted);
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--text);
 }
 /* Reference songs in admin */
 .ref-open-card {
