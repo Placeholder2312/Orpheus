@@ -1,3 +1,5 @@
+import { ANALYSIS_PREFIX, analysisKey, cleanAnalysisEntry, mergeAnalysisEntry, parseAnalysisKey, type AnalysisEntry, type AnalysisMap } from '../../src/analysisSchema';
+
 export interface Env {
   STORE: KVNamespace;
   ADMIN_PASSWORD?: string;
@@ -322,8 +324,10 @@ export type Markers = Record<string, { t: number }[]>;
 export const MARKERS_KEY = 'markers.json';
 
 /** What was worked out from a song's audio (the beat and the heard chords), kept so no device has to do it again. */
-export type Analysis = Record<string, { grid?: unknown; heard?: { seconds: number; heard: [number, string][] } }>;
+export type Analysis = AnalysisMap;
+/** The old single-key file is still read during migration; new results live in per-song keys. */
 export const ANALYSIS_KEY = 'analysis.json';
+export const ANALYSIS_KEY_PREFIX = ANALYSIS_PREFIX;
 
 /** Where each song starts and stops, set by anyone and seen on every device. The recording is never changed. */
 export type Crops = Record<string, { start: number; end: number }>;
@@ -345,22 +349,56 @@ export async function readCrops(env: Env, strict = true, onlyIds?: readonly stri
   return applySharedRecords((parsed ?? {}) as Crops, records);
 }
 
+/**
+ * Beats and heard chords, oldest storage first: the single legacy file, then one record per song, then one key per song and
+ * field (what is written now), merged so the better result wins. With `onlyIds` it reads those keys directly, without listing.
+ */
 export async function readAnalysis(env: Env, strict = true, onlyIds?: readonly string[]): Promise<Analysis> {
   const parsed = await readStoredJson(env, ANALYSIS_KEY, { strict });
   if (parsed !== undefined && !isStoredObject(parsed)) {
     requireStoredShape(ANALYSIS_KEY, strict);
     return {};
   }
-  const analysis = (parsed ?? {}) as Analysis;
+  const out: Analysis = {};
+  for (const [id, value] of Object.entries(parsed ?? {})) {
+    const entry = cleanAnalysisEntry(value);
+    if (entry.grid || entry.heard) out[id] = entry;
+  }
   const records = await readSharedRecords<Analysis[string]>(env, 'analysis', strict, onlyIds);
   for (const [id, record] of Object.entries(records)) {
-    if (!('deleted' in record) && !isStoredObject(record.value)) {
-      if (strict) throw new StorageReadError(sharedRecordKey('analysis', id));
-      delete records[id];
-    }
+    if ('deleted' in record) delete out[id];
+    else if (isStoredObject(record.value)) out[id] = cleanAnalysisEntry(record.value);
+    else if (strict) throw new StorageReadError(sharedRecordKey('analysis', id));
   }
-  return applySharedRecords(analysis, records);
+
+  const readField = async (name: string): Promise<void> => {
+    const key = parseAnalysisKey(name);
+    if (!key) return;
+    try {
+      const raw = await env.STORE.get(name);
+      if (raw === null) return;
+      const value = JSON.parse(raw) as unknown;
+      const entry = cleanAnalysisEntry(key.field === 'grid' ? { grid: value } : { heard: value });
+      if (!entry.grid && !entry.heard) throw new Error('invalid');
+      out[key.id] = mergeAnalysisEntry(out[key.id], entry);
+    } catch {
+      if (strict) throw new StorageReadError(name);
+    }
+  };
+  if (onlyIds) {
+    await Promise.all([...new Set(onlyIds)].flatMap((id) => [readField(analysisKey(id, 'grid')), readField(analysisKey(id, 'heard'))]));
+    return out;
+  }
+  let cursor: string | undefined;
+  do {
+    const page = await env.STORE.list({ prefix: ANALYSIS_PREFIX, ...(cursor ? { cursor } : {}) });
+    await Promise.all(page.keys.map((key) => readField(key.name)));
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return out;
 }
+
+export type { AnalysisEntry };
 export const MAX_MARKERS = 60;
 
 export async function readMarkers(env: Env, strict = true, onlyIds?: readonly string[]): Promise<Markers> {

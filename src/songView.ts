@@ -5,6 +5,7 @@ import { mountChordBlock, type ChordBlock } from './chordBlock';
 import type { Sheet } from './chordModel';
 import { clampCrop, readCrop, writeCrop, type Crop } from './crop';
 import { seedAnalysis, shareAnalysis } from './analysisSync';
+import { songAudioSignature } from './audioSignature';
 import { mountFollow, type Follow } from './chordFollow';
 import { mountFloat, type Float } from './floatPlayer';
 import { canGenerate, isGuitarMode } from './guitar';
@@ -766,12 +767,14 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     if (!medley) {
       follow = mountFollow(card, {
         songId: song.id,
+        signature: songAudioSignature(song),
+        manualSheet: !!sheets?.[song.id]?.text.trim(),
         time: () => player?.currentTime() ?? 0,
         playing: () => !!player?.isPlaying,
         seek: (t) => player?.seek(t),
-        changed: () => {
+        changed: (share = true) => {
           chordBlocks.forEach((block) => block.refresh());
-          shareAnalysis(song?.id ?? songId);
+          if (share) shareAnalysis(song?.id ?? songId);
         },
         load: async () => player?.preload(songLoaders()),
       });

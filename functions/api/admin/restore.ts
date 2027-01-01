@@ -9,12 +9,14 @@ const EDIT_DOCUMENTS = ['analysis.json', 'chords.json', 'community.json', 'crops
 
 async function newerEdits(env: Env, keep: Set<string>): Promise<string[]> {
   const names = EDIT_DOCUMENTS.filter((name) => !keep.has(name));
-  let cursor: string | undefined;
-  do {
-    const page = await env.STORE.list({ prefix: 'shared/', cursor });
-    names.push(...page.keys.map((key) => key.name).filter((name) => !keep.has(name)));
-    cursor = page.list_complete ? undefined : page.cursor;
-  } while (cursor);
+  for (const prefix of ['shared/', 'analysis/']) {
+    let cursor: string | undefined;
+    do {
+      const page = await env.STORE.list({ prefix, cursor });
+      names.push(...page.keys.map((key) => key.name).filter((name) => !keep.has(name)));
+      cursor = page.list_complete ? undefined : page.cursor;
+    } while (cursor);
+  }
   return names;
 }
 

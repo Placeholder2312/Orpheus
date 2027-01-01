@@ -4833,6 +4833,33 @@ body:has(.float-player.on) .page {
   margin: 0;
 }
 
+.process-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.process-row {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+}
+
+.process-label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.process-row .process-log {
+  grid-column: 1 / -1;
+  text-align: left;
+}
+
 .process-hint {
   margin: 0;
   color: var(--muted);

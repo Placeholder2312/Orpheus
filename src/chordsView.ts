@@ -6,7 +6,8 @@ import {
   chordViewHtml,
   extrasHtml,
 } from "./chordBlock";
-import { atCapo, parseChords } from "./chordModel";
+import { currentSheet } from "./chordHeard";
+import { atCapo } from "./chordModel";
 import { loadSetFast } from "./data";
 import { chordSteps } from "./guitar";
 import { getStoredShift, keyLabel, songKey } from "./music";
@@ -29,21 +30,12 @@ export function mountChords(root: HTMLElement): () => void {
           set.accidentals,
         )
       : "";
-    const entry = set.chords?.[song.id];
+    // A written sheet wins; otherwise the chords the app heard, in the key of the recording.
+    const { sheet: written, tonic } = currentSheet(song, set.chords?.[song.id], flats);
     const href = `/song/${encodeURIComponent(song.id)}`;
-    const written = parseChords(entry?.text ?? "");
     const capo = phoneCapo(song.id, written.capo);
-    const view = entry
-      ? chordViewHtml(
-          atCapo(
-            written,
-            capo,
-            chordSteps(entry.tonic, song.tonic, shift),
-            flats,
-          ),
-          song.id,
-          true,
-        )
+    const view = written.bars.length
+      ? chordViewHtml(atCapo(written, capo, chordSteps(tonic, song.tonic, shift), flats), song.id, true)
       : "";
     return `<section class="card sheet-song" id="c-${esc(song.id)}">
       <a class="sheet-head" href="${href}" data-nav><span class="chord-title">${esc(song.title || "Untitled")}</span><span class="sheet-key">${esc(playing)}${view && capo ? ` · Capo ${capo}` : ""}</span></a>

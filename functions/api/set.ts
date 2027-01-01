@@ -28,7 +28,16 @@ export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
     const medleys = await readMedleys(env, true);
     const chords = await readChords(env, true, ids);
     const markers = await readMarkers(env, true, ids);
-    const analysis = await readAnalysis(env, true, ids);
+    // a Mashup has its own results, under its songs' ids joined with "+"
+    const mashups: string[] = [];
+    let chain: string[] = [];
+    for (const song of parsed.songs as { id?: string; transition?: boolean }[]) {
+      chain.push(song.id ?? '');
+      if (song.transition) continue;
+      if (chain.length > 1) mashups.push(chain.join('+'));
+      chain = [];
+    }
+    const analysis = await readAnalysis(env, true, [...ids, ...mashups]);
     const crops = await readCrops(env, true, ids);
     return json({ ...parsed, chords, markers, analysis, crops, songs, later, community: wordsCommunity, medleys, a4: normalizeA4(parsed.a4) });
   } catch {
