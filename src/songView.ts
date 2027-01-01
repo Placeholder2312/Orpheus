@@ -296,6 +296,14 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     return keyLabel(shiftKey(key, currentShift()), accidentals);
   }
 
+  /** The key the recording itself is in, when the admin has said it differs from the performance key. */
+  function mp3KeyHtml(): string {
+    const current = keySong();
+    const key = current ? songKey(current) : null;
+    if (!current || !key || current.audioTonic == null || current.audioTonic === key.tonic) return '';
+    return `<p class="muted small">MP3 key: ${esc(keyLabel({ tonic: current.audioTonic, mode: key.mode }, accidentals))}</p>`;
+  }
+
   function shiftText(): string {
     const current = keySong();
     if (!current) return '';
@@ -933,7 +941,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
           ${medley ? `<p class="muted small">${medley.chain.length} songs played as one</p>` : ''}
           ${lowMemory ? '<div class="warning-line">This phone is low on memory, so these songs open one at a time. <button type="button" class="btn small-btn" id="medley-retry">Try together again</button></div>' : ''}
           <div class="muted small key-caption">${medley ? 'Your keys' : 'Your key'}</div>
-          ${medley ? `<div class="all-keys" id="all-keys">${allKeysHtml(medley)}</div>` : `<div class="key-display" id="key-display">${esc(effectiveKeyText())}</div>`}
+          ${medley ? `<div class="all-keys" id="all-keys">${allKeysHtml(medley)}</div>` : `<div class="key-display" id="key-display">${esc(effectiveKeyText())}</div>${mp3KeyHtml()}`}
           <div class="shift-text" id="shift-text">${esc(shiftText())}</div>
           <div class="shift-row">
             <button type="button" class="shift-btn" id="shift-down" aria-label="Lower the key one semitone">${icon(icons.minus)} <span>Lower</span></button>
