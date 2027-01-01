@@ -1731,6 +1731,32 @@ export function mountAdmin(root: HTMLElement): () => void {
             if (!window.confirm(`Delete "${song.title || "Untitled"}"?`))
               return;
             void structural(removeSong(set.songs, id), "Song deleted.");
+          } else if (action === "remove-community") {
+            const id = button.dataset.id;
+            if (!set || !id || busy || !password) return;
+            const song = set.community?.find((item) => item.id === id);
+            if (!song) return;
+            if (!window.confirm(`Remove "${song.title || "Untitled"}" from the singers' songs?`)) return;
+            busy = true;
+            error = "";
+            notice = "";
+            render();
+            void removeCommunitySong(password, id)
+              .then(() => {
+                if (!alive || !set) return;
+                set = { ...set, community: (set.community ?? []).filter((item) => item.id !== id) };
+                saveSavedSet(set);
+                notice = "Song removed.";
+              })
+              .catch((caught) => {
+                if (!alive) return;
+                error = caught instanceof Error ? caught.message : "Could not remove that song.";
+              })
+              .finally(() => {
+                if (!alive) return;
+                busy = false;
+                render();
+              });
           }
         });
       });
