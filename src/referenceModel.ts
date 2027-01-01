@@ -72,8 +72,9 @@ export function referenceToSong(reference: ReferenceSong): Song {
     audioTonic: reference.audioTonic ?? null,
     mode: reference.mode,
     instrumental: reference.tracks[0]?.key ?? '',
-    vocals: '',
-    guitar: '',
+    // the first three tracks are the backing, vocals and guitar recordings, on the song page and for Process songs
+    vocals: reference.tracks[1]?.key ?? '',
+    guitar: reference.tracks[2]?.key ?? '',
     duration: reference.duration,
     lyrics: reference.lyrics,
     transition: false,
@@ -92,4 +93,9 @@ export function referenceAudioKeys(reference: Pick<ReferenceSong, 'tracks'>): st
 /** Track name with a fallback for entries saved before names were required. */
 export function referenceTrackName(reference: Pick<ReferenceSong, 'tracks'>, index: number): string {
   return reference.tracks[index]?.name?.trim() || `Track ${index + 1}`;
+}
+
+/** The set with reference songs listed too, so Process songs works out their beats and chords. */
+export function withReferences<T extends { later?: Song[] }>(set: T, references: readonly ReferenceSong[]): T {
+  return { ...set, later: [...(set.later ?? []), ...references.map(referenceToSong)] };
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseReferences, referenceAudioKeys, referenceToSong, referenceTrackName } from './referenceModel';
+import type { Song } from './types';
+import { parseReferences, referenceAudioKeys, referenceToSong, referenceTrackName, withReferences } from './referenceModel';
 
 const base = {
   id: 'ref-1',
@@ -37,5 +38,13 @@ describe('reference song model', () => {
     expect(referenceAudioKeys(reference)).toEqual(['audio/a-12345678.mp3', 'audio/b-12345678.mp3']);
     expect(referenceTrackName(reference, 1)).toBe('Keys');
     expect(referenceTrackName(reference, 9)).toBe('Track 10');
+  });
+});
+
+describe('Process songs', () => {
+  it('lists reference songs with their first three tracks', () => {
+    const reference = { id: 'r1', title: 'Ref', tonic: 2, audioTonic: null, mode: 'major' as const, duration: 5, lyrics: '', tracks: ['a', 'b', 'c', 'd'].map((key) => ({ name: key, key })) };
+    const [song] = withReferences<{ later: Song[] }>({ later: [] }, [reference]).later;
+    expect([song.id, song.instrumental, song.vocals, song.guitar]).toEqual(['r1', 'a', 'b', 'c']);
   });
 });

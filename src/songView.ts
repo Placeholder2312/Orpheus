@@ -1353,7 +1353,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       const reference = references.find((item) => item.id === songId);
       isReference = !!reference;
       extraTracks = reference?.tracks.slice(3) ?? [];
-      if (reference) found = { ...referenceToSong(reference), vocals: reference.tracks[1]?.key ?? '', guitar: reference.tracks[2]?.key ?? '' };
+      if (reference) found = referenceToSong(reference);
     }
     if (!found) {
       renderMissing();

@@ -16,7 +16,10 @@ import {
   storePassword,
   uploadMp3,
   MAX_MP3_BYTES,
+  loadReferences,
+  readCachedReferences,
 } from "./data";
+import { withReferences } from "./referenceModel";
 import { lazyImport } from "./lazy";
 import { beatItems, processBeats, processSummary } from "./processBeats";
 import { chordItems, chordSummary, processChords } from "./processChords";
@@ -424,8 +427,9 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   /** A card of its own: the button, and while it runs, both worklists side by side with their own progress. */
   function processCardHtml(current: OrpheusSet): string {
-    const beats = beatItems(current).length;
-    const chords = chordItems(current).length;
+    const listed = withReferences(current, references ?? readCachedReferences());
+    const beats = beatItems(listed).length;
+    const chords = chordItems(listed).length;
     const missing = beats + chords;
     const phone = !canGenerate();
     const log = `<p class="process-log" id="beats-text" role="status">${esc(processText)}</p>`;
@@ -531,8 +535,10 @@ export function mountAdmin(root: HTMLElement): () => void {
         return;
       }
       set = fresh.set;
-      const beats = beatItems(fresh.set);
-      const chords = chordItems(fresh.set);
+      const listed = withReferences(fresh.set, (await loadReferences()).references);
+      if (!alive) return;
+      const beats = beatItems(listed);
+      const chords = chordItems(listed);
       const audio = createAudioCache();
       if (!beats.length) {
         beatDone = true;
@@ -1724,6 +1730,12 @@ export function mountAdmin(root: HTMLElement): () => void {
     loading = false;
     offlineCopy = result.offline;
     verified = !result.offline;
+    // so the Process button counts reference songs on a phone that has not listed them yet
+    if (!result.offline && !references) {
+      void loadReferences().then(() => {
+        if (alive && !editing && !busy && tab === "songs") render();
+      });
+    }
     render();
   }
 
