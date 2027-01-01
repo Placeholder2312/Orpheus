@@ -107,6 +107,46 @@ function songPartKey(song: Song, kind: PartKind): string {
   );
 }
 
+export interface KeyPair {
+  tonic: number | null;
+  audioTonic: number | null;
+}
+
+/** The MP3 key a song stores: null when it is the same as the performance key. */
+export function storedAudioTonic(tonic: number | null, audioTonic: number | null): number | null {
+  return tonic === null || audioTonic === tonic ? null : audioTonic;
+}
+
+/** The key fields a draft starts with when a saved song reopens. */
+export function draftKeysFromSong(song: Pick<Song, "tonic" | "audioTonic">): KeyPair {
+  return { tonic: song.tonic, audioTonic: song.audioTonic ?? null };
+}
+
+/** Performance key select: empty means "Same as MP3 key". */
+export function choosePerformanceKey(current: KeyPair, value: string): KeyPair {
+  const mp3 = current.audioTonic ?? current.tonic;
+  if (value === "") return { tonic: mp3, audioTonic: null };
+  const tonic = Number(value);
+  return { tonic, audioTonic: mp3 === null || mp3 === tonic ? null : mp3 };
+}
+
+/** MP3 key select: empty means "Not set"; also says when the performance select goes back to "Same as MP3 key". */
+export function chooseMp3Key(
+  current: KeyPair,
+  value: string,
+): KeyPair & { clearPerformanceSelect: boolean } {
+  const mp3 = value === "" ? null : Number(value);
+  const same = current.audioTonic === null || current.audioTonic === current.tonic;
+  if (same || mp3 === null) {
+    return { tonic: mp3, audioTonic: null, clearPerformanceSelect: true };
+  }
+  return {
+    tonic: current.tonic,
+    audioTonic: mp3 === current.tonic ? null : mp3,
+    clearPerformanceSelect: false,
+  };
+}
+
 interface Draft {
   isNew: boolean;
   id: string;
@@ -169,10 +209,7 @@ function draftToSong(draft: Draft): Song {
     title: draft.title.trim(),
     singers: parseSingers(draft.singersText),
     tonic: draft.tonic,
-    audioTonic:
-      draft.tonic === null || draft.audioTonic === draft.tonic
-        ? null
-        : draft.audioTonic,
+    audioTonic: storedAudioTonic(draft.tonic, draft.audioTonic),
     mode: draft.tonic === null ? null : draft.mode,
     instrumental: draft.instrumental,
     vocals: draft.vocals,
@@ -1730,14 +1767,9 @@ export function mountAdmin(root: HTMLElement): () => void {
       draft.lyrics = lyrics.value;
     });
     tonic?.addEventListener("change", () => {
-      const mp3 = draft.audioTonic ?? draft.tonic;
-      if (tonic.value === "") {
-        draft.tonic = mp3;
-        draft.audioTonic = null;
-      } else {
-        draft.tonic = Number(tonic.value);
-        draft.audioTonic = mp3 === null || mp3 === draft.tonic ? null : mp3;
-      }
+      const next = choosePerformanceKey(draft, tonic.value);
+      draft.tonic = next.tonic;
+      draft.audioTonic = next.audioTonic;
       refreshWarnings();
       refreshAnalysis();
       showStartNote(draft);
@@ -1745,16 +1777,10 @@ export function mountAdmin(root: HTMLElement): () => void {
     root
       .querySelector<HTMLSelectElement>("#f-audio-tonic")
       ?.addEventListener("change", (event) => {
-        const value = (event.target as HTMLSelectElement).value;
-        const mp3 = value === "" ? null : Number(value);
-        const same = draft.audioTonic === null || draft.audioTonic === draft.tonic;
-        if (same || mp3 === null) {
-          draft.tonic = mp3;
-          draft.audioTonic = null;
-          if (tonic) tonic.value = "";
-        } else {
-          draft.audioTonic = mp3 === draft.tonic ? null : mp3;
-        }
+        const next = chooseMp3Key(draft, (event.target as HTMLSelectElement).value);
+        draft.tonic = next.tonic;
+        draft.audioTonic = next.audioTonic;
+        if (next.clearPerformanceSelect && tonic) tonic.value = "";
         refreshWarnings();
         refreshAnalysis();
         showStartNote(draft);
@@ -1799,8 +1825,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           id: song.id,
           title: song.title,
           singersText: song.singers.join(", "),
-          tonic: song.tonic,
-          audioTonic: song.audioTonic ?? null,
+          ...draftKeysFromSong(song),
           mode: song.mode ?? "major",
           instrumental: song.instrumental,
           vocals: song.vocals ?? "",
