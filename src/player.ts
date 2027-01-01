@@ -166,7 +166,7 @@ export class TrackPlayer {
     if (!this.context) {
       let context: AudioContext;
       try {
-        context = new AudioContext(this.sampleRate ? { sampleRate: this.sampleRate } : undefined);
+        context = new AudioContext({ latencyHint: 'playback', ...(this.sampleRate ? { sampleRate: this.sampleRate } : {}) });
       } catch {
         context = new AudioContext();
       }
@@ -180,15 +180,22 @@ export class TrackPlayer {
       context.onstatechange = () => {
         if (this.state === 'playing' && context.state !== 'running') void context.resume().catch(() => {});
       };
+      // A phone can switch its audio output when the volume changes; rebuild playback from here so it stays clean and at speed.
+      navigator.mediaDevices?.addEventListener?.('devicechange', this.onDeviceChange);
       this.context = context;
     }
     return this.context;
   }
 
+  private readonly onDeviceChange = (): void => {
+    if (this.state === 'playing') this.restartSoon();
+  };
+
   /** Closes the audio output so the next play opens a new one. Decoded buffers stay usable. */
   private dropContext(): void {
     if (!this.context) return;
     this.context.onstatechange = null;
+    navigator.mediaDevices?.removeEventListener?.('devicechange', this.onDeviceChange);
     void this.context.close().catch(() => {});
     this.context = null;
     this.gains = {};
