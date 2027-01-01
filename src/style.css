@@ -1588,7 +1588,10 @@ textarea {
 
 .song-keys h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--muted);
 }
 
 .medley-single {
@@ -1601,7 +1604,11 @@ textarea {
 }
 
 .song-keys h2 {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
+}
+
+.song-keys {
+  padding-top: 6px;
 }
 
 #song-keys-reset {
@@ -1625,8 +1632,9 @@ textarea {
   height: 28px;
   border-radius: 50%;
   background: var(--panel-2);
-  color: var(--muted);
+  color: var(--accent);
   font-size: 13px;
+  font-weight: 600;
 }
 
 .song-key-name {
@@ -1648,6 +1656,7 @@ textarea {
 }
 
 .key-stepper strong {
+  color: var(--accent);
   min-width: 68px;
   text-align: center;
   font-size: 14px;
