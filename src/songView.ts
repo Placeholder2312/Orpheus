@@ -2,6 +2,9 @@ import { onKeys } from './keys';
 import { allSongs, fetchAudioBytes, loadSetFast, saveLyrics, saveSingers, saveMarkers } from './data';
 import { drawWaveform, PLACEHOLDER_PEAKS } from './waveform';
 import { mountChordBlock, type ChordBlock } from './chordBlock';
+import { mashupBars } from './mashupBars';
+import { mountStrip, type Strip } from './chordStrip';
+import { barAt, readGrid, type Grid } from './beats';
 import type { Sheet } from './chordModel';
 import { clampCrop, readCrop, writeCrop, type Crop } from './crop';
 import { seedAnalysis, shareAnalysis } from './analysisSync';
@@ -113,6 +116,11 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   let startPosition = 0;
   let sheets: OrpheusSet['chords'] = {};
   let chordBlocks: ChordBlock[] = [];
+  // A Mashup's chords, followed bar by bar across all its songs.
+  let mashStrip: Strip | null = null;
+  let mashShown: (Sheet | null)[] = [];
+  let mashFollow: { grid: Grid; origin: number[] } | null = null;
+  let mashBar = -1;
   let follow: Follow | null = null;
   let mini: Float | null = null;
   let metronome: Metronome | null = null;
@@ -745,10 +753,15 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     chordBlocks = [];
     follow?.dispose();
     follow = null;
+    mashStrip?.remove();
+    mashStrip = null;
+    mashShown = [];
+    mashFollow = null;
+    mashBar = -1;
     const card = document.getElementById('chords-card');
     if (!card || !song) return;
     const songs = medley ? medley.chain : [song];
-    chordBlocks = songs.map((item) => {
+    chordBlocks = songs.map((item, index) => {
       const block = card.appendChild(document.createElement('div'));
       block.className = 'chord-block';
       return mountChordBlock(block, {
@@ -760,6 +773,10 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         onShow: (sheet) => {
           shownSheet = sheet;
           follow?.sheet(sheet);
+          if (medley) {
+            mashShown[index] = sheet;
+            followMashup();
+          }
         },
       });
     });
@@ -781,6 +798,39 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       follow.sheet(shownSheet);
       if (beatAudio) follow.audio(...beatAudio);
     }
+  }
+
+  /** Gives the Mashup's strip and bar highlight their bars, timed across the whole recording. */
+  function followMashup(): void {
+    const current = medley;
+    if (!current) return;
+    const starts = [0, ...current.marks.map((mark) => mark.next)];
+    const built = mashupBars(
+      current.chain.map((item, i) => {
+        const crop = readCrop(item);
+        return { sheet: mashShown[i] ?? { capo: 0, strum: '', bars: [] }, grid: readGrid(item.id), offset: starts[i] ?? 0, from: crop?.start ?? 0, to: crop?.end ?? (item.duration || Infinity) };
+      }),
+    );
+    mashFollow = built ? { grid: built.grid, origin: built.origin } : null;
+    if (!built) {
+      mashStrip?.remove();
+      mashStrip = null;
+      return;
+    }
+    mashStrip ??= mountStrip((el) => document.querySelector('#play-button')?.before(el), (t) => player?.seek(t));
+    mashStrip.show(built.sheet, built.grid);
+  }
+
+  function tickMashup(time: number): void {
+    if (!mashFollow) return;
+    mashStrip?.tick(time);
+    const spot = barAt(mashFollow.grid, mashFollow.grid.meter ?? 4, time);
+    const at = spot ? (mashFollow.origin[spot.bar] ?? -1) : -1;
+    if (at === mashBar) return;
+    mashBar = at;
+    const card = document.getElementById('chords-card');
+    card?.querySelector('.bar.now')?.classList.remove('now');
+    card?.querySelectorAll<HTMLElement>('.chord-grid .bar')[at]?.classList.add('now');
   }
 
   function moveChords(): void {
@@ -1191,6 +1241,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         paintWave(time, duration || song?.duration || 0);
         followSection(time);
         follow?.tick(time);
+        tickMashup(time);
         nearMarker(time);
         if (cut && player && time >= cut.end) {
           player.pause();
@@ -1315,6 +1366,7 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
   return () => {
     stopCount();
     follow?.dispose();
+    mashStrip?.remove();
     metronome?.dispose();
     mini?.remove();
     onPageHide();

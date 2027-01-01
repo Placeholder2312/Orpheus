@@ -13,15 +13,20 @@ export interface MashupPart {
 }
 
 /** The Mashup's bars as one chord sheet and one grid, timed in the joined recording. Songs with no grid or chords are left out. */
-export function mashupBars(parts: readonly MashupPart[]): { sheet: Sheet; grid: Grid } | null {
+/** `origin[i]` is where bar i sits among all the songs' written bars, so a page can find its box. */
+export function mashupBars(parts: readonly MashupPart[]): { sheet: Sheet; grid: Grid; origin: number[] } | null {
   const bars: Sheet['bars'] = [];
   const times: number[] = [];
+  const origin: number[] = [];
+  let before = 0;
   let meter = 0;
   let bpm = 0;
   let capo = 0;
   let strum = '';
   for (const part of parts) {
     const { grid, sheet } = part;
+    const base = before;
+    before += sheet.bars.length;
     if (!grid || !sheet.bars.length) continue;
     const m = grid.meter ?? sheet.bars[0].beats.length ?? 4;
     for (let i = 0; i < sheet.bars.length; i++) {
@@ -31,6 +36,7 @@ export function mashupBars(parts: readonly MashupPart[]): { sheet: Sheet; grid: 
       if (times.length && joined <= times[times.length - 1]) continue;
       times.push(joined);
       bars.push(sheet.bars[i]);
+      origin.push(base + i);
     }
     if (!meter) {
       meter = m;
@@ -40,5 +46,5 @@ export function mashupBars(parts: readonly MashupPart[]): { sheet: Sheet; grid: 
     }
   }
   if (!bars.length) return null;
-  return { sheet: { capo, strum, bars }, grid: { bpm, start: times[0], bars: times, meter } };
+  return { sheet: { capo, strum, bars }, grid: { bpm, start: times[0], bars: times, meter }, origin };
 }
