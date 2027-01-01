@@ -56,3 +56,13 @@ describe('validateSet', () => {
     expect(result).toEqual({ ok: false, error: 'Song 0 vocals must be a string.' });
   });
 });
+
+describe('song ids', () => {
+  const base = { accidentals: 'sharp', a4: 440 };
+  const one = (id: string) => ({ id, title: 'T', singers: [], tonic: null, mode: null, instrumental: '', vocals: 'audio/v.mp3', duration: 10 });
+  it('rejects a repeated id and a plus sign, and accepts ordinary ids', () => {
+    expect(validateSet({ ...base, songs: [one('a'), one('a')] }).ok).toBe(false);
+    expect(validateSet({ ...base, songs: [one('a+b')] }).ok).toBe(false);
+    expect(validateSet({ ...base, songs: [one('a'), one('b-2')] }).ok).toBe(true);
+  });
+});

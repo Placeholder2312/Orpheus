@@ -67,6 +67,12 @@ export function validateSet(body: unknown):
     if (typeof song.id !== 'string' || !song.id.trim()) {
       return { ok: false, error: `Song ${i} needs a string id.` };
     }
+    if (song.id.includes('+')) {
+      return { ok: false, error: `Song ${i} has a "+" in its id, which Mashup ids use to join songs.` };
+    }
+    if (songs.some((item) => item.id === song.id)) {
+      return { ok: false, error: `Two songs share the id "${song.id}".` };
+    }
     if (typeof song.title !== 'string') {
       return { ok: false, error: `Song ${i} needs a string title.` };
     }
