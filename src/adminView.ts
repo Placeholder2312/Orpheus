@@ -1910,6 +1910,9 @@ export function mountAdmin(root: HTMLElement): () => void {
             );
           } else if (action === "tab") {
             tab = button.dataset.value as Tab;
+            expanded.clear();
+            openFolds.clear();
+            medleyPanel.element.open = false;
             notice = "";
             error = "";
             render();
@@ -2285,6 +2288,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           tracks: [],
         };
     render();
+    window.scrollTo(0, 0);
   }
 
   function openReferenceEditor(reference?: ReferenceSong): void {
