@@ -91,14 +91,34 @@ export async function deleteSharedRecord(env: Env, collection: string, id: strin
   await env.STORE.put(sharedRecordKey(collection, id), JSON.stringify({ deleted: true }));
 }
 
+/** Reads many keys at once: up to 100 per request to storage, falling back to one read each where that is not offered. */
+export async function getMany(env: Env, names: readonly string[]): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  for (let i = 0; i < names.length; i += 100) {
+    const chunk = names.slice(i, i + 100);
+    let bulk: unknown = null;
+    try {
+      bulk = await (env.STORE as unknown as { get(keys: string[]): Promise<unknown> }).get(chunk);
+    } catch {
+      bulk = null;
+    }
+    if (bulk instanceof Map) {
+      for (const name of chunk) out.set(name, (bulk.get(name) as string | null | undefined) ?? null);
+    } else {
+      await Promise.all(chunk.map(async (name) => out.set(name, await env.STORE.get(name))));
+    }
+  }
+  return out;
+}
+
 type StoredRecord<T> = { value: T } | { deleted: true };
 
 async function readSharedRecords<T>(env: Env, collection: string, strict: boolean, onlyIds?: readonly string[]): Promise<Record<string, StoredRecord<T>>> {
   const prefix = sharedRecordPrefix(collection);
   const records: Record<string, StoredRecord<T>> = {};
   let cursor: string | undefined;
-  const readOne = async (name: string, id: string): Promise<[string, StoredRecord<T>] | null> => {
-    const raw = await env.STORE.get(name);
+  const readOne = async (name: string, id: string, known?: string | null): Promise<[string, StoredRecord<T>] | null> => {
+    const raw = known !== undefined ? known : await env.STORE.get(name);
     if (raw === null) return null;
     let parsed: unknown;
     try {
@@ -114,7 +134,9 @@ async function readSharedRecords<T>(env: Env, collection: string, strict: boolea
   };
   try {
     if (onlyIds) {
-      const found = await Promise.all([...new Set(onlyIds)].map((id) => readOne(sharedRecordKey(collection, id), id)));
+      const ids = [...new Set(onlyIds)];
+      const raws = await getMany(env, ids.map((id) => sharedRecordKey(collection, id)));
+      const found = await Promise.all(ids.map((id) => readOne(sharedRecordKey(collection, id), id, raws.get(sharedRecordKey(collection, id)) ?? null)));
       for (const item of found) if (item) records[item[0]] = item[1];
       return records;
     }
@@ -371,11 +393,11 @@ export async function readAnalysis(env: Env, strict = true, onlyIds?: readonly s
     else if (strict) throw new StorageReadError(sharedRecordKey('analysis', id));
   }
 
-  const readField = async (name: string): Promise<void> => {
+  const readField = async (name: string, known?: string | null): Promise<void> => {
     const key = parseAnalysisKey(name);
     if (!key) return;
     try {
-      const raw = await env.STORE.get(name);
+      const raw = known !== undefined ? known : await env.STORE.get(name);
       if (raw === null) return;
       const value = JSON.parse(raw) as unknown;
       const entry = cleanAnalysisEntry(key.field === 'grid' ? { grid: value } : { heard: value });
@@ -386,7 +408,9 @@ export async function readAnalysis(env: Env, strict = true, onlyIds?: readonly s
     }
   };
   if (onlyIds) {
-    await Promise.all([...new Set(onlyIds)].flatMap((id) => [readField(analysisKey(id, 'grid')), readField(analysisKey(id, 'heard'))]));
+    const names = [...new Set(onlyIds)].flatMap((id) => [analysisKey(id, 'grid'), analysisKey(id, 'heard')]);
+    const raws = await getMany(env, names);
+    await Promise.all(names.map((name) => readField(name, raws.get(name) ?? null)));
     return out;
   }
   let cursor: string | undefined;
