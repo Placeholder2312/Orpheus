@@ -1,6 +1,8 @@
 import { onKeys } from './keys';
 import { allSongs, fetchAudioBytes, loadSetFast, saveLyrics, saveSingers, saveMarkers } from './data';
 import { drawWaveform, PLACEHOLDER_PEAKS } from './waveform';
+import { loadReferences } from './data';
+import { referenceToSong } from './referenceModel';
 import { mountChordBlock, type ChordBlock } from './chordBlock';
 import { mashupBars } from './mashupBars';
 import { mountStrip, type Strip } from './chordStrip';
@@ -1301,7 +1303,14 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
     marks = set.markers?.[songId] ?? [];
     seedAnalysis(set, songId);
     a4 = set.a4;
-    const found = allSongs(set).find((item) => item.id === songId);
+    let found = allSongs(set).find((item) => item.id === songId);
+    if (!found) {
+      // a reference song: its first three tracks play as the backing, vocals and guitar recordings
+      const { references } = await loadReferences();
+      if (!alive) return;
+      const reference = references.find((item) => item.id === songId);
+      if (reference) found = { ...referenceToSong(reference), vocals: reference.tracks[1]?.key ?? '', guitar: reference.tracks[2]?.key ?? '' };
+    }
     if (!found) {
       renderMissing();
       return;

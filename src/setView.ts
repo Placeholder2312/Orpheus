@@ -5,12 +5,15 @@ import {
   isSongAudioCached,
   isAudioCached,
   loadSet,
+  loadReferences,
+  readCachedReferences,
   readSavedSet,
   pruneAudioCache,
   allSongs,
   songAudioKeys,
 } from './data';
 import { playLength } from './crop';
+import { referenceToSong } from './referenceModel';
 import { joinedLengths } from './medley';
 import { BOX_GAP, formatTime, layoutSet, type SetView } from './layout';
 import { keyLabel, songKey, songKeyLabel } from './music';
@@ -360,7 +363,10 @@ export function mountSet(root: HTMLElement): () => void {
     if (saved) show({ set: saved, offline: false });
     const result = await loadSet();
     if (!alive) return;
-    if (!saved || result.offline || JSON.stringify(saved) !== JSON.stringify(result.set)) show(result);
+    const before = JSON.stringify(readCachedReferences());
+    if (!result.offline) await loadReferences();
+    if (!alive) return;
+    if (!saved || result.offline || JSON.stringify(saved) !== JSON.stringify(result.set) || before !== JSON.stringify(readCachedReferences())) show(result);
     if (!result.offline) {
       // Saving songs for offline waits a few seconds, so a song opened right away has the phone to itself.
       window.setTimeout(() => {
@@ -414,6 +420,8 @@ export function mountSet(root: HTMLElement): () => void {
     const communityList = community.map(songRow).join('');
     const extras = set.later ?? [];
     const extrasList = extras.map(songRow).join('');
+    const refs = readCachedReferences().map((reference) => referenceToSong(reference));
+    const refList = refs.map(songRow).join('');
     const startable = practiceItems(set).filter((item) => item.vocals);
     const learnt = startable.filter((item) => isLearnt(item.id, item.version)).length;
     const dots = startable.map((item) => `<i class="${isLearnt(item.id, item.version) ? 'on' : ''}"></i>`).join('');
@@ -460,8 +468,8 @@ export function mountSet(root: HTMLElement): () => void {
         <div class="error" id="offline-error" role="alert" hidden></div>
         <div class="notice" id="offline-done" role="status" hidden></div>
         <details class="home-community fold">
-          <summary>Extra songs${community.length + extras.length ? ` (${community.length + extras.length})` : ''}</summary>
-          ${community.length + extras.length ? `<ul class="community-list">${extrasList}${communityList}</ul>` : ''}
+          <summary>Extra songs${community.length + extras.length + refs.length ? ` (${community.length + extras.length + refs.length})` : ''}</summary>
+          ${community.length + extras.length + refs.length ? `<ul class="community-list">${extrasList}${communityList}${refList}</ul>` : ''}
           <a class="home-add" href="/add" data-nav>${icon(icons.plus, 16)} <span>Add a song</span></a>
         </details>
       </main>`;
