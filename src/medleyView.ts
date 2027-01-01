@@ -175,8 +175,7 @@ export function medleyLoaders(medley: MedleyState, onMarks: () => void, onNotice
 
 function songKeysHtml(medley: MedleyState): string {
   return `<div class="song-keys">
-    <h2>Key of each song</h2>
-    <p class="muted small">Lower and Higher above change every song. Change just one here.</p>
+    <h2>Change one song's key</h2>
     ${medley.chain
       .map(
         (song, i) => `<div class="song-key-row">
