@@ -135,11 +135,11 @@ export function mountAdd(root: HTMLElement): () => void {
   }
 
   function formHtml(): string {
-    return `<div class="screen-head"><div><h1>Add a song</h1><p class="muted small" style="margin-top:6px">Pick an audio file or paste a YouTube link.</p></div></div>
+    return `<div class="screen-head"><div><h1>Add a song</h1><p class="muted small">Pick an audio file or paste a YouTube link.</p></div></div>
       <section class="card add-card">
         <button type="button" class="btn big-btn" id="add-pick">${icon(icons.upload, 20)} <span>${file ? 'Choose another file' : 'Choose audio file'}</span></button>
         <input id="add-file" type="file" accept="audio/*,.mp3,.m4a,.wav" hidden />
-        ${file ? `<p class="muted small" id="add-file-info">${esc(file.name)}${fileSeconds ? ` - ${formatTime(fileSeconds)}` : ''}</p>` : ''}
+        ${file ? `<p class="muted small" id="add-file-info">${esc(file.name)}${fileSeconds ? ` · ${formatTime(fileSeconds)}` : ''}</p>` : ''}
         <div class="youtube-add">
           <label class="field"><span class="label">Or use a YouTube link</span><input id="add-url" type="url" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=..." value="${esc(youtubeUrl)}" /></label>
           <button type="button" class="btn" id="add-url-go">${icon(icons.download, 18)} <span>Download from YouTube</span></button>
@@ -149,7 +149,7 @@ export function mountAdd(root: HTMLElement): () => void {
         ${cutHtml()}
         <label class="check-field"><input id="add-split" type="checkbox"${split ? ' checked' : ''} /><span>Separate vocals and backing</span></label>
         <label class="check-field ai-option"><input id="add-ai" type="checkbox"${ai ? ' checked' : ''}${split ? '' : ' disabled'} /><span>High quality vocals (AI, slow)</span></label>
-        <p class="muted small ai-note">Cleaner vocals. Downloads about ${modelSizeLabel()} once. Takes a few minutes.${ai && fileSeconds > AI_WARN_SECONDS ? ' This song is long, so it will take a while.' : ''}</p>
+        <p class="muted small ai-note"${ai && split ? '' : ' hidden'}>Cleaner vocals. Downloads about ${modelSizeLabel()} once. Takes a few minutes.${ai && fileSeconds > AI_WARN_SECONDS ? ' This song is long, so it will take a while.' : ''}</p>
         <label class="field"><span class="label">Your name (optional)</span><input id="add-name" type="text" maxlength="40" autocomplete="off" value="${esc(name)}" /></label>
         ${errorHtml()}
         ${aiFailed ? '<button type="button" class="btn" id="add-quick">Use the quick method instead</button>' : ''}
@@ -161,12 +161,12 @@ export function mountAdd(root: HTMLElement): () => void {
   function cutHtml(): string {
     const total = Math.floor(fileSeconds);
     if (total < 2) return '';
-    return `<div class="field cut-field">
+    return `<details class="fold cut-fold"${cutStart > 0 || cutEnd < total ? ' open' : ''}><summary>Use only part of the song</summary><div class="field cut-field">
       <span class="label">Part of the song to use: <strong id="cut-label">${formatTime(cutStart)} to ${formatTime(cutEnd)}</strong></span>
       <label class="cut-row"><span class="muted small">Start</span><input id="add-start" type="range" min="0" max="${total}" step="1" value="${cutStart}" aria-label="Start of the part to use" /></label>
       <label class="cut-row"><span class="muted small">End</span><input id="add-end" type="range" min="0" max="${total}" step="1" value="${cutEnd}" aria-label="End of the part to use" /></label>
       <span class="muted small">Drag to cut off the beginning or end. Leave both as they are to use the whole song.</span>
-    </div>`;
+    </div></details>`;
   }
 
   function confirmHtml(): string {
@@ -281,6 +281,8 @@ export function mountAdd(root: HTMLElement): () => void {
       split = (e.target as HTMLInputElement).checked;
       const aiBox = byId<HTMLInputElement>('add-ai');
       if (aiBox) aiBox.disabled = !split;
+      const note = document.querySelector<HTMLElement>('.ai-note');
+      if (note) note.hidden = !(ai && split);
     });
     byId<HTMLInputElement>('add-ai')?.addEventListener('change', (e) => {
       ai = (e.target as HTMLInputElement).checked;
