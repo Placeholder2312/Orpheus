@@ -2720,39 +2720,6 @@ textarea {
   margin: 0;
 }
 
-.break-label {
-  grid-column: 1 / -1;
-  width: min(100%, 260px);
-  justify-self: center;
-  min-height: 44px;
-  margin: 6px auto 10px;
-  padding: 0 16px;
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  font-weight: 600;
-  text-align: center;
-}
-.break-label::placeholder {
-  color: var(--muted);
-  font-weight: 400;
-}
-.link-row:has(.break-label)::before {
-  border-top-color: var(--accent);
-}
-.link-row:has(.break-label) {
-  display: grid;
-  grid-template-columns: auto auto auto;
-  justify-content: center;
-  align-items: center;
-  height: auto;
-  padding: 4px 0 0;
-}
-.link-row:has(.break-label)::before {
-  top: 19px;
-}
 .break-mark > span {
   padding: 8px 4px;
   border: 1px solid var(--border);
@@ -5058,11 +5025,66 @@ body:has(.float-player.on) .page {
   border-color: transparent;
   color: var(--muted);
 }
-.gap-row .break-label {
-  margin-top: 0;
-}
 .mashup-foot .btn {
   background: none;
   border-color: transparent;
   color: var(--muted);
+}
+
+/* A Break is its own divider, with an insert button on each side of it */
+.gap-row.has-break {
+  flex-direction: column;
+  gap: 2px;
+  height: auto;
+  padding: 2px 0;
+}
+.break-line {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 2px 4px 2px 14px;
+  border: 1px dashed var(--accent);
+  border-radius: 12px;
+  color: var(--accent);
+}
+.break-label {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+.break-label::placeholder {
+  color: var(--accent);
+}
+.break-remove {
+  flex: none;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+.place-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.song-item.just-saved > .song-toggle {
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }

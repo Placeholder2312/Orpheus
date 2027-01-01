@@ -85,3 +85,16 @@ describe('joined recordings', () => {
     for (const next of [separateSong(songs, 'b'), removeSong(songs, 'c'), linkBlocks(songs, 1), insertSong(songs, song('x'), 'b', true)]) expect(lostRecordings(songs, next, medleys)).toEqual([['b', 'c']]);
   });
 });
+
+describe('inserting around a Break', () => {
+  it('goes after the Break by default', () => {
+    expect(show(insertSong(list('a| b'), song('n'), 'a'))).toBe('a| n b');
+  });
+  it('can go before the Break, which moves down to follow it', () => {
+    expect(show(insertSong(list('a| b'), song('n'), 'a', false, true))).toBe('a n| b');
+    expect(show(insertSong(list('a+b|'), song('n'), 'b', false, true))).toBe('a+b n|');
+  });
+  it('adding at the end never joins the last song, even one saved as linked', () => {
+    expect(show(insertSong([song('a'), song('b', { transition: true })], song('n'), 'b'))).toBe('a b n');
+  });
+});

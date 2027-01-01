@@ -234,7 +234,9 @@ export function mountAdmin(root: HTMLElement): () => void {
   type Tab = "songs" | "singers" | "bin" | "settings";
   let tab: Tab = "songs";
   /** Where the next new song goes, when it was added from Insert here or Add member. */
-  let pending: { after: string | null; join: boolean } | undefined;
+  let pending: { after: string | null; join: boolean; beforeBreak?: boolean } | undefined;
+  /** The song just saved, to bring into view once the list is drawn again. */
+  let showSong: string | null = null;
   let editing: Draft | null = null;
   const uploadTokens: Record<PartKind, number> = {
     vocals: 0,
@@ -936,6 +938,17 @@ export function mountAdmin(root: HTMLElement): () => void {
     bindDetectActions(root);
     if (tab === "settings") void refreshRubatoCard();
     lockUnverified();
+    revealSaved();
+  }
+
+  /** After a save the list is drawn again: bring the saved song into view and mark it. */
+  function revealSaved(): void {
+    if (!showSong || editing || tab !== "songs") return;
+    const toggle = [...root.querySelectorAll<HTMLButtonElement>('[data-action="toggle-song"]')].find((item) => item.dataset.id === showSong);
+    if (!toggle || busy) return;
+    showSong = null;
+    toggle.closest("li")?.classList.add("just-saved");
+    toggle.scrollIntoView({ block: "center" });
   }
 
   const lastBackup = (): string => {
@@ -1007,8 +1020,14 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   /** The setlist as blocks: a song, or a Mashup with its members, with a gap row between blocks. */
   function blocksHtml(current: OrpheusSet, blocks: Block[]): string {
-    const insertButton = (gap: number): string =>
-      `<button type="button" class="mashup-link insert-btn" data-action="insert" data-gap="${gap}" aria-label="Insert a song here" title="Insert a song here" ${busy ? "disabled" : ""}>${icon(icons.plus, 18)}</button>`;
+    const insertButton = (gap: number, place = "Insert a song here", beforeBreak = false): string =>
+      `<button type="button" class="mashup-link insert-btn" data-action="insert" data-gap="${gap}"${beforeBreak ? ' data-before="1"' : ""} aria-label="${place}" title="${place}" ${busy ? "disabled" : ""}>${icon(icons.plus, 18)}</button>`;
+    const breakButton = (index: number): string =>
+      `<button type="button" class="mashup-link break-btn" data-action="break-block" data-index="${index}" aria-label="Add a break here" ${busy ? "disabled" : ""}>${icon(icons.pause, 16)}<span>Break</span></button>`;
+    const breakLine = (block: Block, index: number): string => {
+      const id = esc(block.songs[block.songs.length - 1].id);
+      return `<div class="break-line">${icon(icons.pause, 16)}<input class="break-label" data-break-label="${id}" maxlength="20" placeholder="Break" value="${esc(block.breakLabel ?? "")}" aria-label="Break name, for example Interval" ${busy ? "disabled" : ""} /><button type="button" class="break-remove" data-action="break-block" data-index="${index}" aria-label="Remove this break" title="Remove this break" ${busy ? "disabled" : ""}>${icon(icons.close, 16)}</button></div>`;
+    };
     let number = 0;
     let out = blocks.length ? `<li class="link-row gap-row">${insertButton(0)}</li>` : "";
     blocks.forEach((block, b) => {
@@ -1018,10 +1037,14 @@ export function mountAdmin(root: HTMLElement): () => void {
       out += block.songs.length > 1
         ? `<li class="block mashup-block" data-block="${b}"><div class="mashup-head">${icon(icons.link, 16)}<span>Mashup · ${start}–${end}</span></div><ul class="member-list">${rows}</ul><div class="mashup-foot"><button type="button" class="btn small-btn" data-action="add-member" data-id="${esc(block.songs[block.songs.length - 1].id)}" ${busy ? "disabled" : ""}>${icon(icons.plus, 16)} <span>Add member</span></button><button type="button" class="btn small-btn" data-action="recording">${icon(icons.volume, 16)} <span>Recording</span></button></div></li>`
         : `<li class="block" data-block="${b}"><ul class="member-list">${rows}</ul></li>`;
-      if (b < blocks.length - 1) {
-        const last = block.songs[block.songs.length - 1];
+      if (b === blocks.length - 1) {
+        // after the last block there is only the Break: "Add song" is what adds to the end
+        out += `<li class="link-row gap-row${block.break ? " has-break" : ""}">${block.break ? breakLine(block, b) : breakButton(b)}</li>`;
+      } else if (block.break) {
+        out += `<li class="link-row gap-row has-break">${insertButton(b + 1, "Insert a song before this break", true)}${breakLine(block, b)}${insertButton(b + 1, "Insert a song after this break")}</li>`;
+      } else {
         const next = blocks[b + 1].songs[0].title || "Untitled";
-        out += `<li class="link-row gap-row${block.break ? " has-break" : ""}">${insertButton(b + 1)}<button type="button" class="mashup-link" data-action="link-blocks" data-index="${b}" aria-label="Make a Mashup with ${esc(next)}" ${busy ? "disabled" : ""}>${icon(icons.link, 16)}<span>Mashup</span></button><button type="button" class="mashup-link break-btn${block.break ? " on" : ""}" data-action="break-block" data-index="${b}" aria-pressed="${block.break}" aria-label="${block.break ? "Break here. Tap to remove" : "Add a break here"}" ${busy ? "disabled" : ""}>${icon(icons.pause, 16)}<span>Break</span></button>${block.break ? `<input class="break-label" data-break-label="${esc(last.id)}" maxlength="20" placeholder="Break" value="${esc(block.breakLabel ?? "")}" aria-label="Break name, for example Interval" ${busy ? "disabled" : ""} />` : ""}</li>`;
+        out += `<li class="link-row gap-row">${insertButton(b + 1)}<button type="button" class="mashup-link" data-action="link-blocks" data-index="${b}" aria-label="Make a Mashup with ${esc(next)}" ${busy ? "disabled" : ""}>${icon(icons.link, 16)}<span>Mashup</span></button>${breakButton(b)}</li>`;
       }
     });
     return out;
@@ -1261,6 +1284,19 @@ export function mountAdmin(root: HTMLElement): () => void {
     });
   }
 
+  /** Says where a new song will land, in the words of the list it came from. */
+  function placeText(current: OrpheusSet): string {
+    if (!pending) return "At the end of the set";
+    const blocks = toBlocks(current.songs);
+    const above = blocks.find((block) => block.songs.some((song) => song.id === pending!.after));
+    if (!above) return pending.after === null ? "At the start of the set" : "At the end of the set";
+    const names = above.songs.map((song) => song.title || "Untitled").join(" + ");
+    if (pending.join) return `Joins the Mashup ${names}`;
+    if (!above.break) return `After ${names}`;
+    const label = above.breakLabel || "the break";
+    return pending.beforeBreak ? `After ${names}, before ${label}` : `After ${label}, which follows ${names}`;
+  }
+
   function renderEditor(current: OrpheusSet): string {
     const draft = editing;
     if (!draft) return "";
@@ -1296,6 +1332,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         <h2>${draft.isNew ? "Add song" : "Edit song"}</h2>
         <button type="button" class="icon-btn" data-action="cancel-edit" aria-label="Cancel editing" ${disabled}>${icon(icons.close)}</button>
       </div>
+      ${draft.isNew ? `<p class="place-note">${icon(icons.plus, 14)} <span>${esc(placeText(current))}</span></p>` : ""}
       ${step(
         "1. Song",
         `<label class="field">
@@ -1618,7 +1655,7 @@ export function mountAdmin(root: HTMLElement): () => void {
             const gap = Number(button.dataset.gap);
             const blocks = toBlocks(set.songs);
             const above = blocks[gap - 1]?.songs;
-            pending = { after: gap > 0 && above ? above[above.length - 1].id : null, join: false };
+            pending = { after: gap > 0 && above ? above[above.length - 1].id : null, join: false, beforeBreak: button.dataset.before === "1" };
             openEditor();
           } else if (action === "add-member") {
             if (!set || busy) return;
@@ -1924,15 +1961,17 @@ export function mountAdmin(root: HTMLElement): () => void {
     const label = set.songs.find((item) => item.id === song.id)?.breakLabel;
     if (song.breakAfter && label) song.breakLabel = label;
     const where = pending;
+    const end = set.songs[set.songs.length - 1]?.id ?? null;
     const songs = draft.isNew
       ? where
-        ? insertSong(set.songs, song, where.after, where.join)
-        : [...set.songs, song]
+        ? insertSong(set.songs, song, where.after, where.join, where.beforeBreak)
+        : insertSong(set.songs, song, end)
       : set.songs.map((item) => (item.id === song.id ? song : item));
     await structural(songs, draft.isNew ? "Song added." : "Song saved.", {}, () => {
       clearAnalysis();
       editing = null;
       pending = undefined;
+      showSong = song.id;
     });
   }
 

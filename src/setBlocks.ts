@@ -51,15 +51,22 @@ export function moveBlock(songs: readonly Song[], from: number, gap: number): So
 
 /**
  * Puts a new song after the block that holds `after` (null: at the start). With `join` it becomes that Mashup's
- * last member. A song that says it plays straight into the next one stays linked to what follows.
+ * last member. With `beforeBreak` it goes between that block and its Break, which moves down to follow the new song.
+ * A song that says it plays straight into the next one stays linked to what follows.
  */
-export function insertSong(songs: readonly Song[], song: Song, after: string | null, join = false): Song[] {
+export function insertSong(songs: readonly Song[], song: Song, after: string | null, join = false, beforeBreak = false): Song[] {
   const blocks = toBlocks(songs);
   const at = after === null ? -1 : indexOfSong(blocks, after);
   const fresh: Block = { songs: [song], break: song.breakAfter === true, breakLabel: song.breakLabel };
   if (join && at >= 0) blocks[at] = { ...blocks[at], songs: [...blocks[at].songs, song] };
   // the song before which it was to go has gone: the end is the safe place
-  else blocks.splice(after !== null && at < 0 ? blocks.length : at + 1, 0, fresh);
+  else {
+    if (beforeBreak && at >= 0 && blocks[at].break) {
+      Object.assign(fresh, { break: true, breakLabel: blocks[at].breakLabel });
+      blocks[at] = { ...blocks[at], break: false, breakLabel: undefined };
+    }
+    blocks.splice(after !== null && at < 0 ? blocks.length : at + 1, 0, fresh);
+  }
   const out = fromBlocks(blocks);
   if (!song.transition) return out;
   return out.map((item, i) => (item.id === song.id && i < out.length - 1 ? { ...item, transition: true, breakAfter: undefined, breakLabel: undefined } : item));
