@@ -1600,8 +1600,12 @@ textarea {
   text-decoration: none;
 }
 
-.song-keys > p {
+.song-keys h2 {
   margin-bottom: 10px;
+}
+
+#song-keys-reset {
+  margin-top: 8px;
 }
 
 .song-key-row {
