@@ -1,4 +1,5 @@
 import { canGenerate } from "./guitar";
+import { editorKeys, songKeys } from "./songKeys";
 import { buildBackup, openBackupTarget, restoreBackup } from "./backup";
 import { insertSong, linkBlocks, lostRecordings, moveBlock, removeSong, separateSong, setBreak, toBlocks, type Block } from "./setBlocks";
 import {
@@ -112,9 +113,10 @@ interface Draft {
   id: string;
   title: string;
   singersText: string;
-  tonic: number | null;
-  /** Key the MP3s are recorded in when it differs from the performance key; null = same. */
-  audioTonic: number | null;
+  /** Key the MP3s are recorded in. */
+  mp3Key: number | null;
+  /** Key to perform in; null = the MP3 key. */
+  performanceKey: number | null;
   startPc?: number;
   breakAfter?: boolean;
   mode: KeyMode;
@@ -164,16 +166,14 @@ function parseSingers(text: string): string[] {
 }
 
 function draftToSong(draft: Draft): Song {
+  const { tonic, audioTonic } = songKeys({ mp3: draft.mp3Key, performance: draft.performanceKey });
   return {
     id: draft.id,
     title: draft.title.trim(),
     singers: parseSingers(draft.singersText),
-    tonic: draft.tonic,
-    audioTonic:
-      draft.tonic === null || draft.audioTonic === draft.tonic
-        ? null
-        : draft.audioTonic,
-    mode: draft.tonic === null ? null : draft.mode,
+    tonic,
+    audioTonic,
+    mode: tonic === null ? null : draft.mode,
     instrumental: draft.instrumental,
     vocals: draft.vocals,
     guitar: draft.guitar,
@@ -660,7 +660,7 @@ export function mountAdmin(root: HTMLElement): () => void {
     }
     const detected = keyLabel(result.best, current.accidentals);
     // The analysis hears the MP3, so compare it with the key the MP3 is in, not the performance key.
-    const heardTonic = draft.audioTonic ?? draft.tonic;
+    const heardTonic = draft.mp3Key ?? draft.performanceKey;
     const draftKey: KeyGuess | null =
       heardTonic === null ? null : { tonic: heardTonic, mode: draft.mode };
     const comparison = describeKeyComparison(
@@ -1266,22 +1266,10 @@ export function mountAdmin(root: HTMLElement): () => void {
     if (!draft) return "";
     const disabled = busy ? "disabled" : "";
     const names = noteNames(current.accidentals);
-    const options = [`<option value="">Not set</option>`]
-      .concat(
-        names.map(
-          (name, index) =>
-            `<option value="${index}"${draft.tonic === index ? " selected" : ""}>${name}</option>`,
-        ),
-      )
-      .join("");
-    const audioOptions = [`<option value="">Same as performance key</option>`]
-      .concat(
-        names.map(
-          (name, index) =>
-            `<option value="${index}"${draft.audioTonic === index ? " selected" : ""}>${name}</option>`,
-        ),
-      )
-      .join("");
+    const keyOptions = (empty: string, chosen: number | null): string =>
+      [`<option value="">${empty}</option>`]
+        .concat(names.map((name, index) => `<option value="${index}"${chosen === index ? " selected" : ""}>${name}</option>`))
+        .join("");
     const uploadActive = anyUploadActive(draft);
     const uploadField = (kind: PartKind): string => {
       const isRequired = kind === REQUIRED_PART;
@@ -1328,8 +1316,8 @@ export function mountAdmin(root: HTMLElement): () => void {
         "3. Key",
         `<div class="pair">
         <label class="field">
-          <span class="label">Performance key</span>
-          <select id="f-tonic" ${disabled}>${options}</select>
+          <span class="label">MP3 key</span>
+          <select id="f-mp3-key" ${disabled}>${keyOptions("Not set", draft.mp3Key)}</select>
         </label>
         <label class="field">
           <span class="label">Mode</span>
@@ -1340,9 +1328,14 @@ export function mountAdmin(root: HTMLElement): () => void {
         </label>
       </div>
 
-      ${startNoteHtml(draft, names, disabled)}
+      ${analysisHtml(draft, current)}
 
-      ${analysisHtml(draft, current)}`,
+      <label class="field">
+        <span class="label">Performance key</span>
+        <select id="f-performance-key" ${disabled}>${keyOptions("Same as MP3 key", draft.performanceKey)}</select>
+      </label>
+
+      ${startNoteHtml(draft, names, disabled)}`,
       )}
       ${step("4. Lyrics", `<textarea id="f-lyrics" rows="10" aria-label="Lyrics" placeholder="Lyrics, notes or cues. Line breaks are kept." ${disabled}>${esc(draft.lyrics)}</textarea>`)}
       <details class="fold" data-fold="editor"${openFolds.has("editor") ? " open" : ""}>
@@ -1350,10 +1343,6 @@ export function mountAdmin(root: HTMLElement): () => void {
       <label class="field">
         <span class="label">Cut to (optional)</span>
         <input id="f-cut" type="text" inputmode="decimal" autocomplete="off" value="${esc(draft.cutText ?? "")}" placeholder="e.g. 2:30" ${disabled} />
-      </label>
-      <label class="field">
-        <span class="label">MP3 key (only if different)</span>
-        <select id="f-audio-tonic" ${disabled}>${audioOptions}</select>
       </label>
       </details>
       <div class="warnings" id="editor-warnings">${warningsHtml(draftToSong(draft))}</div>
@@ -1703,7 +1692,6 @@ export function mountAdmin(root: HTMLElement): () => void {
     const singers = root.querySelector<HTMLInputElement>("#f-singers");
     const lyrics = root.querySelector<HTMLTextAreaElement>("#f-lyrics");
     const transition = root.querySelector<HTMLInputElement>("#f-transition");
-    const tonic = root.querySelector<HTMLSelectElement>("#f-tonic");
     const mode = root.querySelector<HTMLSelectElement>("#f-mode");
 
     const refreshWarnings = () => {
@@ -1727,20 +1715,17 @@ export function mountAdmin(root: HTMLElement): () => void {
     lyrics?.addEventListener("input", () => {
       draft.lyrics = lyrics.value;
     });
-    tonic?.addEventListener("change", () => {
-      draft.tonic = tonic.value === "" ? null : Number(tonic.value);
-      refreshWarnings();
-      refreshAnalysis();
-      showStartNote(draft);
-    });
-    root
-      .querySelector<HTMLSelectElement>("#f-audio-tonic")
-      ?.addEventListener("change", (event) => {
+    const bindKey = (selector: string, field: "mp3Key" | "performanceKey"): void => {
+      root.querySelector<HTMLSelectElement>(selector)?.addEventListener("change", (event) => {
         const value = (event.target as HTMLSelectElement).value;
-        draft.audioTonic = value === "" ? null : Number(value);
+        draft[field] = value === "" ? null : Number(value);
+        refreshWarnings();
         refreshAnalysis();
         showStartNote(draft);
       });
+    };
+    bindKey("#f-mp3-key", "mp3Key");
+    bindKey("#f-performance-key", "performanceKey");
     mode?.addEventListener("change", () => {
       draft.mode = mode.value === "minor" ? "minor" : "major";
       refreshWarnings();
@@ -1781,8 +1766,8 @@ export function mountAdmin(root: HTMLElement): () => void {
           id: song.id,
           title: song.title,
           singersText: song.singers.join(", "),
-          tonic: song.tonic,
-          audioTonic: song.audioTonic ?? null,
+          mp3Key: editorKeys(song).mp3,
+          performanceKey: editorKeys(song).performance,
           mode: song.mode ?? "major",
           instrumental: song.instrumental,
           vocals: song.vocals ?? "",
@@ -1799,8 +1784,8 @@ export function mountAdmin(root: HTMLElement): () => void {
           id: newId(),
           title: "",
           singersText: "",
-          tonic: null,
-          audioTonic: null,
+          mp3Key: null,
+          performanceKey: null,
           mode: "major",
           instrumental: "",
           vocals: "",
