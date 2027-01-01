@@ -48,13 +48,14 @@ export function cutPiece(samples: Float32Array, range: Range | null, rate = MEDL
 
 /** Joins the songs end to end into one recording, each cut to its trim, freeing each piece once it is copied. */
 export async function joinSongs(
-  songs: readonly { load: () => Promise<ArrayBuffer>; range: Range | null }[],
+  songs: readonly { load: () => Promise<ArrayBuffer>; range: Range | null; silent?: boolean }[],
 ): Promise<{ buffer: AudioBuffer; joins: number[]; bad: number[] }> {
   const pieces: Float32Array[] = [];
   const bad: number[] = [];
   for (const [i, song] of songs.entries()) {
     const cut = cutPiece(await decodeMono(await song.load()), song.range);
     if (cut.bad) bad.push(i);
+    if (song.silent) cut.piece.fill(0); // this song has no such recording: its stretch stays quiet, in time
     pieces.push(cut.piece);
   }
   const total = pieces.reduce((sum, piece) => sum + piece.length, 0);

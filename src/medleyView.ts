@@ -3,7 +3,7 @@ import { playLength, readCrop } from './crop';
 import { fetchAudioBytes } from './data';
 import { AppError, errorCode } from './errors';
 import { decodeMono, joinSongs, toBuffer } from './medleyAudio';
-import { chainFor, joinedAudio, keyPlan, medleyId, memoryLevel, sharedParts, type Mark, type MemoryLevel } from './medley';
+import { chainFor, joinedAudio, keyPlan, medleyId, memoryLevel, type Mark, type MemoryLevel } from './medley';
 import { baseShift, clampShift, getStoredShift } from './music';
 import { partKey, PART_LABEL, PART_ORDER, type PartKind } from './parts';
 import type { PlayerLoad } from './player';
@@ -80,7 +80,7 @@ export function buildMedley(set: OrpheusSet, songId: string): MedleyState | null
   if (read(loadingKey(id))) recordFailure(id); // the last load never finished
   const saved = set.medleys?.[id];
   const joined = joinedAudio(saved, chain);
-  const own = sharedParts(chain);
+  const own = PART_ORDER.filter((kind) => chain.some((song) => partKey(song, kind)));
   const parts = joined ? PART_ORDER.filter((kind) => joined[kind]) : own.length ? own : (['vocals'] as PartKind[]);
   const duration = joined ? joined.duration : chain.reduce((sum, song) => sum + playLength(song), 0);
   const marks: Mark[] = [];
@@ -150,7 +150,8 @@ export function medleyLoaders(medley: MedleyState, onMarks: () => void, onNotice
       load[kind] = () => inTurn(async () => {
         const { buffer, joins, bad } = await joinSongs(
           medley.chain.map((song) => {
-            const key = partKey(song, kind) || PART_ORDER.map((k) => partKey(song, k)).find(Boolean) || '';
+            const own = partKey(song, kind);
+            const key = own || PART_ORDER.map((k) => partKey(song, k)).find(Boolean) || '';
             const load = async (): Promise<ArrayBuffer> => {
               try {
                 return await fetchAudioBytes(key);
@@ -158,7 +159,7 @@ export function medleyLoaders(medley: MedleyState, onMarks: () => void, onNotice
                 throw new AppError(errorCode(caught), `${song.title || 'Untitled'}: ${caught instanceof Error ? caught.message : 'Could not load audio.'}`);
               }
             };
-            return { load, range: readCrop(song) };
+            return { load, range: readCrop(song), silent: !own && fullMix(medley) };
           }),
         );
         if (bad.length) onNotice(`The trim of ${bad.map((i) => medley.chain[i].title || 'Untitled').join(' and ')} is past the end of its recording, so all of it plays.`);
