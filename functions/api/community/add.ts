@@ -1,11 +1,11 @@
 import {
   AUDIO_KEY,
-  COMMUNITY_KEY,
   MAX_COMMUNITY_SONGS,
   json,
   readCommunity,
   requireSinger,
   storageWriteError,
+  writeSharedRecord,
   type CommunitySong,
   type Env,
 } from '../../_lib/shared';
@@ -31,6 +31,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const title = typeof body.title === 'string' ? body.title.trim().slice(0, 80) : '';
   if (!title) return json({ error: 'Give the song a title.' }, 400);
   const addedBy = typeof body.addedBy === 'string' ? body.addedBy.trim().slice(0, 40) : '';
+  const requestId = typeof body.id === 'string' ? body.id : '';
+  if (requestId && !/^c[a-f0-9]{32}$/.test(requestId)) return json({ error: 'That request id is not valid.' }, 400);
 
   const tonic =
     typeof body.tonic === 'number' && Number.isInteger(body.tonic) && body.tonic >= 0 && body.tonic <= 11
@@ -52,27 +54,34 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     }
   }
 
-  const songs = await readCommunity(env);
-  if (songs.length >= MAX_COMMUNITY_SONGS) {
-    return json({ error: 'The singers set is full. Ask the admin to remove some songs.' }, 409);
-  }
-  const song: CommunitySong = {
-    id: `c${crypto.randomUUID().replace(/-/g, '').slice(0, 9)}`,
-    title,
-    singers: addedBy ? [addedBy] : [],
-    tonic,
-    mode,
-    instrumental,
-    vocals,
-    duration,
-    lyrics: '',
-    addedBy,
-    added: Date.now(),
-  };
   try {
-    await env.STORE.put(COMMUNITY_KEY, JSON.stringify([...songs, song]));
+    const songs = await readCommunity(env);
+    const existing = requestId ? songs.find((item) => item.id === requestId) : undefined;
+    if (existing) {
+      const sameRequest = existing.title === title && existing.addedBy === addedBy && existing.tonic === tonic && existing.mode === mode &&
+        existing.instrumental === instrumental && existing.vocals === vocals && existing.duration === duration;
+      if (!sameRequest) return json({ error: 'That add request was already used with different details. Start a new submission.' }, 409);
+      return json({ song: existing }, 201);
+    }
+    if (songs.length >= MAX_COMMUNITY_SONGS) {
+      return json({ error: 'The singers set is full. Ask the admin to remove some songs.' }, 409);
+    }
+    const song: CommunitySong = {
+      id: requestId || `c${crypto.randomUUID().replace(/-/g, '')}`,
+      title,
+      singers: addedBy ? [addedBy] : [],
+      tonic,
+      mode,
+      instrumental,
+      vocals,
+      duration,
+      lyrics: '',
+      addedBy,
+      added: Date.now(),
+    };
+    await writeSharedRecord(env, 'community', song.id, song);
+    return json({ song }, 201);
   } catch (error) {
     return json({ error: storageWriteError(error) }, 503);
   }
-  return json({ song }, 201);
 };

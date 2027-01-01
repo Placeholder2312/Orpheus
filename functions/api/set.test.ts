@@ -27,6 +27,7 @@ function fakeEnv(values: Record<string, string> = {}, failures: Set<string> = ne
         if (failures.has(key)) throw new Error(`KV read failed for ${key}`);
         return values[key] ?? null;
       },
+      list: async ({ prefix }: { prefix: string }) => ({ keys: Object.keys(values).filter((key) => key.startsWith(prefix)).map((name) => ({ name })), list_complete: true }),
     },
   } as unknown as Env;
 }

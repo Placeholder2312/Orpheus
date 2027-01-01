@@ -1,4 +1,4 @@
-import { CHORDS_KEY, json, MAX_LYRICS, readChords, readCommunity, storageWriteError, type ApiSet, type Env } from '../_lib/shared';
+import { deleteSharedRecord, json, MAX_LYRICS, readChords, readCommunity, storageWriteError, writeSharedRecord, type ApiSet, type Env } from '../_lib/shared';
 
 /** Chords are typed on the song page. No password, like lyrics. An empty text removes them. */
 export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
@@ -16,21 +16,19 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   if (text.length > MAX_LYRICS) return json({ error: `Chords are too long (${MAX_LYRICS.toLocaleString('en-US')} characters max).` }, 413);
   const tonic = typeof body.tonic === 'number' && Number.isInteger(body.tonic) && body.tonic >= 0 && body.tonic < 12 ? body.tonic : null;
 
-  let known = false;
   try {
-    const set = JSON.parse((await env.STORE.get('set.json')) ?? 'null') as ApiSet | null;
-    known = Boolean(set && [...set.songs, ...(set.later ?? [])].some((song) => (song as { id?: unknown }).id === body.id));
-  } catch {
-    known = false;
-  }
-  if (!known) known = (await readCommunity(env)).some((song) => song.id === body.id);
-  if (!known) return json({ error: 'That song does not exist.' }, 404);
-
-  const sheets = await readChords(env);
-  if (text.trim()) sheets[body.id] = { text, tonic };
-  else delete sheets[body.id];
-  try {
-    await env.STORE.put(CHORDS_KEY, JSON.stringify(sheets));
+    let known = false;
+    try {
+      const set = JSON.parse((await env.STORE.get('set.json')) ?? 'null') as ApiSet | null;
+      known = Boolean(set && [...set.songs, ...(set.later ?? [])].some((song) => (song as { id?: unknown }).id === body.id));
+    } catch {
+      known = false;
+    }
+    if (!known) known = (await readCommunity(env)).some((song) => song.id === body.id);
+    if (!known) return json({ error: 'That song does not exist.' }, 404);
+    await readChords(env, true, [body.id]);
+    if (text.trim()) await writeSharedRecord(env, 'chords', body.id, { text, tonic });
+    else await deleteSharedRecord(env, 'chords', body.id);
   } catch (error) {
     return json({ error: storageWriteError(error) }, 503);
   }

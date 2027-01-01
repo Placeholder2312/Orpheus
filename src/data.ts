@@ -721,6 +721,7 @@ export async function uploadCommunityAudio(bytes: Uint8Array<ArrayBuffer>, passc
 }
 
 export interface NewCommunitySong {
+  id: string;
   title: string;
   addedBy: string;
   tonic: number | null;

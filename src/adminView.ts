@@ -782,7 +782,7 @@ export function mountAdmin(root: HTMLElement): () => void {
 
   /** Puts a backup file back. Nothing visible changes until the whole file has been read and checked. */
   async function restoreFromFile(file: File): Promise<void> {
-    const ok = window.confirm(`Restore "${file.name}"? This replaces the songs, chords, markers, beats and lyrics that are saved now with the ones in the backup. What is there now is kept once as a safety copy on the server.`);
+    const ok = window.confirm(`Restore "${file.name}"? This replaces the songs, chords, markers, beats and lyrics that are saved now with the ones in the backup, and removes edits made after it. What is there now is kept once as a safety copy on the server.`);
     if (!ok) return;
     busy = true;
     render();

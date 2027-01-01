@@ -30,6 +30,8 @@ const NOTES_FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 
 type Step = 'form' | 'confirm' | 'working' | 'review' | 'saving' | 'done';
 
 interface Prepared {
+  requestId: string;
+  uploadedAudio?: { instrumental: string; vocals: string };
   track: Uint8Array<ArrayBuffer>;
   vocals: Uint8Array<ArrayBuffer> | null;
   duration: number;
@@ -484,7 +486,7 @@ export function mountAdd(root: HTMLElement): () => void {
         const cut = end > 0 ? trimMp3(new Uint8Array(source), end) : null;
         const track = cut ? (cut.data as Uint8Array<ArrayBuffer>) : new Uint8Array(source.slice(0));
         const duration = cut ? cut.seconds : fileSeconds || (await readDuration(file));
-        result = { track, vocals: null, duration, mono: false, analysis: null };
+        result = { requestId: '', track, vocals: null, duration, mono: false, analysis: null };
       } else {
         setProgress('Opening the audio', 0.05);
         const decoded = await decodeStereo(source);
@@ -500,7 +502,7 @@ export function mountAdd(root: HTMLElement): () => void {
           ? await runAiWorker(left.slice(), right.slice(), token)
           : await runWorker(left.slice(), right.slice(), decoded.rate, token);
         if (token !== run) return;
-        result = { track: done.track, vocals: done.vocals, duration: seconds, mono: done.mono, analysis: null };
+        result = { requestId: '', track: done.track, vocals: done.vocals, duration: seconds, mono: done.mono, analysis: null };
       }
       if (result.track.length > MAX_BYTES || (result.vocals?.length ?? 0) > MAX_BYTES) {
         throw new AppError('W-BIG', 'The result is over 20 MB. Use the sliders to make it shorter.');
@@ -515,6 +517,7 @@ export function mountAdd(root: HTMLElement): () => void {
         result.analysis = null; // the scale can still be picked by hand
       }
       if (token !== run) return;
+      result.requestId = `c${crypto.randomUUID().replace(/-/g, '')}`;
       prepared = result;
       if (result.analysis && result.analysis.status === 'ok') {
         tonic = String(result.analysis.best.tonic);
@@ -553,13 +556,21 @@ export function mountAdd(root: HTMLElement): () => void {
     setProgress('Uploading', 0.1);
     render();
     try {
-      const instrumental = await uploadCommunityAudio(p.track, passcode);
+      let instrumental = p.uploadedAudio?.instrumental ?? '';
+      let vocals = p.uploadedAudio?.vocals ?? '';
+      if (!instrumental) {
+        instrumental = await uploadCommunityAudio(p.track, passcode);
+        p.uploadedAudio = { instrumental, vocals };
+      }
       setProgress('Uploading', 0.55);
-      const vocals = p.vocals ? await uploadCommunityAudio(p.vocals, passcode) : '';
+      if (p.vocals && !vocals) {
+        vocals = await uploadCommunityAudio(p.vocals, passcode);
+        p.uploadedAudio = { instrumental, vocals };
+      }
       setProgress('Saving', 0.9);
       const picked = tonic === '' ? null : Number(tonic);
       await addCommunitySong(
-        { title, addedBy: name.trim(), tonic: picked, mode: picked === null ? null : mode, instrumental, vocals, duration: p.duration },
+        { id: p.requestId, title, addedBy: name.trim(), tonic: picked, mode: picked === null ? null : mode, instrumental, vocals, duration: p.duration },
         passcode,
       );
       setSingerName(name.trim());

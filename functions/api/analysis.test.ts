@@ -4,7 +4,7 @@ import { onRequestGet } from './set';
 
 function fakeEnv() {
   const data: Record<string, string> = { 'set.json': JSON.stringify({ version: 1, accidentals: 'sharp', a4: 440, songs: [{ id: 'a', title: 'A' }] }) };
-  return { STORE: { get: async (key: string) => data[key] ?? null, put: async (key: string, value: string) => void (data[key] = value) } } as never;
+  return { STORE: { get: async (key: string) => data[key] ?? null, put: async (key: string, value: string) => void (data[key] = value), list: async ({ prefix }: { prefix: string }) => ({ keys: Object.keys(data).filter((key) => key.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) } } as never;
 }
 const run = (fn: unknown, context: unknown) => (fn as (c: unknown) => Promise<Response>)(context);
 const put = (env: never, body: unknown) =>
@@ -31,5 +31,38 @@ describe('analysis', () => {
     const set = (await (await run(onRequestGet, { env })).json()) as { analysis: unknown };
     expect(set.analysis).toEqual({ a: { grid: { bpm: 90, start: 2 }, heard } });
     expect((await put(env, { items: [{ id: 'zzz', grid: { bpm: 90, start: 2 } }] })).status).toBe(404);
+  });
+
+  it('preserves overlapping analysis updates for different songs', async () => {
+    const data: Record<string, string> = {
+      'set.json': JSON.stringify({ version: 1, accidentals: 'sharp', a4: 440, songs: [{ id: 'a' }, { id: 'b' }] }),
+      'analysis.json': '{}',
+    };
+    let reads = 0;
+    let release!: () => void;
+    const bothRead = new Promise<void>((resolve) => { release = resolve; });
+    const env = {
+      STORE: {
+        get: async (key: string) => {
+          const snapshot = data[key] ?? null;
+          if (key === 'analysis.json') {
+            reads++;
+            if (reads === 2) release();
+            await bothRead;
+          }
+          return snapshot;
+        },
+        put: async (key: string, value: string) => void (data[key] = value),
+        list: async ({ prefix }: { prefix: string }) => ({ keys: Object.keys(data).filter((key) => key.startsWith(prefix)).map((name) => ({ name })), list_complete: true }),
+      },
+    } as never;
+
+    const responses = await Promise.all([
+      put(env, { id: 'a', grid: { bpm: 90, start: 1 } }),
+      put(env, { id: 'b', grid: { bpm: 100, start: 2 } }),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    const set = (await (await run(onRequestGet, { env })).json()) as { analysis: unknown };
+    expect(set.analysis).toEqual({ a: { grid: { bpm: 90, start: 1 } }, b: { grid: { bpm: 100, start: 2 } } });
   });
 });

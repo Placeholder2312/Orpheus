@@ -2,11 +2,10 @@ import {
   DEFAULT_A4,
   MAX_A4,
   MIN_A4,
-  LYRICS_KEY,
+  deleteSharedRecord,
   json,
   readLyricsOverrides,
   readSingerOverrides,
-  SINGERS_KEY,
   requireAdmin,
   storageWriteError,
   type ApiSet,
@@ -226,31 +225,31 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   // Removed files go to the recycle bin, with the words singers had saved for the song.
   const withWords = (previousSongs as BinSong[]).map((song) => (overrides[song.id] ? { ...song, lyrics: overrides[song.id].text } : song));
   const removed = removedAudio(withWords, nextSongs as unknown as BinSong[], Date.now());
-  let overridesChanged = false;
+  const clearedLyrics: string[] = [];
   for (const id of Object.keys(overrides)) {
     const song = nextSongs.find((item) => item.id === id);
     if (!stillThere.has(id) || (song && song.lyrics !== before.get(id))) {
       delete overrides[id];
-      overridesChanged = true;
+      clearedLyrics.push(id);
     }
   }
   // Likewise a song whose singers the dashboard changed (or removed) drops the song-page change.
   const singers = await readSingerOverrides(env);
   const namesBefore = new Map((previousSongs as { id?: string; singers?: string[] }[]).map((song) => [song.id, JSON.stringify(song.singers ?? [])]));
-  let singersChanged = false;
+  const clearedSingers: string[] = [];
   for (const id of Object.keys(singers)) {
     const song = nextSongs.find((item) => item.id === id);
     if (namesBefore.has(id) && (!song || JSON.stringify(song.singers) !== namesBefore.get(id))) {
       delete singers[id];
-      singersChanged = true;
+      clearedSingers.push(id);
     }
   }
   try {
-    if (singersChanged) await env.STORE.put(SINGERS_KEY, JSON.stringify(singers));
     await env.STORE.put('set.prev.json', previousText);
     if (Object.keys(removed).length) await env.STORE.put(BIN_KEY, JSON.stringify({ ...(await readBin(env)), ...removed }));
     await env.STORE.put('set.json', JSON.stringify(next));
-    if (overridesChanged) await env.STORE.put(LYRICS_KEY, JSON.stringify(overrides));
+    for (const id of clearedLyrics) await deleteSharedRecord(env, 'lyrics', id);
+    for (const id of clearedSingers) await deleteSharedRecord(env, 'singers', id);
   } catch (error) {
     return json({ error: storageWriteError(error) }, 503);
   }

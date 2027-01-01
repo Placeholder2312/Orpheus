@@ -4,7 +4,7 @@ import { onRequestGet } from './set';
 
 function fakeEnv() {
   const data: Record<string, string> = { 'set.json': JSON.stringify({ version: 1, accidentals: 'sharp', a4: 440, songs: [{ id: 'a', title: 'A' }] }) };
-  return { STORE: { get: async (key: string) => data[key] ?? null, put: async (key: string, value: string) => void (data[key] = value) } } as never;
+  return { STORE: { get: async (key: string) => data[key] ?? null, put: async (key: string, value: string) => void (data[key] = value), list: async ({ prefix }: { prefix: string }) => ({ keys: Object.keys(data).filter((key) => key.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) } } as never;
 }
 const run = (fn: unknown, context: unknown) => (fn as (c: unknown) => Promise<Response>)(context);
 const put = (env: never, body: unknown) => run(onRequestPut, { env, request: new Request('https://x.test/api/crops', { method: 'PUT', headers: { Origin: 'https://x.test' }, body: JSON.stringify(body) }) });

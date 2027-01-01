@@ -12,6 +12,7 @@ function fakeEnv() {
       put: async (key: string, value: string) => {
         data[key] = value;
       },
+      list: async ({ prefix }: { prefix: string }) => ({ keys: Object.keys(data).filter((key) => key.startsWith(prefix)).map((name) => ({ name })), list_complete: true }),
     },
   };
   return { data, env };

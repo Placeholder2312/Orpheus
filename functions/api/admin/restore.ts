@@ -4,7 +4,21 @@ import { isBackupKey } from './backup';
 const MAX_VALUE = 24 * 1024 * 1024;
 const MAX_AUDIO = 25 * 1024 * 1024;
 
-export const validDataKey = (name: string): boolean => /^[A-Za-z0-9._/%-]{1,160}$/.test(name) && !name.includes('..') && isBackupKey(name);
+/** Edits made in the app. One that the backup does not have was made after it, so a restore removes it. */
+const EDIT_DOCUMENTS = ['analysis.json', 'chords.json', 'community.json', 'crops.json', 'lyrics.json', 'markers.json', 'medleys.json', 'singers.json'];
+
+async function newerEdits(env: Env, keep: Set<string>): Promise<string[]> {
+  const names = EDIT_DOCUMENTS.filter((name) => !keep.has(name));
+  let cursor: string | undefined;
+  do {
+    const page = await env.STORE.list({ prefix: 'shared/', cursor });
+    names.push(...page.keys.map((key) => key.name).filter((name) => !keep.has(name)));
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return names;
+}
+
+export const validDataKey = (name: string): boolean => /^[A-Za-z0-9._/%-]{1,512}$/.test(name) && !name.includes('..') && isBackupKey(name);
 const validAudioKey = (key: string): boolean => /^audio\/[A-Za-z0-9_-]+\.mp3$/.test(key);
 
 /** Uploads name each file `<id>-<first 8 hex of its SHA-256>.mp3`, so a changed byte shows up before it is stored. */
@@ -33,7 +47,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   for (const [name, value] of entries) {
     if (!validDataKey(name)) return json({ error: `The backup has an unexpected item (${name.slice(0, 40)}).` }, 400);
     if (typeof value !== 'string' || value.length > MAX_VALUE) return json({ error: `"${name}" is not valid.` }, 400);
-    if (name.endsWith('.json')) {
+    if (name.endsWith('.json') || name.startsWith('shared/')) {
       try {
         JSON.parse(value);
       } catch {
@@ -46,6 +60,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       const before = await env.STORE.get(name);
       if (before !== null && before !== value) await env.STORE.put(`prev/${name}`, before);
       await env.STORE.put(name, value as string);
+    }
+    // Removed only after everything in the backup is written, each with the same safety copy.
+    for (const name of await newerEdits(env, new Set(entries.map(([key]) => key)))) {
+      const before = await env.STORE.get(name);
+      if (before === null) continue;
+      await env.STORE.put(`prev/${name}`, before);
+      await env.STORE.delete(name);
     }
   } catch (error) {
     return json({ error: storageWriteError(error) }, 503);
