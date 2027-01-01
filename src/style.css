@@ -2183,7 +2183,8 @@ textarea {
   width: 100%;
   min-height: 68px;
   gap: 8px;
-  padding: 10px 4px;
+  padding: 15px 4px;
+  align-items: flex-start;
 }
 
 .admin-page .song-item {
@@ -2196,13 +2197,19 @@ textarea {
 }
 
 .admin-page .song-toolbar {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-/* Five actions in four columns: Edit takes its own row so nothing is left alone on the next. */
+.admin-page .song-toolbar:has([data-action='separate']) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.admin-page .song-toolbar .btn {
+  flex-direction: row;
+}
+
 .admin-page .song-toolbar [data-action='edit'] {
   grid-column: 1 / -1;
-  flex-direction: row;
 }
 
 .editor-step {
@@ -4966,12 +4973,12 @@ body:has(.float-player.on) .page {
   flex: 0 0 44px;
   width: 44px;
   min-height: 44px;
-  padding: 0;
+  padding: 15px 0 0;
   border: 0;
   background: none;
   color: var(--muted);
   display: grid;
-  place-items: center;
+  place-items: start center;
   cursor: grab;
   touch-action: none;
 }

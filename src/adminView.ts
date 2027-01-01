@@ -1303,6 +1303,8 @@ export function mountAdmin(root: HTMLElement): () => void {
     if (!draft) return "";
     const disabled = busy ? "disabled" : "";
     const names = noteNames(current.accidentals);
+    const mp3Key = draft.audioTonic ?? draft.tonic;
+    const sameKey = draft.audioTonic === null || draft.audioTonic === draft.tonic;
     const options = [`<option value="">Same as MP3 key</option>`]
       .concat(
         names.map(
@@ -1311,8 +1313,6 @@ export function mountAdmin(root: HTMLElement): () => void {
         ),
       )
       .join("");
-    const mp3Key = draft.audioTonic ?? draft.tonic;
-    const sameKey = draft.audioTonic === null || draft.audioTonic === draft.tonic;
     const audioOptions = [`<option value="">Not set</option>`]
       .concat(
         names.map(
