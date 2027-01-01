@@ -1,4 +1,4 @@
-import { defaultSet, json, normalizeA4, readChords, readMarkers, readAnalysis, readCrops, readCommunity, readLyricsOverrides, readSingerOverrides, readMedleys, readStoredJson, type ApiSet, type Env } from '../_lib/shared';
+import { defaultSet, json, normalizeA4, readChords, readMarkers, readAnalysis, readCrops, readCommunity, readLyricsOverrides, readSingerOverrides, readMedleys, readReferences, readStoredJson, type ApiSet, type Env } from '../_lib/shared';
 
 export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
   try {
@@ -10,7 +10,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
     }
     const laterSongs = (parsed.later ?? []) as unknown[];
     const community = await readCommunity(env, true);
-    const ids = [...new Set([...parsed.songs, ...laterSongs, ...community]
+    const references = await readReferences(env, true);
+    const ids = [...new Set([...parsed.songs, ...laterSongs, ...community, ...references]
       .map((song) => (song as { id?: unknown }).id)
       .filter((id): id is string => typeof id === 'string'))];
     // Lyrics that singers edited on the song page replace the dashboard's copy until the dashboard changes it.

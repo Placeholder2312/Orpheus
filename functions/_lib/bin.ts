@@ -1,4 +1,4 @@
-import { readCommunity, readMedleys, type Env } from './shared';
+import { readCommunity, readMedleys, readReferences, type Env } from './shared';
 
 /** Which song and part each removed MP3 came from, so the dashboard can name it and put it back. */
 export const BIN_KEY = 'bin.json';
@@ -46,6 +46,9 @@ export async function usedAudio(env: Env): Promise<Set<string>> {
   // A joined recording stays in use until the trainer removes it, even when its songs are no longer linked.
   for (const medley of Object.values(await readMedleys(env))) {
     for (const key of [medley.audio?.vocals, medley.audio?.guitar, medley.audio?.track]) if (key) used.add(key);
+  }
+  for (const reference of await readReferences(env)) {
+    for (const track of reference.tracks) if (track.key) used.add(track.key);
   }
   return used;
 }

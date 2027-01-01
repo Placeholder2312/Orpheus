@@ -1,4 +1,4 @@
-import { json, readAnalysis, readCommunity, storageWriteError, type ApiSet, type Env } from '../_lib/shared';
+import { json, knownSongIds, readAnalysis, storageWriteError, type Env } from '../_lib/shared';
 import { analysisKey, cleanAnalysisEntry, mergeAnalysisEntry, type AnalysisEntry } from '../../src/analysisSchema';
 
 type Item = { id?: unknown; grid?: unknown; heard?: unknown };
@@ -27,14 +27,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   try {
-    const known = new Set<unknown>();
-    try {
-      const set = JSON.parse((await env.STORE.get('set.json')) ?? 'null') as ApiSet | null;
-      for (const song of [...(set?.songs ?? []), ...(set?.later ?? [])]) known.add((song as { id?: unknown }).id);
-    } catch {
-      // only community songs can be checked
-    }
-    if (entries.some(([id]) => !known.has(id))) for (const song of await readCommunity(env)) known.add(song.id);
+    const known = await knownSongIds(env);
     // a Mashup's id is its songs' ids joined with "+"
     const exists = (id: string): boolean => known.has(id) || (id.includes('+') && id.split('+').every((part) => known.has(part)));
     if (entries.some(([id]) => !exists(id))) return json({ error: 'That song does not exist.' }, 404);

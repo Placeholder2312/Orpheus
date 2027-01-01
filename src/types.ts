@@ -74,3 +74,22 @@ export interface OrpheusSet {
   crops?: Record<string, { start: number; end: number }>;
   analysis?: Record<string, AnalysisEntry>;
 }
+export interface ReferenceTrack {
+  name: string;
+  /** Stored audio key for this take. */
+  key: string;
+}
+
+/** Admin-only songs for practice and finding chords. Kept out of the set and singers' pages. */
+export interface ReferenceSong {
+  id: string;
+  title: string;
+  /** Named versions of the same song; the first is required and is the default for detection. */
+  tracks: ReferenceTrack[];
+  duration: number;
+  tonic: number | null;
+  /** Key the MP3s are recorded in when different from the performance key (tonic). */
+  audioTonic?: number | null;
+  mode: KeyMode | null;
+  lyrics: string;
+}

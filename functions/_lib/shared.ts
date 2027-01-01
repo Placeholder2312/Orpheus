@@ -1,4 +1,6 @@
 import { ANALYSIS_PREFIX, analysisKey, cleanAnalysisEntry, mergeAnalysisEntry, parseAnalysisKey, type AnalysisEntry, type AnalysisMap } from '../../src/analysisSchema';
+import { parseReferences } from '../../src/referenceModel';
+import type { ReferenceSong } from '../../src/types';
 
 export interface Env {
   STORE: KVNamespace;
@@ -247,6 +249,48 @@ export async function readLyricsOverrides(env: Env, strict = true, onlyIds?: rea
     }
   }
   return clean;
+}
+
+export const REFERENCES_KEY = 'references.json';
+
+/** Reference songs live in their own document, apart from the set. Strict reads reject a damaged document. */
+export async function readReferences(env: Env, strict = true): Promise<ReferenceSong[]> {
+  const parsed = await readStoredJson(env, REFERENCES_KEY, { strict, throwOnReadFailure: true });
+  if (parsed === undefined) return [];
+  const references = parseReferences(parsed);
+  if (!references) {
+    requireStoredShape(REFERENCES_KEY, strict);
+    return [];
+  }
+  return references;
+}
+
+/** Every song id known to singers, including reference songs. A damaged reference document fails closed. */
+export async function knownSongIds(env: Env): Promise<Set<string>> {
+  const known = new Set<string>();
+  try {
+    const set = JSON.parse((await env.STORE.get('set.json')) ?? 'null') as ApiSet | null;
+    for (const song of [...(set?.songs ?? []), ...(set?.later ?? [])]) {
+      const id = (song as { id?: unknown } | null)?.id;
+      if (typeof id === 'string' && id) known.add(id);
+    }
+  } catch {
+    // The set document is checked by its own endpoint; the other stores still identify songs.
+  }
+  for (const song of await readCommunity(env)) known.add(song.id);
+  for (const song of await readReferences(env)) known.add(song.id);
+  return known;
+}
+
+export async function isKnownSongId(env: Env, id: string): Promise<boolean> {
+  try {
+    const set = JSON.parse((await env.STORE.get('set.json')) ?? 'null') as ApiSet | null;
+    if (set && [...set.songs, ...(set.later ?? [])].some((song) => (song as { id?: unknown }).id === id)) return true;
+  } catch {
+    // fall through to community and references
+  }
+  if ((await readCommunity(env)).some((song) => song.id === id)) return true;
+  return (await readReferences(env)).some((song) => song.id === id);
 }
 
 /** Songs singers added themselves (the second set). Kept apart from set.json so nothing fights over one file. */

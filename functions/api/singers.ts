@@ -1,4 +1,4 @@
-import { json, readCommunity, readSingerOverrides, storageWriteError, writeSharedRecord, type ApiSet, type Env } from '../_lib/shared';
+import { isKnownSongId, json, readSingerOverrides, storageWriteError, writeSharedRecord, type Env } from '../_lib/shared';
 
 /** Singers change who sings a song from the song page. No password, the same as lyrics. */
 export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
@@ -19,16 +19,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   if (names.length > 12 || names.some((name) => name.length > 60)) return json({ error: 'Too many or too long names.' }, 413);
 
   try {
-    let known = false;
-    try {
-      const raw = await env.STORE.get('set.json');
-      const set = raw ? (JSON.parse(raw) as ApiSet) : null;
-      known = Boolean(set && [...set.songs, ...(set.later ?? [])].some((song) => (song as { id?: unknown }).id === id));
-    } catch {
-      known = false;
-    }
-    if (!known) known = (await readCommunity(env)).some((song) => song.id === id);
-    if (!known) return json({ error: 'That song does not exist.' }, 404);
+    if (!(await isKnownSongId(env, id))) return json({ error: 'That song does not exist.' }, 404);
     await readSingerOverrides(env, true, [id]);
     await writeSharedRecord(env, 'singers', id, names);
   } catch (error) {

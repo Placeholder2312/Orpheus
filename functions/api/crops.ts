@@ -1,4 +1,4 @@
-import { deleteSharedRecord, json, readCommunity, readCrops, storageWriteError, writeSharedRecord, type ApiSet, type Env } from '../_lib/shared';
+import { deleteSharedRecord, isKnownSongId, json, readCrops, storageWriteError, writeSharedRecord, type Env } from '../_lib/shared';
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -19,15 +19,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   if (c && !crop) return json({ error: 'That start and end do not work.' }, 400);
 
   try {
-    let known = false;
-    try {
-      const set = JSON.parse((await env.STORE.get('set.json')) ?? 'null') as ApiSet | null;
-      known = Boolean(set && [...set.songs, ...(set.later ?? [])].some((song) => (song as { id?: unknown }).id === body.id));
-    } catch {
-      known = false;
-    }
-    if (!known) known = (await readCommunity(env)).some((song) => song.id === body.id);
-    if (!known) return json({ error: 'That song does not exist.' }, 404);
+    if (!(await isKnownSongId(env, body.id))) return json({ error: 'That song does not exist.' }, 404);
     await readCrops(env, true, [body.id]);
     if (crop) await writeSharedRecord(env, 'crops', body.id, crop);
     else await deleteSharedRecord(env, 'crops', body.id);
