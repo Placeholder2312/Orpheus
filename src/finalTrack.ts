@@ -1,18 +1,40 @@
-/** The final track screen: the setlist on top, the mega MP3 playing below it. */
+/** The final track screen: the setlist on top, the synced MP3s and full set lyrics below it. */
 import { audioUrl, getCachedAudio } from './data';
 import { formatTime } from './layout';
 import { songKeyLabel } from './music';
+import { lyricsBodyHtml } from './songView';
 import type { FinalTrack, OrpheusSet } from './types';
 import { esc, icon, icons } from './ui';
 import { WakeLockHolder } from './wakeLock';
 
+const DRIFT_LIMIT = 0.2;
+const TRACK_LABEL = { vocals: 'Vocals', instruments: 'Instruments' } as const;
+type TrackKind = keyof typeof TRACK_LABEL;
+
+async function loadBlob(key: string): Promise<Blob> {
+  const cached = await getCachedAudio(key);
+  if (cached) return cached.blob();
+  const response = await fetch(audioUrl(key));
+  if (!response.ok) throw new Error('Could not load audio.');
+  return response.blob();
+}
+
+function safeDuration(audio: HTMLAudioElement): number {
+  return Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : Number.POSITIVE_INFINITY;
+}
+
 export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: OrpheusSet, onBack: () => void): () => void {
   const wake = new WakeLockHolder();
-  const audio = new Audio();
-  audio.preload = 'auto';
+  const dual = !!record.vocals && !!record.instruments;
+  const master = new Audio();
+  master.preload = 'auto';
+  const follower = dual ? new Audio() : null;
+  if (follower) follower.preload = 'auto';
+  const masterKey = dual ? (record.instruments as string) : record.audio || '';
+  const followerKey = dual ? (record.vocals as string) : '';
   const listeners = new AbortController();
   const signal = listeners.signal;
-  let blobUrl = '';
+  let blobUrls: string[] = [];
   let disposed = false;
   let finished = false;
   let current = -1;
@@ -32,14 +54,29 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
       return `<li class="stage-row final-row" data-section="${i}" role="button" tabindex="0"><span class="stage-n">${songNumber}</span><span class="stage-name">${esc(title)}</span><span class="stage-k">${esc(key)}</span></li>`;
     })
     .join('');
+  const lyricsHtml = set.songs
+    .map((song) => {
+      const body = lyricsBodyHtml(song.lyrics ?? '');
+      return `<section class="final-lyrics-song"><h3 class="final-lyrics-title">${esc(song.title || 'Untitled')}</h3>${body || '<p class="muted small">No lyrics.</p>'}</section>`;
+    })
+    .join('');
+  const muteHtml = dual
+    ? `<div class="final-mutes">
+        ${(['vocals', 'instruments'] as const)
+          .map((kind) => `<button type="button" class="btn" data-mute="${kind}" aria-pressed="true" aria-label="Mute ${TRACK_LABEL[kind]}">${TRACK_LABEL[kind]} on</button>`)
+          .join('')}
+      </div>`
+    : '';
 
   host.innerHTML = `<main class="page stage stage-sing final-stage">
     <h1 class="stage-h1">Final track</h1>
     <ol class="stage-list final-list">${rowsHtml}</ol>
+    <section class="stage-lyrics final-lyrics" aria-label="Lyrics">${lyricsHtml || '<p class="muted small">No lyrics in the set.</p>'}</section>
     <div class="stage-bar final-bar">
       <p class="notice" data-status role="status"></p>
       <div class="final-controls">
         <button type="button" class="primary play-btn" data-toggle aria-label="Play">${icon(icons.play, 22)}</button>
+        ${muteHtml}
         <input type="range" data-seek min="0" max="${Math.max(1, Math.round(record.duration))}" step="1" value="0" aria-label="Position in the final track" />
         <p class="muted small" data-time>0:00 / ${formatTime(record.duration)}</p>
       </div>
@@ -54,6 +91,21 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
   const timeEl = host.querySelector<HTMLElement>('[data-time]') as HTMLElement;
   const status = host.querySelector<HTMLElement>('[data-status]') as HTMLElement;
   const back = host.querySelector<HTMLButtonElement>('[data-back]') as HTMLButtonElement;
+
+  function followerFor(kind: TrackKind): HTMLAudioElement | null {
+    if (!dual) return null;
+    return kind === 'vocals' ? follower : master;
+  }
+
+  function paintMute(kind: TrackKind): void {
+    const player = followerFor(kind);
+    const button = host.querySelector<HTMLButtonElement>(`[data-mute="${kind}"]`);
+    if (!player || !button) return;
+    const on = !player.muted;
+    button.textContent = `${TRACK_LABEL[kind]} ${on ? 'on' : 'off'}`;
+    button.setAttribute('aria-pressed', String(on));
+    button.setAttribute('aria-label', `${on ? 'Mute' : 'Unmute'} ${TRACK_LABEL[kind]}`);
+  }
 
   function sectionAt(time: number): number {
     const sections = record.sections;
@@ -78,7 +130,7 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
   }
 
   function syncTime(): void {
-    const time = Math.min(Math.max(0, audio.currentTime || 0), total);
+    const time = Math.min(Math.max(0, master.currentTime || 0), total);
     if (document.activeElement !== seek || !seek.matches(':active')) seek.value = String(Math.floor(time));
     timeEl.textContent = `${formatTime(time)} / ${formatTime(total)}`;
     const next = sectionAt(time);
@@ -89,6 +141,48 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
     if (!finished) rows[next]?.scrollIntoView({ block: 'nearest' });
   }
 
+  function seekBoth(value: number): void {
+    const time = Math.max(0, value);
+    try {
+      master.currentTime = Math.min(time, safeDuration(master));
+    } catch {
+      // audio is not ready yet
+    }
+    if (follower) {
+      try {
+        follower.currentTime = Math.min(time, safeDuration(follower));
+      } catch {
+        // audio is not ready yet
+      }
+    }
+  }
+
+  function alignFollower(force = false): void {
+    if (!follower || disposed || master.paused || follower.ended || follower.readyState < 1) return;
+    const drift = follower.currentTime - master.currentTime;
+    if (!force && Math.abs(drift) <= DRIFT_LIMIT) return;
+    try {
+      follower.currentTime = Math.min(master.currentTime, safeDuration(follower));
+    } catch {
+      // ignore
+    }
+  }
+
+  function pauseBoth(): void {
+    master.pause();
+    follower?.pause();
+  }
+
+  function playBoth(): void {
+    const jobs: Promise<void>[] = [master.play()];
+    if (follower) jobs.push(follower.play());
+    void Promise.allSettled(jobs).then((results) => {
+      if (disposed) return;
+      if (results.some((result) => result.status === 'rejected') && (master.error || follower?.error)) showError();
+      alignFollower(true);
+    });
+  }
+
   function seekTo(index: number): void {
     const section = record.sections[index];
     if (!section) return;
@@ -96,21 +190,18 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
       finished = false;
       status.textContent = '';
     }
-    try {
-      audio.currentTime = section.start;
-    } catch {
-      // audio is not ready yet
-    }
+    seekBoth(section.start);
     syncTime();
-    if (audio.paused) void audio.play().catch(() => {});
+    if (master.paused) playBoth();
   }
 
   function showError(): void {
     status.textContent = 'Could not load the final track. Check your connection.';
     toggle.disabled = true;
     seek.disabled = true;
+    host.querySelectorAll<HTMLButtonElement>('[data-mute]').forEach((button) => (button.disabled = true));
     wake.set(false);
-    audio.pause();
+    pauseBoth();
   }
 
   function cleanup(): void {
@@ -118,17 +209,18 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
     disposed = true;
     listeners.abort();
     wake.dispose();
-    audio.pause();
-    audio.removeAttribute('src');
-    try {
-      audio.load();
-    } catch {
-      // nothing to unload
+    for (const audio of [master, follower]) {
+      if (!audio) continue;
+      audio.pause();
+      audio.removeAttribute('src');
+      try {
+        audio.load();
+      } catch {
+        // nothing to unload
+      }
     }
-    if (blobUrl) {
-      URL.revokeObjectURL(blobUrl);
-      blobUrl = '';
-    }
+    for (const url of blobUrls) URL.revokeObjectURL(url);
+    blobUrls = [];
   }
 
   list.addEventListener(
@@ -153,40 +245,44 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
   toggle.addEventListener(
     'click',
     () => {
-      if (audio.paused) {
-        if (finished || audio.ended) {
+      if (master.paused) {
+        if (finished || master.ended) {
           finished = false;
           status.textContent = '';
-          try {
-            audio.currentTime = 0;
-          } catch {
-            // ignore
-          }
+          seekBoth(0);
+          syncTime();
         }
-        void audio.play().catch(() => {});
+        playBoth();
       } else {
-        audio.pause();
+        pauseBoth();
       }
     },
     { signal },
   );
+  host.querySelectorAll<HTMLButtonElement>('[data-mute]').forEach((button) => {
+    button.addEventListener(
+      'click',
+      () => {
+        const kind = button.dataset.mute as TrackKind;
+        const player = followerFor(kind);
+        if (!player) return;
+        player.muted = !player.muted;
+        paintMute(kind);
+      },
+      { signal },
+    );
+  });
   seek.addEventListener(
     'input',
     () => {
       const value = Number(seek.value);
-      if (audio.readyState > 0) {
-        try {
-          audio.currentTime = value;
-        } catch {
-          // ignore
-        }
-      }
+      seekBoth(value);
       timeEl.textContent = `${formatTime(value)} / ${formatTime(total)}`;
       if (finished) {
         finished = false;
         status.textContent = '';
       }
-      if (audio.readyState > 0) syncTime();
+      if (master.readyState > 0) syncTime();
     },
     { signal },
   );
@@ -198,46 +294,94 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
     },
     { signal },
   );
-  audio.addEventListener('loadedmetadata', () => {
-    if (Number.isFinite(audio.duration) && audio.duration > 0) total = audio.duration;
-    seek.max = String(Math.max(1, Math.round(total)));
-    syncTime();
-  }, { signal });
-  audio.addEventListener('timeupdate', () => syncTime(), { signal });
-  audio.addEventListener('play', () => {
-    wake.set(true);
-    paintToggle(true);
-  }, { signal });
-  audio.addEventListener('pause', () => {
-    wake.set(false);
-    paintToggle(false);
-  }, { signal });
-  audio.addEventListener('ended', () => {
-    finished = true;
-    wake.set(false);
-    paintToggle(false);
-    status.textContent = 'Finished';
-  }, { signal });
-  audio.addEventListener('error', () => {
-    if (!disposed && blobUrl) showError();
-  }, { signal });
+  master.addEventListener(
+    'loadedmetadata',
+    () => {
+      if (Number.isFinite(master.duration) && master.duration > 0) total = master.duration;
+      seek.max = String(Math.max(1, Math.round(total)));
+      syncTime();
+    },
+    { signal },
+  );
+  master.addEventListener(
+    'timeupdate',
+    () => {
+      alignFollower();
+      syncTime();
+    },
+    { signal },
+  );
+  master.addEventListener(
+    'play',
+    () => {
+      wake.set(true);
+      paintToggle(true);
+      if (follower && follower.paused && !finished) void follower.play().catch(() => {});
+    },
+    { signal },
+  );
+  master.addEventListener(
+    'pause',
+    () => {
+      wake.set(false);
+      paintToggle(false);
+      follower?.pause();
+    },
+    { signal },
+  );
+  master.addEventListener(
+    'ended',
+    () => {
+      finished = true;
+      wake.set(false);
+      paintToggle(false);
+      follower?.pause();
+      status.textContent = 'Finished';
+    },
+    { signal },
+  );
+  master.addEventListener(
+    'error',
+    () => {
+      if (!disposed && master.getAttribute('src')) showError();
+    },
+    { signal },
+  );
+  if (follower) {
+    follower.addEventListener(
+      'error',
+      () => {
+        if (!disposed && follower.getAttribute('src')) showError();
+      },
+      { signal },
+    );
+    follower.addEventListener(
+      'ended',
+      () => {
+        if (disposed) return;
+        // The master clock decides when the show ends; a follower that runs short simply stops.
+        if (master.ended) {
+          finished = true;
+          wake.set(false);
+          paintToggle(false);
+          status.textContent = 'Finished';
+        }
+      },
+      { signal },
+    );
+  }
 
+  syncTime();
   void (async () => {
     try {
-      const key = record.audio;
-      let blob: Blob;
-      const cached = await getCachedAudio(key);
-      if (cached) {
-        blob = await cached.blob();
-      } else {
-        const response = await fetch(audioUrl(key));
-        if (!response.ok) throw new Error('Could not load audio.');
-        blob = await response.blob();
-      }
+      const keys = dual ? [masterKey, followerKey] : [masterKey];
+      const blobs = await Promise.all(keys.map((key) => loadBlob(key)));
       if (disposed) return;
-      blobUrl = URL.createObjectURL(blob);
-      audio.src = blobUrl;
-      syncTime();
+      blobUrls = blobs.map((blob) => URL.createObjectURL(blob));
+      master.src = blobUrls[0];
+      if (follower && blobUrls[1]) follower.src = blobUrls[1];
+      paintMute('vocals');
+      paintMute('instruments');
     } catch {
       if (!disposed) showError();
     }

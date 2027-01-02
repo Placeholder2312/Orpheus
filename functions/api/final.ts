@@ -8,7 +8,18 @@ const AUDIO_KEY = /^audio\/[A-Za-z0-9_-]+\.mp3$/;
 export function validateFinal(value: unknown): string | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return 'The final track is not valid.';
   const record = value as Record<string, unknown>;
-  if (typeof record.audio !== 'string' || !AUDIO_KEY.test(record.audio)) return 'Choose an MP3 file for the final track.';
+  for (const field of ['audio', 'vocals', 'instruments'] as const) {
+    if (record[field] !== undefined && (typeof record[field] !== 'string' || !AUDIO_KEY.test(record[field] as string))) {
+      return field === 'audio' ? 'Choose an MP3 file for the final track.' : 'Choose MP3 files for Vocals and Instruments.';
+    }
+  }
+  const legacy = typeof record.audio === 'string';
+  const dual = typeof record.vocals === 'string' && typeof record.instruments === 'string';
+  if (record.vocals !== undefined || record.instruments !== undefined) {
+    if (!dual) return 'Upload both the Vocals and Instruments MP3 files.';
+  } else if (!legacy) {
+    return 'Upload both the Vocals and Instruments MP3 files.';
+  }
   const duration = Number(record.duration);
   if (!Number.isFinite(duration) || !(duration > 0)) return 'The final track needs a length above zero.';
   if (!Array.isArray(record.sections) || record.sections.length < 1 || record.sections.length > 40) {
@@ -73,8 +84,9 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   const problem = validateFinal(body?.final);
   if (problem) return json({ error: problem }, 400);
   const record = body.final as FinalTrack;
+  const dual = typeof record.vocals === 'string' && typeof record.instruments === 'string';
   const clean: FinalTrack = {
-    audio: record.audio,
+    ...(dual ? { vocals: record.vocals, instruments: record.instruments } : { audio: record.audio }),
     duration: record.duration,
     sections: record.sections.map((section): FinalSection => ({
       id: section.id,

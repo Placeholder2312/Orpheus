@@ -39,15 +39,20 @@ function del(env: unknown, headers: Record<string, string> = {}) {
   return (onRequestDelete as unknown as (c: unknown) => Promise<Response>)({ request, env });
 }
 
+const sections = [
+  { id: 's1', kind: 'song', songId: 'a', label: 'First', start: 0 },
+  { id: 's2', kind: 'break', label: 'Break', start: 60 },
+  { id: 's3', kind: 'song', songId: 'b', start: 90 },
+];
+
 const record = {
-  audio: 'audio/final.mp3',
+  vocals: 'audio/final-vocals.mp3',
+  instruments: 'audio/final-instruments.mp3',
   duration: 300,
-  sections: [
-    { id: 's1', kind: 'song', songId: 'a', label: 'First', start: 0 },
-    { id: 's2', kind: 'break', label: 'Break', start: 60 },
-    { id: 's3', kind: 'song', songId: 'b', start: 90 },
-  ],
+  sections,
 };
+
+const legacy = { audio: 'audio/final.mp3', duration: 300, sections };
 
 describe('final track', () => {
   it('saves and reads back a valid record', async () => {
@@ -58,10 +63,19 @@ describe('final track', () => {
     expect(await (await get(env)).json()).toEqual({ final: record });
   });
 
-  it('rejects a bad audio key', async () => {
+  it('keeps reading an older single-track record', async () => {
+    const { data, env } = fakeEnv();
+    data['final.json'] = JSON.stringify(legacy);
+    expect(await (await get(env)).json()).toEqual({ final: legacy });
+  });
+
+  it('rejects bad or missing track keys', async () => {
     const { env } = fakeEnv();
-    expect((await put(env, { final: { ...record, audio: 'audio/bad name.mp3' } }, admin)).status).toBe(400);
-    expect((await put(env, { final: { ...record, audio: 'https://x/y.mp3' } }, admin)).status).toBe(400);
+    expect((await put(env, { final: { ...record, vocals: 'audio/bad name.mp3' } }, admin)).status).toBe(400);
+    expect((await put(env, { final: { ...record, instruments: 'https://x/y.mp3' } }, admin)).status).toBe(400);
+    expect((await put(env, { final: { duration: 300, sections, vocals: 'audio/only-vocals.mp3' } }, admin)).status).toBe(400);
+    expect((await put(env, { final: { duration: 300, sections } }, admin)).status).toBe(400);
+    expect((await put(env, { final: { ...legacy, audio: 'audio/bad name.mp3' } }, admin)).status).toBe(400);
   });
 
   it('rejects starts that do not go up', async () => {

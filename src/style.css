@@ -5344,3 +5344,29 @@ label,
 .final-bar .notice:empty {
   display: none;
 }
+
+.final-mutes {
+  display: flex;
+  gap: 8px;
+}
+
+.final-mutes .btn {
+  flex: 1 1 0;
+  min-height: 44px;
+}
+
+.final-lyrics {
+  max-height: 38dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.final-lyrics-song + .final-lyrics-song {
+  margin-top: 18px;
+}
+
+.final-lyrics-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+}

@@ -7,6 +7,7 @@ import {
   loadSet,
   loadFinalTrack,
   loadReferences,
+  finalAudioKeys,
   readCachedFinalTrack,
   readCachedReferences,
   readSavedSet,
@@ -179,8 +180,7 @@ export function mountSet(root: HTMLElement): () => void {
 
   function allAudioKeys(): string[] {
     const joined = currentSet ? medleyKeys(currentSet) : [];
-    const finalKey = readCachedFinalTrack()?.audio;
-    return Array.from(new Set([...songsWithAudio().flatMap((song) => songAudioKeys(song)), ...joined, ...(finalKey ? [finalKey] : [])]));
+    return Array.from(new Set([...songsWithAudio().flatMap((song) => songAudioKeys(song)), ...joined, ...finalAudioKeys(readCachedFinalTrack())]));
   }
 
   async function missingSongs(): Promise<OrpheusSet['songs']> {
@@ -244,10 +244,9 @@ export function mountSet(root: HTMLElement): () => void {
         failure = errorMessage(caught, 'Download failed.');
       }
     }
-    const finalKey = readCachedFinalTrack()?.audio;
-    if (finalKey) {
+    for (const key of finalAudioKeys(readCachedFinalTrack())) {
       try {
-        await downloadAudioToCache(finalKey);
+        await downloadAudioToCache(key);
       } catch (caught) {
         failure = errorMessage(caught, 'Download failed.');
       }

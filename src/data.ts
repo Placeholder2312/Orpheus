@@ -170,7 +170,12 @@ export async function saveMedley(
 export function normalizeFinalTrack(raw: unknown): FinalTrack | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
-  if (typeof value.audio !== 'string' || !value.audio) return null;
+  const legacy = typeof value.audio === 'string' && value.audio ? value.audio : '';
+  const vocals = typeof value.vocals === 'string' && value.vocals ? value.vocals : '';
+  const instruments = typeof value.instruments === 'string' && value.instruments ? value.instruments : '';
+  const dual = !!vocals && !!instruments;
+  if ((value.vocals !== undefined || value.instruments !== undefined) && !dual) return null;
+  if (!dual && !legacy) return null;
   const duration = Number(value.duration);
   if (!Number.isFinite(duration) || duration <= 0) return null;
   if (!Array.isArray(value.sections) || !value.sections.length || value.sections.length > 40) return null;
@@ -195,7 +200,15 @@ export function normalizeFinalTrack(raw: unknown): FinalTrack | null {
     if (typeof section.label === 'string' && section.label) out.label = section.label.slice(0, 30);
     sections.push(out);
   }
-  return { audio: value.audio, duration, sections };
+  return { ...(dual ? { vocals, instruments } : { audio: legacy }), duration, sections };
+}
+
+/** Every MP3 a final track plays, old single-track records included. */
+export function finalAudioKeys(final: Pick<FinalTrack, 'audio' | 'vocals' | 'instruments'> | null | undefined): string[] {
+  if (!final) return [];
+  const keys = [final.vocals, final.instruments].filter((key): key is string => !!key);
+  if (keys.length) return Array.from(new Set(keys));
+  return final.audio ? [final.audio] : [];
 }
 
 const FINAL_CACHE_KEY = 'orpheus.final.v1';
