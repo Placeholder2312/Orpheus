@@ -178,14 +178,29 @@ export function mountSet(root: HTMLElement): () => void {
     return (currentSet ? allSongs(currentSet) : []).filter((song) => songAudioKeys(song).length > 0);
   }
 
+  /** "Set only" is remembered, so extras are neither saved nor kept until Sync is tapped again. */
+  function setOnlyMode(): boolean {
+    try {
+      return localStorage.getItem('orpheus.setOnly') === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function wantedSongs(): OrpheusSet['songs'] {
+    if (!setOnlyMode() || !currentSet) return songsWithAudio();
+    const inSet = new Set(currentSet.songs.map((song) => song.id));
+    return songsWithAudio().filter((song) => inSet.has(song.id));
+  }
+
   function allAudioKeys(): string[] {
     const joined = currentSet ? medleyKeys(currentSet) : [];
-    return Array.from(new Set([...songsWithAudio().flatMap((song) => songAudioKeys(song)), ...joined, ...finalAudioKeys(readCachedFinalTrack())]));
+    return Array.from(new Set([...wantedSongs().flatMap((song) => songAudioKeys(song)), ...joined, ...finalAudioKeys(readCachedFinalTrack())]));
   }
 
   async function missingSongs(): Promise<OrpheusSet['songs']> {
     const missing: OrpheusSet['songs'] = [];
-    for (const song of songsWithAudio()) {
+    for (const song of wantedSongs()) {
       if (!(await isSongAudioCached(song))) missing.push(song);
     }
     return missing;
@@ -203,7 +218,7 @@ export function mountSet(root: HTMLElement): () => void {
   async function updateStatus(syncing = false): Promise<void> {
     const el = document.getElementById('offline-status');
     if (!el || !alive) return;
-    const total = songsWithAudio().length;
+    const total = wantedSongs().length;
     if (total === 0) {
       el.hidden = true;
       setIdleLabel('Sync');
@@ -258,6 +273,8 @@ export function mountSet(root: HTMLElement): () => void {
     const button = document.getElementById('download-offline') as HTMLButtonElement | null;
     if (!button) return;
     button.disabled = busy;
+    const only = document.getElementById('download-set-only') as HTMLButtonElement | null;
+    if (only) only.disabled = busy;
     const text = button.querySelector('span');
     if (text) text.textContent = label ?? button.dataset.idle ?? 'Sync';
   }
@@ -327,8 +344,14 @@ export function mountSet(root: HTMLElement): () => void {
   }
 
   /** Fetches the latest set, deletes audio it no longer uses, then saves whatever is missing. */
-  async function handleSync(): Promise<void> {
+  async function handleSync(setOnly = false): Promise<void> {
     if (downloading) return;
+    try {
+      if (setOnly) localStorage.setItem('orpheus.setOnly', '1');
+      else localStorage.removeItem('orpheus.setOnly');
+    } catch {
+      // Without storage it only applies to this tap.
+    }
     downloading = true;
     setButton(true, 'Checking…');
     for (const id of ['offline-error', 'offline-done']) document.getElementById(id)?.setAttribute('hidden', '');
@@ -492,6 +515,7 @@ export function mountSet(root: HTMLElement): () => void {
         ${set.songs.length ? practiceHero + performTile : ''}
         <div class="home-sync">
           <div class="offline-status" id="offline-status" role="status" hidden></div>
+          <button type="button" class="home-save quiet" id="download-set-only" title="Save only the set songs and remove the extras from this phone">Set only</button>
           <button type="button" class="home-save" id="download-offline">${icon(icons.download, 16)} <span>Sync</span></button>
         </div>
         <div class="card" id="offline-progress" hidden>
@@ -521,6 +545,9 @@ export function mountSet(root: HTMLElement): () => void {
     });
     document.getElementById('download-offline')?.addEventListener('click', () => {
       void handleSync();
+    });
+    document.getElementById('download-set-only')?.addEventListener('click', () => {
+      void handleSync(true);
     });
     document.getElementById('view-toggle')?.addEventListener('click', toggleView);
     document.getElementById('guitar-toggle')?.addEventListener('click', (event) => {
