@@ -488,7 +488,7 @@ export async function readCrops(env: Env, strict = true, onlyIds?: readonly stri
 
 /**
  * Beats and heard chords, oldest storage first: the single legacy file, then one record per song, then one key per song and
- * field (what is written now), merged so the better result wins. With `onlyIds` it reads those keys directly, without listing.
+ * field (what is written now), merged so the better result wins. Set responses pass a key snapshot to avoid probing absent fields.
  */
 export async function readAnalysis(env: Env, strict = true, onlyIds?: readonly string[], snapshot?: SharedRecordKeySnapshot): Promise<Analysis> {
   const parsed = await readStoredJson(env, ANALYSIS_KEY, { strict });
