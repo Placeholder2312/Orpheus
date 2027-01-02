@@ -9,7 +9,7 @@ function fakeEnv() {
 const run = (fn: unknown, context: unknown) => (fn as (c: unknown) => Promise<Response>)(context);
 const put = (env: never, body: unknown) =>
   run(onRequestPut, { env, request: new Request('https://x.test/api/markers', { method: 'PUT', headers: { Origin: 'https://x.test' }, body: JSON.stringify(body) }) });
-const markers = async (env: never) => ((await (await run(onRequestGet, { env })).json()) as { markers: unknown }).markers;
+const markers = async (env: never) => ((await (await run(onRequestGet, { env, request: new Request('https://x.test/api/set') })).json()) as { markers: unknown }).markers;
 
 describe('markers', () => {
   it('keeps sorted, tidy times for everyone, and an empty list removes them', async () => {

@@ -10,7 +10,7 @@ function fakeEnv(initial: Record<string, string> = {}) {
 const run = (fn: unknown, context: unknown) => (fn as (c: unknown) => Promise<Response>)(context);
 const put = (env: never, body: unknown, origin = 'https://x.test') =>
   run(onRequestPut, { env, request: new Request('https://x.test/api/chords', { method: 'PUT', headers: { Origin: origin }, body: JSON.stringify(body) }) });
-const chords = async (env: never) => ((await (await run(onRequestGet, { env })).json()) as { chords: unknown }).chords;
+const chords = async (env: never) => ((await (await run(onRequestGet, { env, request: new Request('https://x.test/api/set') })).json()) as { chords: unknown }).chords;
 
 describe('chords', () => {
   it('saves chords with the key they were typed in, and empty text removes them', async () => {
@@ -56,7 +56,7 @@ describe('chords', () => {
       put(env, { id: 'b', text: 'F' }),
     ]);
     expect(responses.map((response) => response.status)).toEqual([200, 200]);
-    const set = (await (await run(onRequestGet, { env })).json()) as { chords: Record<string, { text: string }> };
+    const set = (await (await run(onRequestGet, { env, request: new Request('https://x.test/api/set') })).json()) as { chords: Record<string, { text: string }> };
     expect(set.chords).toEqual({ a: { text: 'Am', tonic: null }, b: { text: 'F', tonic: null } });
   });
 

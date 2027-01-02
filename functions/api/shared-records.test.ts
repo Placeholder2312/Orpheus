@@ -94,7 +94,7 @@ describe('per-record shared writes', () => {
 
     const responses = await Promise.all(body.map((value) => call(handler, env, path, value, admin)));
     expect(responses.map((response) => response.status)).toEqual([200, 200]);
-    const set = await (await (onRequestGet as unknown as (context: unknown) => Promise<Response>)({ env })).json() as Record<string, unknown>;
+    const set = await (await (onRequestGet as unknown as (context: unknown) => Promise<Response>)({ env, request: new Request('https://x.test/api/set') })).json() as Record<string, unknown>;
     expected(set);
   });
 });

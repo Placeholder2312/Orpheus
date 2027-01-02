@@ -36,7 +36,7 @@ describe('admin set updates shared overrides', () => {
     });
 
     expect((await (onRequestPut as unknown as (context: unknown) => Promise<Response>)({ env, request })).status).toBe(200);
-    const response = await (onRequestGet as unknown as (context: unknown) => Promise<Response>)({ env });
+    const response = await (onRequestGet as unknown as (context: unknown) => Promise<Response>)({ env, request: new Request('https://x.test/api/set') });
     const set = await response.json() as { songs: { lyrics: string; singers: string[] }[] };
     expect(set.songs[0]).toMatchObject({ lyrics: 'Admin lyrics', singers: ['Admin'] });
     expect(data['lyrics.json']).toBe(oldLyrics);
