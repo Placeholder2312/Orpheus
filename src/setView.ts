@@ -469,7 +469,8 @@ export function mountSet(root: HTMLElement): () => void {
         <div class="notice" id="offline-done" role="status" hidden></div>
         <details class="home-community fold">
           <summary>Extra songs${community.length + extras.length + refs.length ? ` (${community.length + extras.length + refs.length})` : ''}</summary>
-          ${community.length + extras.length + refs.length ? `<ul class="community-list">${extrasList}${communityList}${refList}</ul>` : ''}
+          ${community.length + extras.length ? `${refs.length ? '<h3 class="extras-sub">Songs</h3>' : ''}<ul class="community-list">${extrasList}${communityList}</ul>` : ''}
+          ${refs.length ? `<h3 class="extras-sub">Reference songs (${refs.length})</h3><ul class="community-list">${refList}</ul>` : ''}
           <a class="home-add" href="/add" data-nav>${icon(icons.plus, 16)} <span>Add a song</span></a>
         </details>
       </main>`;

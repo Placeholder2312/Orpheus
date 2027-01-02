@@ -5284,3 +5284,11 @@ label,
   grid-column: 1 / -1;
   justify-self: center;
 }
+
+.extras-sub {
+  margin: 16px 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
