@@ -9,6 +9,7 @@ import {
   parseSet,
   saveSavedSet,
   SET_REFRESH_COOLDOWN_MS,
+  SET_KEY,
   SET_REFRESH_KEY,
   songAudioKeys,
 } from './data';
@@ -199,12 +200,13 @@ describe('set loading', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":"Stored set data is unavailable or invalid."}', { status: 503 })));
 
     saveSavedSet(parseSet({ version: 5, songs: [{ id: 'saved-song', title: 'Saved song' }] }));
-    const saved = [...storage.values()][0];
+    const saved = storage.get(SET_KEY);
     const result = await loadSet();
 
     expect(result).toMatchObject({ offline: true, error: 'S-503' });
     expect(result.set.songs.map((song) => song.id)).toEqual(['saved-song']);
-    expect([...storage.values()]).toEqual([saved]);
+    expect(storage.get(SET_KEY)).toBe(saved);
+    expect(storage.has(SET_REFRESH_KEY)).toBe(true);
   });
 });
 
