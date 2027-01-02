@@ -383,7 +383,6 @@ export function mountAdmin(root: HTMLElement): () => void {
   /** Where the next new song goes, when it was added from Insert here or Add member. */
   let pending: { after: string | null; join: boolean; beforeBreak?: boolean } | undefined;
   let editing: Draft | null = null;
-  let refsOpen = false;
   let references: ReferenceSong[] | null = null;
   let refsLoading = false;
   let refsError = "";
@@ -1205,7 +1204,6 @@ export function mountAdmin(root: HTMLElement): () => void {
     // Adding or editing takes the whole screen, so there is one thing to do.
     if (editing)
       return `${messages}<section class="card">${renderEditor(current)}</section>`;
-    if (refsOpen) return `${messages}${renderReferences(current)}`;
 
     const community = current.community?.length ?? 0;
     const tabButton = (
@@ -1232,10 +1230,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         </div>
         ${current.songs.length ? `<ul class="song-list">${items}</ul>` : '<div class="empty muted">No songs yet. Add the first one.</div>'}
       </section>
-      <section class="card row ref-open-card">
-        <div class="grow"><h2>Reference songs</h2><p class="muted small">Practice tracks and chord finding. Kept out of the set and singers' pages.</p></div>
-        <button type="button" data-action="open-references" ${busy ? "disabled" : ""}>Reference songs</button>
-      </section>
+      ${renderReferences(current)}
       ${laterHtml(current)}
       <div id="medley-slot"></div>`;
     } else if (tab === "singers") content = communityCard(current);
@@ -1382,7 +1377,7 @@ export function mountAdmin(root: HTMLElement): () => void {
           songKeyLabel(reference, current.accidentals),
           `${tracks} track${tracks === 1 ? "" : "s"}`,
           reference.duration > 0 ? formatTime(reference.duration) : "",
-        ].filter(Boolean).join(" | ");
+        ].filter(Boolean).join(" · ");
         return `<li class="song-item singer-item ref-item">
           <div class="song-info">
             <div class="song-title">${name}</div>
@@ -1401,18 +1396,13 @@ export function mountAdmin(root: HTMLElement): () => void {
     else if (references === null) body = refsError ? "" : '<div class="empty muted">No reference songs yet.</div>';
     else if (!references.length) body = '<div class="empty muted">No reference songs yet. Add the first one.</div>';
     else body = `<ul class="song-list">${rows}</ul>`;
-    return `<section class="card">
-      <div class="section-head">
-        <div><h2>Reference songs</h2></div>
-        <div class="pair">
-          <button type="button" data-action="close-references" ${busy ? "disabled" : ""}>${icon(icons.back, 18)} <span>Back</span></button>
-          <button type="button" class="primary" data-action="add-reference" ${busy ? "disabled" : ""}>${icon(icons.plus)} Add reference song</button>
-        </div>
-      </div>
-      <p class="muted small">Practice tracks and chord finding. Kept out of the set and singers' pages.</p>
+    const count = references ? ` (${references.length})` : "";
+    return `<section class="card"><details class="fold" data-fold="refs"${openFolds.has("refs") ? " open" : ""}>
+      <summary>Reference songs${count}</summary>
       ${refsError ? `<div class="error" role="alert">${icon(icons.alert, 16)} ${esc(refsError)}</div>` : ""}
       ${body}
-    </section>`;
+      <button type="button" class="btn ref-add" data-action="add-reference" ${busy ? "disabled" : ""}>${icon(icons.plus, 16)} <span>Add reference song</span></button>
+    </details></section>`;
   }
 
   function renderSongItem(
@@ -1811,6 +1801,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         fold.addEventListener("toggle", () => {
           if (fold.open) openFolds.add(fold.dataset.fold!);
           else openFolds.delete(fold.dataset.fold!);
+          if (fold.open && fold.dataset.fold === "refs" && references === null && !refsLoading) void loadReferencesAdmin();
         });
       });
     scope
@@ -1934,18 +1925,6 @@ export function mountAdmin(root: HTMLElement): () => void {
             root.querySelector<HTMLInputElement>("#rubato-file")?.click();
           } else if (action === "rubato-remove") {
             void removeRubatoModel();
-          } else if (action === "open-references") {
-            refsOpen = true;
-            renamingReference = null;
-            notice = "";
-            error = "";
-            void loadReferencesAdmin();
-          } else if (action === "close-references") {
-            refsOpen = false;
-            renamingReference = null;
-            notice = "";
-            error = "";
-            render();
           } else if (action === "add-reference") {
             openReferenceEditor();
           } else if (action === "edit-reference") {
@@ -2012,7 +1991,6 @@ export function mountAdmin(root: HTMLElement): () => void {
             if (analysis?.source === "track") clearAnalysis();
             render();
           } else if (action === "add") {
-            refsOpen = false;
             pending = undefined;
             openEditor();
           } else if (action === "cancel-edit") {

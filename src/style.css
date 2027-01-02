@@ -5292,3 +5292,18 @@ label,
   font-weight: 600;
   letter-spacing: 0.03em;
 }
+
+.ref-add {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.ref-item {
+  flex-wrap: wrap;
+}
+.ref-item .ref-actions {
+  flex: 1 0 100%;
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
