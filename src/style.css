@@ -5280,3 +5280,7 @@ label,
   padding: 0;
   border-radius: 50%;
 }
+.gap-row:has(.break-label) .gap-toggle {
+  grid-column: 1 / -1;
+  justify-self: center;
+}
