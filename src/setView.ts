@@ -409,7 +409,7 @@ export function mountSet(root: HTMLElement): () => void {
     const lengthOf = (song: (typeof set.songs)[number]): number => joined.get(song.id) ?? playLength(song);
     // About how long the set runs. Exact on tap, because some files may not be the final ones.
     const setSeconds = set.songs.reduce((sum, song) => sum + lengthOf(song), 0);
-    const setTime = setSeconds > 0 ? ` · <button type="button" class="set-time" id="set-time" data-approx="${approxLength(setSeconds)}" data-exact="${exactLength(setSeconds)}" aria-label="Tap for the exact set length">${approxLength(setSeconds)}</button>` : '';
+    const setTime = setSeconds > 0 ? ` · <button type="button" class="set-time" id="set-time" data-approx="${approxLength(setSeconds)}" data-exact="exactly ${exactLength(setSeconds)}" aria-label="Tap for the exact set length">${approxLength(setSeconds)}</button>` : '';
     const boxes = set.songs
       .map((song) => {
         const key = songKey(song);
