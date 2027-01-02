@@ -5128,7 +5128,7 @@ body:has(.float-player.on) .page {
   z-index: 1;
   min-height: 40px;
   padding: 0 14px;
-  background: var(--bg);
+  background: var(--panel-2);
   border: 1px solid var(--border);
   color: var(--text);
 }
