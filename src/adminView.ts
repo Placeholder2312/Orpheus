@@ -48,6 +48,7 @@ import type { Accidentals, OrpheusSet, ReferenceSong, Song } from "./types";
 import { errorCode } from "./errors";
 import { bindRetry, errorMessage, esc, icon, icons, retryButton, topBar } from "./ui";
 import { createMedleyPanel } from "./medleyAdmin";
+import { createFinalPanel } from "./finalAdmin";
 import { createBinPanel } from "./binView";
 
 const SHARP_NAMES = [
@@ -362,6 +363,7 @@ export function mountAdmin(root: HTMLElement): () => void {
   let alive = true;
   let startTone: RootTone | null = null;
   const medleyPanel = createMedleyPanel(() => password);
+  const finalPanel = createFinalPanel(() => password);
   const binPanel = createBinPanel({
     password: () => password,
     set: () => set,
@@ -1092,6 +1094,11 @@ export function mountAdmin(root: HTMLElement): () => void {
       slot.replaceWith(medleyPanel.element); // the same node each time, so uploads in progress survive
       medleyPanel.update(set.songs, set.later);
     }
+    const finalSlot = root.querySelector("#final-slot");
+    if (finalSlot && set) {
+      finalSlot.replaceWith(finalPanel.element);
+      finalPanel.update(set.songs, set.later);
+    }
     const bin = root.querySelector("#bin-slot");
     if (bin) {
       binPanel.element.open = true; // the tab is the fold
@@ -1232,7 +1239,8 @@ export function mountAdmin(root: HTMLElement): () => void {
       </section>
       ${renderReferences(current)}
       ${laterHtml(current)}
-      <div id="medley-slot"></div>`;
+      <div id="medley-slot"></div>
+      <div id="final-slot"></div>`;
     } else if (tab === "singers") content = communityCard(current);
     else if (tab === "bin") content = '<div id="bin-slot"></div>';
     else {
@@ -1727,6 +1735,7 @@ export function mountAdmin(root: HTMLElement): () => void {
   /** Until the set is confirmed, looking around works and nothing can be changed. */
   function lockUnverified(): void {
     medleyPanel.element.inert = !verified;
+    finalPanel.element.inert = !verified;
     binPanel.element.inert = !verified;
     if (verified) return;
     const reading = new Set(["tab", "toggle-song"]);
