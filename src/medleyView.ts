@@ -226,7 +226,7 @@ export function medleyMoreHtml(medley: MedleyState, singleHref: string): string 
     <summary id="more-summary">More options</summary>
     ${changes ? `<div class="medley-row">${changes}</div>` : ''}
     ${songKeysHtml(medley)}
-    <a class="medley-single" href="${singleHref}" data-nav>Practice one song at a time</a>
+    <a class="btn medley-single" href="${singleHref}" data-nav>${icon(icons.music, 18)}<span>Practice one song at a time</span></a>
   </details>`;
 }
 

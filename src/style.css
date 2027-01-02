@@ -1595,11 +1595,8 @@ textarea {
 }
 
 .medley-single {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  border-top: 1px solid var(--border);
-  color: var(--text);
+  width: 100%;
+  margin-top: 12px;
   text-decoration: none;
 }
 
