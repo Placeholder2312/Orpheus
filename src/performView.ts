@@ -10,7 +10,7 @@ import { clampCrop, playLength, readCrop, writeCrop } from './crop';
 import { onKeys } from './keys';
 import { mountTrim } from './trimView';
 import { countIn, countInOn, setCountIn } from './countIn';
-import { fetchAudioBytes, isSongAudioCached, loadSetFast } from './data';
+import { fetchAudioBytes, isSongAudioCached, loadFinalTrack, loadSetFast } from './data';
 import { seedAnalysis } from './analysisSync';
 import { buildPerformPlan, type PerformPlan, cleanBreak, stepBreak } from './performPlan';
 import { chordSteps, isGuitarMode } from './guitar';
@@ -21,7 +21,8 @@ import { PART_LABEL, partsOf, partKey, type PartKind } from './parts';
 import { TrackPlayer, type PlayerState } from './player';
 import { lyricsBodyHtml } from './songView';
 import { RootTone, rootFrequency } from './tone';
-import type { OrpheusSet, Song } from './types';
+import { mountFinalTrack } from './finalTrack';
+import type { FinalTrack, OrpheusSet, Song } from './types';
 import { esc, icon, icons } from './ui';
 import { WakeLockHolder } from './wakeLock';
 
@@ -102,6 +103,8 @@ export function mountPerform(root: HTMLElement): () => void {
   let noteTimers: number[] = [];
   let skipTimer = 0;
   let showStartedAt = 0;
+  let finalTrack: FinalTrack | null = null;
+  let finalCleanup: (() => void) | null = null;
   const tone = new RootTone();
   const wake = new WakeLockHolder();
 
@@ -271,7 +274,8 @@ export function mountPerform(root: HTMLElement): () => void {
       <div class="stage-mix">${volumeRow('vocals', settings.vocals)}</div>
       <ol class="stage-list">${rows}</ol>
       <p class="muted small" id="stage-saved"></p>
-      <button type="button" class="primary play-btn" id="begin">${icon(icons.play, 22)} <span>Begin the show</span></button>
+      <button type="button" class="primary play-btn" id="begin">${icon(icons.play, 22)} <span>${finalTrack ? 'Individual songs' : 'Begin the show'}</span></button>
+      ${finalTrack ? `<button type="button" class="primary play-btn" id="begin-final">${icon(icons.music, 22)} <span>Final track</span></button>` : ''}
       <details class="stage-trim">
         <summary>Advanced: trim songs</summary>
         <p class="muted small">Choose where each song starts and stops in the show. The recording itself is not changed.</p>
@@ -359,6 +363,14 @@ export function mountPerform(root: HTMLElement): () => void {
       showStartedAt = Date.now();
       wake.set(true);
       startSong(0);
+    });
+    document.getElementById('begin-final')?.addEventListener('click', () => {
+      if (!finalTrack || !set || !alive) return;
+      finalCleanup?.();
+      finalCleanup = mountFinalTrack(root, finalTrack, set, () => {
+        finalCleanup = null;
+        if (alive) void renderReady();
+      });
     });
     paintRibbon(0);
     void checkSaved();
@@ -938,9 +950,10 @@ export function mountPerform(root: HTMLElement): () => void {
 
   async function start(): Promise<void> {
     root.innerHTML = '<main class="page stage"><p class="muted">Getting the set ready...</p></main>';
-    const result = await loadSetFast();
+    const [result, finalResult] = await Promise.all([loadSetFast(), loadFinalTrack()]);
     if (!alive) return;
     set = result.set;
+    finalTrack = finalResult.final;
     // beats worked out elsewhere (the admin's "Process songs") are used here too
     for (const id of Object.keys(set.analysis ?? {})) seedAnalysis(set, id);
     plan = buildPerformPlan(set);
@@ -964,6 +977,8 @@ export function mountPerform(root: HTMLElement): () => void {
     alive = false;
     removeKeys();
     clearTimers();
+    finalCleanup?.();
+    finalCleanup = null;
     player?.destroy();
     staged?.player.destroy();
     staged = null;

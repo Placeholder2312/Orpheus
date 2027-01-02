@@ -5,7 +5,9 @@ import {
   isSongAudioCached,
   isAudioCached,
   loadSet,
+  loadFinalTrack,
   loadReferences,
+  readCachedFinalTrack,
   readCachedReferences,
   readSavedSet,
   pruneAudioCache,
@@ -177,7 +179,8 @@ export function mountSet(root: HTMLElement): () => void {
 
   function allAudioKeys(): string[] {
     const joined = currentSet ? medleyKeys(currentSet) : [];
-    return Array.from(new Set([...songsWithAudio().flatMap((song) => songAudioKeys(song)), ...joined]));
+    const finalKey = readCachedFinalTrack()?.audio;
+    return Array.from(new Set([...songsWithAudio().flatMap((song) => songAudioKeys(song)), ...joined, ...(finalKey ? [finalKey] : [])]));
   }
 
   async function missingSongs(): Promise<OrpheusSet['songs']> {
@@ -231,12 +234,20 @@ export function mountSet(root: HTMLElement): () => void {
     }
   }
 
-  /** Saves joined medley recordings too; a failure never blocks the songs themselves. */
+  /** Saves joined medley recordings and the final track too; a failure never blocks the songs themselves. */
   async function saveMedleyAudio(): Promise<string> {
     let failure = '';
     for (const key of currentSet ? medleyKeys(currentSet) : []) {
       try {
         await downloadAudioToCache(key);
+      } catch (caught) {
+        failure = errorMessage(caught, 'Download failed.');
+      }
+    }
+    const finalKey = readCachedFinalTrack()?.audio;
+    if (finalKey) {
+      try {
+        await downloadAudioToCache(finalKey);
       } catch (caught) {
         failure = errorMessage(caught, 'Download failed.');
       }
@@ -333,6 +344,8 @@ export function mountSet(root: HTMLElement): () => void {
     }
     show(result);
     setButton(true, 'Syncing…');
+    await loadFinalTrack();
+    if (!alive) return;
     // Old files go first, which also makes room for the new ones.
     const removed = await pruneAudioCache(allAudioKeys());
     const songs = await missingSongs();
@@ -359,7 +372,7 @@ export function mountSet(root: HTMLElement): () => void {
     if (failed) {
       showOnlineError(`Saved ${songs.length - failed} of ${songs.length}; ${failed} failed. ${firstError}${cleaned}`);
     } else if (medleyFailure) {
-      showOnlineError(`The joined recording was not saved. ${medleyFailure}${cleaned}`);
+      showOnlineError(`The joined recording or final track was not saved. ${medleyFailure}${cleaned}`);
     } else {
       const done = document.getElementById('offline-done');
       if (done) {
@@ -378,7 +391,10 @@ export function mountSet(root: HTMLElement): () => void {
     const result = await loadSet();
     if (!alive) return;
     const before = JSON.stringify(readCachedReferences());
-    if (!result.offline) await loadReferences();
+    if (!result.offline) {
+      await loadReferences();
+      await loadFinalTrack();
+    }
     if (!alive) return;
     if (!saved || result.offline || JSON.stringify(saved) !== JSON.stringify(result.set) || before !== JSON.stringify(readCachedReferences())) show(result);
     if (!result.offline) {
