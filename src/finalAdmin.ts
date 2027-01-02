@@ -86,7 +86,7 @@ export function createFinalPanel(password: () => string): FinalPanel {
   audioEl.hidden = true;
   playerWrap.hidden = true;
   playerWrap.append(audioEl);
-  attachMiniPlayer(audioEl);
+  attachMiniPlayer(audioEl, { wave: false });
   body.append(uploadWrap, playerWrap, rowsWrap, actionsWrap);
 
   let songs: Song[] = [];

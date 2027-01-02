@@ -208,7 +208,7 @@ export function createMedleyPanel(password: () => string): MedleyPanel {
       });
     });
     const player = audio();
-    if (player) attachMiniPlayer(player);
+    if (player) attachMiniPlayer(player, { wave: false });
     const key = player?.dataset.key;
     if (player && key && !missing.has(key) && !player.getAttribute('src')) {
       const known = blobs.get(key);

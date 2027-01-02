@@ -22,14 +22,15 @@ function picture(src: string): Promise<Float32Array | null> {
   return found;
 }
 
-export function attachMiniPlayer(audio: HTMLAudioElement): void {
+export function attachMiniPlayer(audio: HTMLAudioElement, options: { wave?: boolean } = {}): void {
+  const wave = options.wave !== false;
   audio.controls = false;
   if (audio.nextElementSibling?.classList.contains('mini-player')) audio.nextElementSibling.remove();
   const bar = document.createElement('div');
   bar.className = 'mini-player';
   bar.innerHTML = `<button type="button" class="btn mini-play"></button>
     <div class="mini-track">
-      <canvas class="wave" aria-hidden="true"></canvas>
+      ${wave ? '<canvas class="wave" aria-hidden="true"></canvas>' : ''}
       <input type="range" class="seek" min="0" max="0" step="0.1" value="0" aria-label="Seek" disabled />
     </div>
     <span class="mini-time"></span>`;
@@ -37,10 +38,12 @@ export function attachMiniPlayer(audio: HTMLAudioElement): void {
   const button = bar.querySelector('button')!;
   const seek = bar.querySelector('input')!;
   const time = bar.querySelector('span')!;
-  const canvas = bar.querySelector('canvas')!;
+  const canvas = bar.querySelector('canvas');
   let peaks: Float32Array | null = null;
   let shown = '';
-  const paint = (): void => drawWaveform(canvas, peaks, audio.duration ? audio.currentTime / audio.duration : 0);
+  const paint = (): void => {
+    if (canvas) drawWaveform(canvas, peaks, audio.duration ? audio.currentTime / audio.duration : 0);
+  };
 
   const update = (): void => {
     // Only once the player has loaded the file, so an unplayed one in the bin is not downloaded.
@@ -48,7 +51,7 @@ export function attachMiniPlayer(audio: HTMLAudioElement): void {
     if (src !== shown) {
       shown = src;
       peaks = null;
-      if (src) {
+      if (src && wave) {
         void picture(src).then((found) => {
           if (shown !== src) return;
           peaks = found;
@@ -75,6 +78,6 @@ export function attachMiniPlayer(audio: HTMLAudioElement): void {
     audio.currentTime = Number(seek.value);
   });
   // the card can be folded shut when the picture arrives
-  new ResizeObserver(paint).observe(canvas);
+  if (canvas) new ResizeObserver(paint).observe(canvas);
   update();
 }

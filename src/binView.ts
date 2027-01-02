@@ -72,7 +72,7 @@ export function createBinPanel(options: Options): { element: HTMLDetailsElement;
       ${message ? `<div class="notice" role="status">${esc(message)}</div>` : ''}
       ${files.length ? `<ul class="bin-list">${rows}</ul><button type="button" class="btn" data-empty ${off}>Delete all ${files.length} forever</button>` : message ? '' : '<p class="muted small">The bin is empty.</p>'}`;
 
-    body.querySelectorAll('audio').forEach(attachMiniPlayer);
+    body.querySelectorAll('audio').forEach((audio) => attachMiniPlayer(audio));
     body.querySelectorAll<HTMLButtonElement>('[data-delete]').forEach((button) => {
       button.addEventListener('click', () => {
         const file = files[Number(button.dataset.delete)];
