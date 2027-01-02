@@ -1,4 +1,5 @@
 /** Dashboard panel: upload the final track MP3 and mark where each song and break starts in it. */
+import { attachMiniPlayer } from './miniPlayer';
 import { audioUrl, loadFinalTrack, saveFinalTrack, uploadMp3 } from './data';
 import { formatTime } from './layout';
 import { toBlocks } from './setBlocks';
@@ -81,10 +82,11 @@ export function createFinalPanel(password: () => string): FinalPanel {
   const rowsWrap = document.createElement('div');
   const actionsWrap = document.createElement('div');
   const audioEl = document.createElement('audio');
-  audioEl.controls = true;
   audioEl.preload = 'metadata';
   audioEl.hidden = true;
+  playerWrap.hidden = true;
   playerWrap.append(audioEl);
+  attachMiniPlayer(audioEl);
   body.append(uploadWrap, playerWrap, rowsWrap, actionsWrap);
 
   let songs: Song[] = [];
@@ -137,9 +139,11 @@ export function createFinalPanel(password: () => string): FinalPanel {
     const audioKey = playerKey();
     if (!audioKey) {
       audioEl.hidden = true;
+      playerWrap.hidden = true;
       return;
     }
     audioEl.hidden = false;
+    playerWrap.hidden = false;
     if (audioEl.dataset.key === audioKey) return;
     audioEl.dataset.key = audioKey;
     audioEl.pause();
