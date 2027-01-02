@@ -1,6 +1,6 @@
 import { defaultSet, json, normalizeA4, readChords, readMarkers, readAnalysis, readCrops, readCommunity, readLyricsOverrides, readSingerOverrides, readMedleys, readReferences, readStoredJson, type ApiSet, type Env } from '../_lib/shared';
 
-const BACKGROUND_SET_CACHE_TTL_SECONDS = 30;
+const BACKGROUND_SET_CACHE_TTL_SECONDS = 10;
 type SetResponseCache = { match(request: Request): Promise<Response | undefined>; put(request: Request, response: Response): Promise<void> };
 let backgroundSetBuild: Promise<Response> | null = null;
 

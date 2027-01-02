@@ -64,11 +64,16 @@ describe('GET /api/set', () => {
     const readsAfterMiss = store.get.mock.calls.length;
     expect(readsAfterMiss).toBeGreaterThan(0);
     expect(first.headers.get('Cache-Control')).toBe('no-store');
-    expect([...entries.values()][0]?.headers.get('Cache-Control')).toBe('public, max-age=30');
+    expect([...entries.values()][0]?.headers.get('Cache-Control')).toBe('public, max-age=10');
 
     const second = await get(env, url);
     expect(await second.json()).toEqual(firstBody);
     expect(store.get).toHaveBeenCalledTimes(readsAfterMiss);
+    expect(cache.match).toHaveBeenCalledTimes(2);
+
+    const fresh = await get(env);
+    expect(await fresh.json()).toEqual(firstBody);
+    expect(fresh.headers.get('Cache-Control')).toBe('no-store');
     expect(cache.match).toHaveBeenCalledTimes(2);
   });
 

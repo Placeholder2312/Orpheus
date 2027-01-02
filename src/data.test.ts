@@ -136,6 +136,7 @@ describe('storage configuration', () => {
 describe('set loading', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('returns the saved set and limits background refreshes to one per cooldown window', async () => {
@@ -158,10 +159,14 @@ describe('set loading', () => {
     const result = await loadSetFast();
     expect(result.set.songs.map((song) => song.id)).toEqual(['saved-song']);
     expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(storage.get(SET_REFRESH_KEY)).toBe(String(now.mock.results.length ? now.mock.results[0].value : 1_000_000));
+    expect(storage.get(SET_REFRESH_KEY)).toBe('1000000');
 
     await loadSetFast();
     expect(fetcher).toHaveBeenCalledTimes(1);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    now.mockReturnValue(1_000_000 + SET_REFRESH_COOLDOWN_MS + 1);
+    await loadSetFast();
+    expect(fetcher).toHaveBeenCalledTimes(2);
     expect(SET_REFRESH_COOLDOWN_MS).toBe(5 * 60 * 1000);
   });
 
