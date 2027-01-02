@@ -3,10 +3,13 @@ import {
   AUDIO_CACHE_NAME,
   isSongAudioCached,
   loadSet,
+  loadSetFast,
   MAX_MP3_BYTES,
   normalizeSong,
   parseSet,
   saveSavedSet,
+  SET_REFRESH_COOLDOWN_MS,
+  SET_REFRESH_KEY,
   songAudioKeys,
 } from './data';
 
@@ -133,6 +136,51 @@ describe('storage configuration', () => {
 describe('set loading', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('returns the saved set and limits background refreshes to one per cooldown window', async () => {
+    const storage = new Map<string, string>();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    vi.stubGlobal('navigator', { onLine: true });
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(input).toBe('/api/set?background=1');
+      expect(init?.cache).toBe('no-store');
+      return new Response(JSON.stringify({ version: 6, songs: [{ id: 'server-song', title: 'Server song' }] }));
+    });
+    vi.stubGlobal('fetch', fetcher);
+
+    saveSavedSet(parseSet({ version: 5, songs: [{ id: 'saved-song', title: 'Saved song' }] }));
+    const result = await loadSetFast();
+    expect(result.set.songs.map((song) => song.id)).toEqual(['saved-song']);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(storage.get(SET_REFRESH_KEY)).toBe(String(now.mock.results.length ? now.mock.results[0].value : 1_000_000));
+
+    await loadSetFast();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(SET_REFRESH_COOLDOWN_MS).toBe(5 * 60 * 1000);
+  });
+
+  it('skips the background refresh while offline', async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    vi.stubGlobal('navigator', { onLine: false });
+    const fetcher = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+    saveSavedSet(parseSet({ version: 5, songs: [{ id: 'saved-song', title: 'Saved song' }] }));
+
+    const result = await loadSetFast();
+    expect(result.set.songs.map((song) => song.id)).toEqual(['saved-song']);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(storage.has(SET_REFRESH_KEY)).toBe(false);
   });
 
   it('keeps the last saved set offline when the server reports a storage error', async () => {
