@@ -11,6 +11,10 @@ export const SET_KEY = 'orpheus.set.v1';
 export const MAX_MP3_BYTES = 20 * 1024 * 1024;
 export const AUDIO_CACHE_NAME = 'orpheus-audio-v1';
 export const DEFAULT_A4 = 440;
+export const SET_REFRESH_KEY = 'orpheus.set.refresh-at.v1';
+export const SET_REFRESH_COOLDOWN_MS = 5 * 60 * 1000;
+
+let backgroundSetRefresh: Promise<void> | null = null;
 export const MIN_A4 = 400;
 export const MAX_A4 = 470;
 
@@ -286,16 +290,18 @@ export async function saveMarkers(id: string, markers: { t: number }[]): Promise
   }
 }
 
-export async function loadSet(): Promise<{ set: OrpheusSet; offline: boolean; error?: string }> {
+export async function loadSet(background = false): Promise<{ set: OrpheusSet; offline: boolean; error?: string }> {
   let error: string | undefined;
   if (navigator.onLine) {
+    rememberSetRefresh();
     // The set is read from many stored records, so one slow or failed try is retried once before calling it offline.
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const response = await fetch('/api/set', { cache: 'no-store', signal: AbortSignal.timeout(attempt ? 12000 : 8000) });
+        const response = await fetch(background ? '/api/set?background=1' : '/api/set', { cache: 'no-store', signal: AbortSignal.timeout(attempt ? 12000 : 8000) });
         if (!response.ok) throw new AppError(`S-${response.status}`, `Set request failed (${response.status})`);
         const set = parseSet(await response.json());
         saveSavedSet(set);
+        rememberSetRefresh();
         replaceCrops(set.crops ?? {});
         return { set, offline: false };
       } catch (caught) {
@@ -312,10 +318,34 @@ export async function loadSet(): Promise<{ set: OrpheusSet; offline: boolean; er
  * For pages a singer opens: the saved set at once, so nothing waits on the network, while the latest is fetched and
  * saved behind it for the next visit (the home screen always refreshes it first). The first ever visit has no saved copy and waits.
  */
+function rememberSetRefresh(now = Date.now()): void {
+  try {
+    localStorage.setItem(SET_REFRESH_KEY, String(now));
+  } catch {
+    // The in-flight guard still prevents duplicate refreshes in this page when storage is unavailable.
+  }
+}
+
+function refreshSetInBackground(): void {
+  if (backgroundSetRefresh || !navigator.onLine) return;
+  try {
+    const last = Number(localStorage.getItem(SET_REFRESH_KEY));
+    const now = Date.now();
+    if (Number.isFinite(last) && last > 0 && now >= last && now - last < SET_REFRESH_COOLDOWN_MS) return;
+    // Reserve the window synchronously so other tabs do not start the same expensive refresh.
+    rememberSetRefresh(now);
+  } catch {
+    // Continue without cross-tab throttling when local storage is unavailable.
+  }
+  backgroundSetRefresh = loadSet(true).then(() => undefined).finally(() => {
+    backgroundSetRefresh = null;
+  });
+}
+
 export async function loadSetFast(): Promise<{ set: OrpheusSet; offline: boolean; error?: string }> {
   const saved = readSavedSet();
   if (!saved) return loadSet();
-  void loadSet();
+  refreshSetInBackground();
   return { set: saved, offline: false };
 }
 

@@ -1,6 +1,10 @@
 import { defaultSet, json, normalizeA4, readChords, readMarkers, readAnalysis, readCrops, readCommunity, readLyricsOverrides, readSingerOverrides, readMedleys, readReferences, readStoredJson, type ApiSet, type Env } from '../_lib/shared';
 
-export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
+const BACKGROUND_SET_CACHE_TTL_SECONDS = 10;
+type SetResponseCache = { match(request: Request): Promise<Response | undefined>; put(request: Request, response: Response): Promise<void> };
+let backgroundSetBuild: Promise<Response> | null = null;
+
+async function buildSetResponse(env: Env): Promise<Response> {
   try {
     const stored = await readStoredJson(env, 'set.json', { strict: true });
     if (stored === undefined) return json(defaultSet());
@@ -44,4 +48,47 @@ export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
   } catch {
     return json({ error: 'Stored set data is unavailable or invalid.' }, 503);
   }
+}
+
+export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
+  if (new URL(request.url).searchParams.get('background') !== '1') return buildSetResponse(env);
+
+  const cache = typeof caches === 'undefined'
+    ? undefined
+    : (caches as unknown as { default?: SetResponseCache }).default;
+  const cacheKey = new Request(new URL('/api/set?background=1', request.url), { method: 'GET' });
+  if (cache) {
+    try {
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        const headers = new Headers(cached.headers);
+        headers.set('Cache-Control', 'no-store');
+        return new Response(cached.body, { status: cached.status, statusText: cached.statusText, headers });
+      }
+    } catch {
+      // Cache failures fall back to a normal KV-backed response.
+    }
+  }
+
+  if (!backgroundSetBuild) {
+    backgroundSetBuild = buildSetResponse(env).then(async (response) => {
+      if (cache && response.ok) {
+        try {
+          const headers = new Headers(response.headers);
+          headers.set('Cache-Control', `public, max-age=${BACKGROUND_SET_CACHE_TTL_SECONDS}`);
+          await cache.put(cacheKey, new Response(response.clone().body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers,
+          }));
+        } catch {
+          // The API remains correct when the per-datacenter cache is unavailable.
+        }
+      }
+      return response;
+    }).finally(() => {
+      backgroundSetBuild = null;
+    });
+  }
+  return (await backgroundSetBuild).clone();
 };

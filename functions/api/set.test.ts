@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { onRequestGet } from './set';
 import type { Env } from '../_lib/shared';
 
@@ -32,11 +32,51 @@ function fakeEnv(values: Record<string, string> = {}, failures: Set<string> = ne
   } as unknown as Env;
 }
 
-function get(env: Env): Promise<Response> {
-  return (onRequestGet as unknown as (context: { env: Env }) => Promise<Response>)({ env });
+function get(env: Env, url = 'https://orpheus.test/api/set'): Promise<Response> {
+  return (onRequestGet as unknown as (context: { request: Request; env: Env }) => Promise<Response>)({ request: new Request(url), env });
 }
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe('GET /api/set', () => {
+  it('caches background set reads briefly at the edge but leaves normal API responses uncached', async () => {
+    const values = { 'set.json': STORED_SET };
+    const store = {
+      get: vi.fn(async (key: string | string[]) => {
+        if (Array.isArray(key)) return new Map(key.map((name) => [name, values[name as keyof typeof values] ?? null]));
+        return values[key as keyof typeof values] ?? null;
+      }),
+      list: vi.fn(async ({ prefix }: { prefix: string }) => ({ keys: Object.keys(values).filter((key) => key.startsWith(prefix)).map((name) => ({ name })), list_complete: true })),
+    };
+    const entries = new Map<string, Response>();
+    const cache = {
+      match: vi.fn(async (request: Request) => entries.get(request.url)?.clone()),
+      put: vi.fn(async (request: Request, response: Response) => { entries.set(request.url, response.clone()); }),
+    };
+    vi.stubGlobal('caches', { default: cache });
+    const env = { STORE: store } as unknown as Env;
+    const url = 'https://orpheus.test/api/set?background=1';
+
+    const first = await get(env, url);
+    const firstBody = await first.json();
+    const readsAfterMiss = store.get.mock.calls.length;
+    expect(readsAfterMiss).toBeGreaterThan(0);
+    expect(first.headers.get('Cache-Control')).toBe('no-store');
+    expect([...entries.values()][0]?.headers.get('Cache-Control')).toBe('public, max-age=10');
+
+    const second = await get(env, url);
+    expect(await second.json()).toEqual(firstBody);
+    expect(store.get).toHaveBeenCalledTimes(readsAfterMiss);
+    expect(cache.match).toHaveBeenCalledTimes(2);
+
+    const fresh = await get(env);
+    expect(await fresh.json()).toEqual(firstBody);
+    expect(fresh.headers.get('Cache-Control')).toBe('no-store');
+    expect(cache.match).toHaveBeenCalledTimes(2);
+  });
+
   it('returns the default set only when set.json is genuinely absent', async () => {
     const response = await get(fakeEnv());
 
