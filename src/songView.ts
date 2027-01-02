@@ -15,6 +15,7 @@ import { songAudioSignature } from './audioSignature';
 import { mountFollow, type Follow } from './chordFollow';
 import { mountFloat, type Float } from './floatPlayer';
 import { canGenerate, isGuitarMode } from './guitar';
+import { mountTabs, tabsCardHtml } from './tabsPad';
 import { mountMetronome, type Metronome } from './metronome';
 import { countIn, countInOn, setCountIn } from './countIn';
 import { shiftKey } from './key';
@@ -990,9 +991,11 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         ${medley ? medleyMoreHtml(medley, `/song/${encodeURIComponent(songId)}?single=1`) : ''}
         ${isGuitarMode() ? '<section class="card lyrics-card" id="chords-card"></section>' : ''}
         ${medley ? medleyLyricsHtml(medley) : lyricsCardHtml(song.lyrics)}
+        ${isGuitarMode() && !medley ? `<section class="card tabs-card">${tabsCardHtml()}</section>` : ''}
         ${extraTracks.length ? `<section class="card ref-extra"><h2>More tracks</h2><p class="muted small">Each plays on its own, not in time with the player above.</p>${extraTracks.map((track) => `<div class="ref-track-row"><div>${esc(track.name)}</div><audio preload="metadata" data-key="${esc(track.key)}"></audio></div>`).join('')}</section>` : ''}
       </main>`;
     mountChordCard();
+    if (isGuitarMode() && !medley) mountTabs(songId);
     bindExtras();
 
     document.getElementById('singers-edit')?.addEventListener('click', openSingersEditor);

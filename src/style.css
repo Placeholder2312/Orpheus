@@ -5669,3 +5669,48 @@ label,
   min-height: 88px;
   font-size: 22px;
 }
+
+/* Tabs scratchpad (guitar mode) */
+.tabs-text {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  min-height: 220px;
+  padding: 12px;
+  font: 14px/1.5 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  white-space: pre;
+  overflow: auto;
+  resize: vertical;
+  color: var(--text);
+  background: #0f1115;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.tabs-bar .btn {
+  min-height: 40px;
+}
+
+.tabs-fold.has-tabs > summary::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+.tabs-card .tabs-fold {
+  border: 0;
+  background: none;
+  padding: 0;
+}
