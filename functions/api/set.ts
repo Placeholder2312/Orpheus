@@ -1,4 +1,4 @@
-import { defaultSet, json, normalizeA4, readChords, readMarkers, readAnalysis, readCrops, readCommunity, readLyricsOverrides, readSingerOverrides, readMedleys, readReferences, readStoredJson, type ApiSet, type Env } from '../_lib/shared';
+import { defaultSet, json, normalizeA4, readChords, readMarkers, readAnalysis, readCrops, readCommunity, readLyricsOverrides, readSingerOverrides, readMedleys, readReferences, readSharedRecordKeySnapshot, readStoredJson, type ApiSet, type Env } from '../_lib/shared';
 
 const BACKGROUND_SET_CACHE_TTL_SECONDS = 10;
 type SetResponseCache = { match(request: Request): Promise<Response | undefined>; put(request: Request, response: Response): Promise<void> };
@@ -13,14 +13,15 @@ async function buildSetResponse(env: Env): Promise<Response> {
       throw new Error('Stored set has an invalid shape.');
     }
     const laterSongs = (parsed.later ?? []) as unknown[];
-    const community = await readCommunity(env, true);
     const references = await readReferences(env, true);
+    const recordKeys = await readSharedRecordKeySnapshot(env);
+    const community = await readCommunity(env, true, recordKeys);
     const ids = [...new Set([...parsed.songs, ...laterSongs, ...community, ...references]
       .map((song) => (song as { id?: unknown }).id)
       .filter((id): id is string => typeof id === 'string'))];
     // Lyrics that singers edited on the song page replace the dashboard's copy until the dashboard changes it.
-    const overrides = await readLyricsOverrides(env, true, ids);
-    const singers = await readSingerOverrides(env, true, ids);
+    const overrides = await readLyricsOverrides(env, true, ids, recordKeys);
+    const singers = await readSingerOverrides(env, true, ids, recordKeys);
     const withWords = (song: unknown) => {
       const id = (song as { id?: unknown }).id;
       const override = typeof id === 'string' ? overrides[id] : undefined;
@@ -30,9 +31,9 @@ async function buildSetResponse(env: Env): Promise<Response> {
     const songs = parsed.songs.map(withWords);
     const later = laterSongs.map(withWords);
     const wordsCommunity = community.map(withWords);
-    const medleys = await readMedleys(env, true);
-    const chords = await readChords(env, true, ids);
-    const markers = await readMarkers(env, true, ids);
+    const medleys = await readMedleys(env, true, undefined, recordKeys);
+    const chords = await readChords(env, true, ids, recordKeys);
+    const markers = await readMarkers(env, true, ids, recordKeys);
     // a Mashup has its own results, under its songs' ids joined with "+"
     const mashups: string[] = [];
     let chain: string[] = [];
@@ -42,8 +43,8 @@ async function buildSetResponse(env: Env): Promise<Response> {
       if (chain.length > 1) mashups.push(chain.join('+'));
       chain = [];
     }
-    const analysis = await readAnalysis(env, true, [...ids, ...mashups]);
-    const crops = await readCrops(env, true, ids);
+    const analysis = await readAnalysis(env, true, [...ids, ...mashups], recordKeys);
+    const crops = await readCrops(env, true, ids, recordKeys);
     return json({ ...parsed, chords, markers, analysis, crops, songs, later, community: wordsCommunity, medleys, a4: normalizeA4(parsed.a4) });
   } catch {
     return json({ error: 'Stored set data is unavailable or invalid.' }, 503);

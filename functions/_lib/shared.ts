@@ -115,7 +115,49 @@ export async function getMany(env: Env, names: readonly string[]): Promise<Map<s
 
 type StoredRecord<T> = { value: T } | { deleted: true };
 
-async function readSharedRecords<T>(env: Env, collection: string, strict: boolean, onlyIds?: readonly string[]): Promise<Record<string, StoredRecord<T>>> {
+export interface SharedRecordKeySnapshot {
+  readonly shared: ReadonlySet<string>;
+  readonly analysis: ReadonlySet<string>;
+}
+
+async function listKeyNames(env: Env, prefix: string): Promise<Set<string>> {
+  const names = new Set<string>();
+  let cursor: string | undefined;
+  try {
+    do {
+      const page = await env.STORE.list({ prefix, limit: 1000, ...(cursor ? { cursor } : {}) });
+      for (const key of page.keys) {
+        if (typeof key.name === 'string' && key.name.startsWith(prefix)) names.add(key.name);
+      }
+      if (page.list_complete) break;
+      if (!page.cursor || page.cursor === cursor) throw new StorageReadError(prefix);
+      cursor = page.cursor;
+    } while (cursor);
+  } catch (error) {
+    throw error instanceof StorageReadError ? error : new StorageReadError(prefix);
+  }
+  return names;
+}
+
+/**
+ * One request-local inventory of optional record keys. Listing key names first lets the set endpoint
+ * fetch only records that exist, instead of billing a KV read for every absent song/field combination.
+ */
+export async function readSharedRecordKeySnapshot(env: Env): Promise<SharedRecordKeySnapshot> {
+  const [shared, analysis] = await Promise.all([
+    listKeyNames(env, `${SHARED_RECORD_PREFIX}/`),
+    listKeyNames(env, ANALYSIS_PREFIX),
+  ]);
+  return { shared, analysis };
+}
+
+async function readSharedRecords<T>(
+  env: Env,
+  collection: string,
+  strict: boolean,
+  onlyIds?: readonly string[],
+  snapshot?: SharedRecordKeySnapshot,
+): Promise<Record<string, StoredRecord<T>>> {
   const prefix = sharedRecordPrefix(collection);
   const records: Record<string, StoredRecord<T>> = {};
   let cursor: string | undefined;
@@ -134,6 +176,35 @@ async function readSharedRecords<T>(env: Env, collection: string, strict: boolea
     if (strict) throw new StorageReadError(name);
     return null;
   };
+  if (snapshot) {
+    try {
+      const entries: { name: string; id: string }[] = [];
+      if (onlyIds) {
+        for (const id of new Set(onlyIds)) {
+          const name = sharedRecordKey(collection, id);
+          if (snapshot.shared.has(name)) entries.push({ name, id });
+        }
+      } else {
+        for (const name of snapshot.shared) {
+          if (!name.startsWith(prefix)) continue;
+          let id: string;
+          try {
+            id = decodeURIComponent(name.slice(prefix.length));
+          } catch {
+            if (strict) throw new StorageReadError(name);
+            continue;
+          }
+          entries.push({ name, id });
+        }
+      }
+      const raws = await getMany(env, entries.map(({ name }) => name));
+      const found = await Promise.all(entries.map(({ name, id }) => readOne(name, id, raws.get(name) ?? null)));
+      for (const item of found) if (item) records[item[0]] = item[1];
+    } catch (error) {
+      if (strict) throw error instanceof StorageReadError ? error : new StorageReadError(prefix);
+    }
+    return records;
+  }
   try {
     if (onlyIds) {
       const ids = [...new Set(onlyIds)];
@@ -227,7 +298,7 @@ export type LyricsOverrides = Record<string, { text: string; updated: number }>;
 export const LYRICS_KEY = 'lyrics.json';
 export const MAX_LYRICS = 20000;
 
-export async function readLyricsOverrides(env: Env, strict = true, onlyIds?: readonly string[]): Promise<LyricsOverrides> {
+export async function readLyricsOverrides(env: Env, strict = true, onlyIds?: readonly string[], snapshot?: SharedRecordKeySnapshot): Promise<LyricsOverrides> {
   const parsed = await readStoredJson(env, LYRICS_KEY, { strict, throwOnReadFailure: true });
   if (parsed !== undefined && !isStoredObject(parsed)) {
     requireStoredShape(LYRICS_KEY, strict);
@@ -240,7 +311,7 @@ export async function readLyricsOverrides(env: Env, strict = true, onlyIds?: rea
       clean[id] = { text: entry.text, updated: typeof entry.updated === 'number' ? entry.updated : 0 };
     }
   }
-  for (const [id, record] of Object.entries(await readSharedRecords<{ text: string; updated: number }>(env, 'lyrics', strict, onlyIds))) {
+  for (const [id, record] of Object.entries(await readSharedRecords<{ text: string; updated: number }>(env, 'lyrics', strict, onlyIds, snapshot))) {
     if ('deleted' in record) delete clean[id];
     else if (record.value && typeof record.value.text === 'string') {
       clean[id] = { text: record.value.text, updated: typeof record.value.updated === 'number' ? record.value.updated : 0 };
@@ -313,7 +384,7 @@ export const MAX_COMMUNITY_SONGS = 100;
 export const DAILY_UPLOAD_LIMIT = 40;
 export const AUDIO_KEY = /^audio\/[a-z0-9]+-[a-f0-9]{8}\.mp3$/;
 
-export async function readCommunity(env: Env, strict = true): Promise<CommunitySong[]> {
+export async function readCommunity(env: Env, strict = true, snapshot?: SharedRecordKeySnapshot): Promise<CommunitySong[]> {
   const parsed = await readStoredJson(env, COMMUNITY_KEY, { strict, throwOnReadFailure: true });
   if (parsed !== undefined && !Array.isArray(parsed)) {
     requireStoredShape(COMMUNITY_KEY, strict);
@@ -327,7 +398,7 @@ export async function readCommunity(env: Env, strict = true): Promise<CommunityS
     }
     songs.set(value.id, value as unknown as CommunitySong);
   }
-  for (const [id, record] of Object.entries(await readSharedRecords<CommunitySong>(env, 'community', strict))) {
+  for (const [id, record] of Object.entries(await readSharedRecords<CommunitySong>(env, 'community', strict, undefined, snapshot))) {
     if ('deleted' in record) songs.delete(id);
     else if (record.value && typeof record.value.id === 'string' && record.value.id === id) songs.set(id, record.value);
     else if (strict) throw new StorageReadError(sharedRecordKey('community', id));
@@ -364,13 +435,13 @@ export interface StoredMedley {
 
 export const MEDLEYS_KEY = 'medleys.json';
 
-export async function readMedleys(env: Env, strict = true, onlyIds?: readonly string[]): Promise<Record<string, StoredMedley>> {
+export async function readMedleys(env: Env, strict = true, onlyIds?: readonly string[], snapshot?: SharedRecordKeySnapshot): Promise<Record<string, StoredMedley>> {
   const parsed = await readStoredJson(env, MEDLEYS_KEY, { strict });
   if (parsed !== undefined && !isStoredObject(parsed)) {
     requireStoredShape(MEDLEYS_KEY, strict);
     return {};
   }
-  const records = await readSharedRecords<StoredMedley>(env, 'medleys', strict, onlyIds);
+  const records = await readSharedRecords<StoredMedley>(env, 'medleys', strict, onlyIds, snapshot);
   for (const [id, record] of Object.entries(records)) {
     if (!('deleted' in record) && !isStoredObject(record.value)) {
       if (strict) throw new StorageReadError(sharedRecordKey('medleys', id));
@@ -399,13 +470,13 @@ export const ANALYSIS_KEY_PREFIX = ANALYSIS_PREFIX;
 export type Crops = Record<string, { start: number; end: number }>;
 export const CROPS_KEY = 'crops.json';
 
-export async function readCrops(env: Env, strict = true, onlyIds?: readonly string[]): Promise<Crops> {
+export async function readCrops(env: Env, strict = true, onlyIds?: readonly string[], snapshot?: SharedRecordKeySnapshot): Promise<Crops> {
   const parsed = await readStoredJson(env, CROPS_KEY, { strict });
   if (parsed !== undefined && !isStoredObject(parsed)) {
     requireStoredShape(CROPS_KEY, strict);
     return {};
   }
-  const records = await readSharedRecords<Crops[string]>(env, 'crops', strict, onlyIds);
+  const records = await readSharedRecords<Crops[string]>(env, 'crops', strict, onlyIds, snapshot);
   for (const [id, record] of Object.entries(records)) {
     if (!('deleted' in record) && (!isStoredObject(record.value) || typeof record.value.start !== 'number' || typeof record.value.end !== 'number')) {
       if (strict) throw new StorageReadError(sharedRecordKey('crops', id));
@@ -417,9 +488,9 @@ export async function readCrops(env: Env, strict = true, onlyIds?: readonly stri
 
 /**
  * Beats and heard chords, oldest storage first: the single legacy file, then one record per song, then one key per song and
- * field (what is written now), merged so the better result wins. With `onlyIds` it reads those keys directly, without listing.
+ * field (what is written now), merged so the better result wins. Set responses pass a key snapshot to avoid probing absent fields.
  */
-export async function readAnalysis(env: Env, strict = true, onlyIds?: readonly string[]): Promise<Analysis> {
+export async function readAnalysis(env: Env, strict = true, onlyIds?: readonly string[], snapshot?: SharedRecordKeySnapshot): Promise<Analysis> {
   const parsed = await readStoredJson(env, ANALYSIS_KEY, { strict });
   if (parsed !== undefined && !isStoredObject(parsed)) {
     requireStoredShape(ANALYSIS_KEY, strict);
@@ -430,7 +501,7 @@ export async function readAnalysis(env: Env, strict = true, onlyIds?: readonly s
     const entry = cleanAnalysisEntry(value);
     if (entry.grid || entry.heard) out[id] = entry;
   }
-  const records = await readSharedRecords<Analysis[string]>(env, 'analysis', strict, onlyIds);
+  const records = await readSharedRecords<Analysis[string]>(env, 'analysis', strict, onlyIds, snapshot);
   for (const [id, record] of Object.entries(records)) {
     if ('deleted' in record) delete out[id];
     else if (isStoredObject(record.value)) out[id] = cleanAnalysisEntry(record.value);
@@ -453,8 +524,9 @@ export async function readAnalysis(env: Env, strict = true, onlyIds?: readonly s
   };
   if (onlyIds) {
     const names = [...new Set(onlyIds)].flatMap((id) => [analysisKey(id, 'grid'), analysisKey(id, 'heard')]);
-    const raws = await getMany(env, names);
-    await Promise.all(names.map((name) => readField(name, raws.get(name) ?? null)));
+    const existing = snapshot ? names.filter((name) => snapshot.analysis.has(name)) : names;
+    const raws = await getMany(env, existing);
+    await Promise.all(existing.map((name) => readField(name, raws.get(name) ?? null)));
     return out;
   }
   let cursor: string | undefined;
@@ -469,13 +541,13 @@ export async function readAnalysis(env: Env, strict = true, onlyIds?: readonly s
 export type { AnalysisEntry };
 export const MAX_MARKERS = 60;
 
-export async function readMarkers(env: Env, strict = true, onlyIds?: readonly string[]): Promise<Markers> {
+export async function readMarkers(env: Env, strict = true, onlyIds?: readonly string[], snapshot?: SharedRecordKeySnapshot): Promise<Markers> {
   const parsed = await readStoredJson(env, MARKERS_KEY, { strict });
   if (parsed !== undefined && !isStoredObject(parsed)) {
     requireStoredShape(MARKERS_KEY, strict);
     return {};
   }
-  const records = await readSharedRecords<Markers[string]>(env, 'markers', strict, onlyIds);
+  const records = await readSharedRecords<Markers[string]>(env, 'markers', strict, onlyIds, snapshot);
   for (const [id, record] of Object.entries(records)) {
     if (!('deleted' in record) && (!Array.isArray(record.value) || record.value.some((item) => !item || typeof item.t !== 'number'))) {
       if (strict) throw new StorageReadError(sharedRecordKey('markers', id));
@@ -485,13 +557,13 @@ export async function readMarkers(env: Env, strict = true, onlyIds?: readonly st
   return applySharedRecords((parsed ?? {}) as Markers, records);
 }
 
-export async function readChords(env: Env, strict = true, onlyIds?: readonly string[]): Promise<ChordSheets> {
+export async function readChords(env: Env, strict = true, onlyIds?: readonly string[], snapshot?: SharedRecordKeySnapshot): Promise<ChordSheets> {
   const parsed = await readStoredJson(env, CHORDS_KEY, { strict });
   if (parsed !== undefined && !isStoredObject(parsed)) {
     requireStoredShape(CHORDS_KEY, strict);
     return {};
   }
-  const records = await readSharedRecords<ChordSheets[string]>(env, 'chords', strict, onlyIds);
+  const records = await readSharedRecords<ChordSheets[string]>(env, 'chords', strict, onlyIds, snapshot);
   for (const [id, record] of Object.entries(records)) {
     if (!('deleted' in record) && (!isStoredObject(record.value) || typeof record.value.text !== 'string')) {
       if (strict) throw new StorageReadError(sharedRecordKey('chords', id));
@@ -504,13 +576,13 @@ export async function readChords(env: Env, strict = true, onlyIds?: readonly str
 /** Singer changes made on the song page, kept apart from the set like lyric edits. */
 export const SINGERS_KEY = 'singers.json';
 
-export async function readSingerOverrides(env: Env, strict = true, onlyIds?: readonly string[]): Promise<Record<string, string[]>> {
+export async function readSingerOverrides(env: Env, strict = true, onlyIds?: readonly string[], snapshot?: SharedRecordKeySnapshot): Promise<Record<string, string[]>> {
   const parsed = await readStoredJson(env, SINGERS_KEY, { strict });
   if (parsed !== undefined && !isStoredObject(parsed)) {
     requireStoredShape(SINGERS_KEY, strict);
     return {};
   }
-  const records = await readSharedRecords<string[]>(env, 'singers', strict, onlyIds);
+  const records = await readSharedRecords<string[]>(env, 'singers', strict, onlyIds, snapshot);
   for (const [id, record] of Object.entries(records)) {
     if (!('deleted' in record) && (!Array.isArray(record.value) || !record.value.every((name) => typeof name === 'string'))) {
       if (strict) throw new StorageReadError(sharedRecordKey('singers', id));
