@@ -5,7 +5,7 @@ const MAX_VALUE = 24 * 1024 * 1024;
 const MAX_AUDIO = 25 * 1024 * 1024;
 
 /** Edits made in the app. One that the backup does not have was made after it, so a restore removes it. */
-const EDIT_DOCUMENTS = ['analysis.json', 'chords.json', 'community.json', 'crops.json', 'lyrics.json', 'markers.json', 'medleys.json', 'singers.json'];
+const EDIT_DOCUMENTS = ['analysis.json', 'chords.json', 'community.json', 'crops.json', 'final.json', 'lyrics.json', 'markers.json', 'medleys.json', 'singers.json'];
 
 async function newerEdits(env: Env, keep: Set<string>): Promise<string[]> {
   const names = EDIT_DOCUMENTS.filter((name) => !keep.has(name));
