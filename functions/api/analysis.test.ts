@@ -23,7 +23,7 @@ function fakeEnv(initial: Record<string, string> = {}) {
 const run = (fn: unknown, context: unknown) => (fn as (c: unknown) => Promise<Response>)(context);
 const put = (env: never, body: unknown) =>
   run(onRequestPut, { env, request: new Request('https://x.test/api/analysis', { method: 'PUT', headers: { Origin: 'https://x.test' }, body: JSON.stringify(body) }) });
-const analysis = async (env: never) => ((await (await run(onRequestGet, { env })).json()) as { analysis: Record<string, { grid?: Record<string, unknown>; heard?: Record<string, unknown> }> }).analysis;
+const analysis = async (env: never) => ((await (await run(onRequestGet, { env, request: new Request('https://x.test/api/set') })).json()) as { analysis: Record<string, { grid?: Record<string, unknown>; heard?: Record<string, unknown> }> }).analysis;
 
 describe('analysis', () => {
   it('keeps the beat and heard chords for every device', async () => {
@@ -118,7 +118,7 @@ describe('analysis', () => {
       put(env, { id: 'b', grid: { bpm: 100, start: 2 } }),
     ]);
     expect(responses.map((response) => response.status)).toEqual([200, 200]);
-    const set = (await (await run(onRequestGet, { env })).json()) as { analysis: unknown };
+    const set = (await (await run(onRequestGet, { env, request: new Request('https://x.test/api/set') })).json()) as { analysis: unknown };
     expect(set.analysis).toEqual({ a: { grid: { bpm: 90, start: 1 } }, b: { grid: { bpm: 100, start: 2 } } });
   });
 });
