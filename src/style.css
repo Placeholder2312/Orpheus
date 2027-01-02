@@ -5263,3 +5263,20 @@ label,
   margin-top: 6px;
   font-size: 13px;
 }
+
+/* Distilled gaps: a single + on the line; Song, Join and Break open only for the gap you tap. */
+.gap-actions {
+  display: none;
+}
+.gap-row.open .gap-actions {
+  display: contents;
+}
+.gap-row.open .gap-toggle {
+  display: none;
+}
+.gap-toggle {
+  min-width: 40px;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+}

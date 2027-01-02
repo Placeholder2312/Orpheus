@@ -1187,7 +1187,7 @@ export function mountAdmin(root: HTMLElement): () => void {
       if (b < blocks.length - 1) {
         const last = block.songs[block.songs.length - 1];
         const next = blocks[b + 1].songs[0].title || "Untitled";
-        out += `<li class="link-row gap-row${block.break ? " has-break" : ""}">${insertButton(b + 1)}<button type="button" class="mashup-link" data-action="link-blocks" data-index="${b}" aria-label="Make a Mashup with ${esc(next)}" ${busy ? "disabled" : ""}>${icon(icons.link, 16)}<span>Join</span></button><button type="button" class="mashup-link break-btn${block.break ? " on" : ""}" data-action="break-block" data-index="${b}" aria-pressed="${block.break}" aria-label="${block.break ? "Break here. Tap to remove" : "Add a break here"}" ${busy ? "disabled" : ""}>${icon(icons.pause, 16)}<span>Break</span></button>${block.break ? `<input class="break-label" data-break-label="${esc(last.id)}" maxlength="20" placeholder="Break" value="${esc(block.breakLabel ?? "")}" aria-label="Break name, for example Interval" ${busy ? "disabled" : ""} />` : ""}</li>`;
+        out += `<li class="link-row gap-row${block.break ? " has-break" : ""}"><button type="button" class="mashup-link gap-toggle" data-action="gap-toggle" aria-expanded="false" aria-label="Song, Join or Break here" ${busy ? "disabled" : ""}>${icon(icons.plus, 18)}</button><span class="gap-actions">${insertButton(b + 1)}<button type="button" class="mashup-link" data-action="link-blocks" data-index="${b}" aria-label="Make a Mashup with ${esc(next)}" ${busy ? "disabled" : ""}>${icon(icons.link, 16)}<span>Join</span></button><button type="button" class="mashup-link break-btn${block.break ? " on" : ""}" data-action="break-block" data-index="${b}" aria-pressed="${block.break}" aria-label="${block.break ? "Break here. Tap to remove" : "Add a break here"}" ${busy ? "disabled" : ""}>${icon(icons.pause, 16)}<span>Break</span></button></span>${block.break ? `<input class="break-label" data-break-label="${esc(last.id)}" maxlength="20" placeholder="Break" value="${esc(block.breakLabel ?? "")}" aria-label="Break name, for example Interval" ${busy ? "disabled" : ""} />` : ""}</li>`;
       }
     });
     return out;
@@ -2051,6 +2051,11 @@ export function mountAdmin(root: HTMLElement): () => void {
             const above = blocks[gap - 1]?.songs;
             pending = { after: gap > 0 && above ? above[above.length - 1].id : null, join: false, beforeBreak: button.dataset.before === "1" };
             openEditor();
+          } else if (action === "gap-toggle") {
+            const row = button.closest<HTMLElement>(".gap-row");
+            for (const other of root.querySelectorAll<HTMLElement>(".gap-row.open")) if (other !== row) other.classList.remove("open");
+            row?.classList.toggle("open");
+            button.setAttribute("aria-expanded", String(row?.classList.contains("open") ?? false));
           } else if (action === "add-member") {
             if (!set || busy) return;
             pending = { after: button.dataset.id ?? null, join: true };
