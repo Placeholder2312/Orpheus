@@ -5307,3 +5307,14 @@ label,
   gap: 8px;
   margin-top: 8px;
 }
+
+.set-time {
+  min-height: 40px;
+  margin: -12px 0;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  opacity: 0.8;
+}

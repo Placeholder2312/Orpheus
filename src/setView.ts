@@ -23,6 +23,20 @@ import { practiceItems } from './practiceItems';
 import { bindRetry, errorMessage, esc, icon, icons, retryButton, topBar } from './ui';
 import type { OrpheusSet } from './types';
 
+/** "about 52 min", rounded to the nearest minute. */
+function approxLength(seconds: number): string {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  return minutes >= 60 ? `about ${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min` : `about ${minutes} min`;
+}
+
+function exactLength(seconds: number): string {
+  const whole = Math.round(seconds);
+  const h = Math.floor(whole / 3600);
+  const m = Math.floor((whole % 3600) / 60);
+  const sec = whole % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
+}
+
 export function mountSet(root: HTMLElement): () => void {
   let alive = true;
   let currentSet: OrpheusSet | null = null;
@@ -393,6 +407,9 @@ export function mountSet(root: HTMLElement): () => void {
     // a Mashup with a joined recording is as long as that recording, split at where each part starts
     const joined = joinedLengths(set.songs, set.medleys);
     const lengthOf = (song: (typeof set.songs)[number]): number => joined.get(song.id) ?? playLength(song);
+    // About how long the set runs. Exact on tap, because some files may not be the final ones.
+    const setSeconds = set.songs.reduce((sum, song) => sum + lengthOf(song), 0);
+    const setTime = setSeconds > 0 ? ` · <button type="button" class="set-time" id="set-time" data-approx="${approxLength(setSeconds)}" data-exact="${exactLength(setSeconds)}" aria-label="Tap for the exact set length">${approxLength(setSeconds)}</button>` : '';
     const boxes = set.songs
       .map((song) => {
         const key = songKey(song);
@@ -443,7 +460,7 @@ export function mountSet(root: HTMLElement): () => void {
         <div class="screen-head">
           <div>
             <h1>Goon 2027</h1>
-            <p class="muted small">${set.songs.length} song${set.songs.length === 1 ? '' : 's'}${offline ? ' · offline copy' : ''}</p>
+            <p class="muted small">${set.songs.length} song${set.songs.length === 1 ? '' : 's'}${setTime}${offline ? ' · offline copy' : ''}</p>
           </div>
           <div class="home-tools">
             ${set.songs.length ? `<button type="button" class="home-tool" id="guitar-toggle" aria-pressed="${isGuitarMode()}" aria-label="Guitar mode" title="Guitar mode">${icon(icons.guitar, 18)}</button>` : ''}
@@ -474,6 +491,12 @@ export function mountSet(root: HTMLElement): () => void {
           <a class="home-add" href="/add" data-nav>${icon(icons.plus, 16)} <span>Add a song</span></a>
         </details>
       </main>`;
+    const timeButton = root.querySelector<HTMLButtonElement>('#set-time');
+    timeButton?.addEventListener('click', () => {
+      const exact = timeButton.dataset.shown === 'exact';
+      timeButton.dataset.shown = exact ? 'approx' : 'exact';
+      timeButton.textContent = exact ? timeButton.dataset.approx ?? '' : timeButton.dataset.exact ?? '';
+    });
     bindRetry(root, async () => {
       const latest = await loadSet();
       if (!alive || latest.offline) return;
