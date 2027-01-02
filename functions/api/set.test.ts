@@ -64,7 +64,7 @@ describe('GET /api/set', () => {
     const readsAfterMiss = store.get.mock.calls.length;
     expect(readsAfterMiss).toBeGreaterThan(0);
     expect(first.headers.get('Cache-Control')).toBe('no-store');
-    expect([...entries.values()][0]?.headers.get('Cache-Control')).toBe('public, max-age=10');
+    expect([...entries.values()][0]?.headers.get('Cache-Control')).toBe('public, max-age=30');
 
     const second = await get(env, url);
     expect(await second.json()).toEqual(firstBody);
