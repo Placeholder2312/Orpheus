@@ -33,7 +33,7 @@ describe('singer lyric edits', () => {
   it('shows up in the set for everyone', async () => {
     const { env } = fakeEnv({ 'set.json': set });
     expect((await put(env, { id: 'a', text: 'one' })).status).toBe(200);
-    const response = await (onRequestGet as unknown as (c: unknown) => Promise<Response>)({ env });
+    const response = await (onRequestGet as unknown as (c: unknown) => Promise<Response>)({ env, request: new Request('https://x.test/api/set') });
     const body = (await response.json()) as { songs: { lyrics: string }[] };
     expect(body.songs[0].lyrics).toBe('one');
   });
