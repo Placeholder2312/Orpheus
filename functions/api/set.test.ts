@@ -138,6 +138,44 @@ describe('GET /api/set', () => {
     });
   });
 
+  it('reads only existing per-song optional records instead of probing every possible key', async () => {
+    const values: Record<string, string> = {
+      'set.json': JSON.stringify({ version: 3, accidentals: 'sharp', a4: 440, songs: [{ id: 's1' }, { id: 's2' }] }),
+      'community.json': '[]',
+      'shared/v1/chords/s1': JSON.stringify({ value: { text: 'G', tonic: 7 } }),
+      'analysis/s1/grid.json': JSON.stringify({ bpm: 120, start: 0 }),
+    };
+    const requested: string[] = [];
+    const listed: string[] = [];
+    const store = {
+      get: vi.fn(async (key: string | string[]) => {
+        if (Array.isArray(key)) {
+          requested.push(...key);
+          return new Map(key.filter((name) => values[name] !== undefined).map((name) => [name, values[name]]));
+        }
+        requested.push(key);
+        return values[key] ?? null;
+      }),
+      list: vi.fn(async ({ prefix }: { prefix: string }) => {
+        listed.push(prefix);
+        return { keys: Object.keys(values).filter((name) => name.startsWith(prefix)).map((name) => ({ name })), list_complete: true };
+      }),
+    };
+    const response = await get({ STORE: store } as unknown as Env);
+    expect(response.status).toBe(200);
+    const body = await response.json() as { chords: Record<string, { text: string }>; analysis: Record<string, { grid?: { bpm: number } }> };
+
+    expect(body.chords).toEqual({ s1: { text: 'G', tonic: 7 } });
+    expect(body.analysis).toEqual({ s1: { grid: { bpm: 120, start: 0 } } });
+    expect(listed).toEqual(expect.arrayContaining(['shared/v1', 'analysis/']));
+    expect(store.list).toHaveBeenCalledTimes(2);
+    expect(requested).not.toContain('shared/v1/chords/s2');
+    expect(requested).not.toContain('analysis/s2/grid.json');
+    expect(requested).not.toContain('analysis/s2/heard.json');
+    expect(requested.some((name) => name.startsWith('shared/v1/') && !values[name])).toBe(false);
+    expect(requested.some((name) => name.startsWith('analysis/') && !values[name])).toBe(false);
+  });
+
   it('serves a valid set and its valid auxiliary documents', async () => {
     const response = await get(fakeEnv({
       'set.json': STORED_SET,
