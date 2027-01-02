@@ -63,7 +63,7 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
   const muteHtml = dual
     ? `<div class="final-mutes">
         ${(['vocals', 'instruments'] as const)
-          .map((kind) => `<button type="button" class="btn" data-mute="${kind}" aria-pressed="true" aria-label="Mute ${TRACK_LABEL[kind]}">${TRACK_LABEL[kind]} on</button>`)
+          .map((kind) => `<button type="button" class="btn" data-mute="${kind}" aria-pressed="true" aria-label="Mute ${TRACK_LABEL[kind]}"><span class="mute-fill" aria-hidden="true"></span><span class="mute-text">${TRACK_LABEL[kind]} on</span></button>`)
           .join('')}
       </div>`
     : '';
@@ -109,7 +109,9 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
     const button = host.querySelector<HTMLButtonElement>(`[data-mute="${kind}"]`);
     if (!player || !button) return;
     const on = !player.muted;
-    button.textContent = `${TRACK_LABEL[kind]} ${on ? 'on' : 'off'}`;
+    const text = button.querySelector('.mute-text');
+    if (text) text.textContent = `${TRACK_LABEL[kind]} ${on ? 'on' : 'off'}`;
+    button.style.setProperty('--vol', String(on ? player.volume : 0));
     button.setAttribute('aria-pressed', String(on));
     button.setAttribute('aria-label', `${on ? 'Mute' : 'Unmute'} ${TRACK_LABEL[kind]}`);
   }
@@ -262,13 +264,58 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
     { signal },
   );
   host.querySelectorAll<HTMLButtonElement>('[data-mute]').forEach((button) => {
+    const kind = button.dataset.mute as TrackKind;
+    let startX = 0;
+    let dragging = false;
+    let pressed = false;
+    const setVolume = (clientX: number): void => {
+      const player = followerFor(kind);
+      if (!player) return;
+      const rect = button.getBoundingClientRect();
+      const level = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+      player.volume = level;
+      player.muted = level === 0;
+      paintMute(kind);
+    };
+    button.addEventListener(
+      'pointerdown',
+      (event) => {
+        pressed = true;
+        dragging = false;
+        startX = event.clientX;
+        button.setPointerCapture(event.pointerId);
+      },
+      { signal },
+    );
+    button.addEventListener(
+      'pointermove',
+      (event) => {
+        if (!pressed) return;
+        if (!dragging && Math.abs(event.clientX - startX) > 8) dragging = true;
+        if (dragging) setVolume(event.clientX);
+      },
+      { signal },
+    );
+    const end = (): void => {
+      pressed = false;
+    };
+    button.addEventListener('pointerup', end, { signal });
+    button.addEventListener('pointercancel', end, { signal });
     button.addEventListener(
       'click',
       () => {
-        const kind = button.dataset.mute as TrackKind;
+        if (dragging) {
+          dragging = false;
+          return;
+        }
         const player = followerFor(kind);
         if (!player) return;
-        player.muted = !player.muted;
+        if (player.muted || player.volume === 0) {
+          player.muted = false;
+          if (player.volume === 0) player.volume = 1;
+        } else {
+          player.muted = true;
+        }
         paintMute(kind);
       },
       { signal },
