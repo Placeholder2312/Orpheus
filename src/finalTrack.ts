@@ -14,7 +14,7 @@ type TrackKind = keyof typeof TRACK_LABEL;
 async function loadBlob(key: string): Promise<Blob> {
   const cached = await getCachedAudio(key);
   if (cached) return cached.blob();
-  const response = await fetch(audioUrl(key));
+  const response = await fetch(audioUrl(key), { signal: AbortSignal.timeout(120000) });
   if (!response.ok) throw new Error('Could not load audio.');
   return response.blob();
 }
@@ -423,6 +423,8 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
   }
 
   syncTime();
+  toggle.disabled = true;
+  status.textContent = 'Loading...';
   void (async () => {
     try {
       const keys = dual ? [masterKey, followerKey] : [masterKey];
@@ -433,6 +435,8 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
       if (follower && blobUrls[1]) follower.src = blobUrls[1];
       paintMute('vocals');
       paintMute('instruments');
+      toggle.disabled = false;
+      if (status.textContent === 'Loading...') status.textContent = '';
     } catch {
       if (!disposed) showError();
     }
