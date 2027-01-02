@@ -5137,7 +5137,7 @@ body:has(.float-player.on) .page {
   min-width: 0;
 }
 .gap-row .mashup-link.break-btn.on {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 .gap-row .break-label {
@@ -5788,4 +5788,13 @@ label,
 
 .tab-gap {
   height: 8px;
+}
+
+/* the row after the last song holds only its Break */
+.link-row.end-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: auto;
+  gap: 6px;
 }

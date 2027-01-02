@@ -349,7 +349,7 @@ export function mountPerform(root: HTMLElement): () => void {
         stops.set(
           item,
           mountTrim(host, song.title || 'this song', readCrop(song), () => fetchAudioBytes(key), (crop) => {
-            writeCrop(song.id, crop);
+            void writeCrop(song.id, crop);
             badge(item, song);
             const meta = document.getElementById('ready-meta');
             if (meta) meta.textContent = `${songs().length} song${songs().length === 1 ? '' : 's'} · ${formatTime(total())}. The songs play one after another, in this order.`;

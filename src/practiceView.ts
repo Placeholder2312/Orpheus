@@ -517,9 +517,10 @@ export function mountPractice(root: HTMLElement, rawId: string): () => void {
 
     // leaving the app must not leave the mic on
     const onHidden = (): void => {
-      if (document.visibilityState === 'hidden' && (busy === 'mic' || busy === 'tone')) {
+      // whole-song practice too: its mic is open while the song plays; Play carries on from the same place
+      if (document.visibilityState === 'hidden' && (busy === 'mic' || busy === 'tone' || busy === 'song')) {
         quiet();
-        show();
+        if (main.disabled === false) show();
       }
     };
     document.addEventListener('visibilitychange', onHidden);

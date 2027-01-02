@@ -255,7 +255,8 @@ export function barAt(grid: Grid, meter: number, time: number): { bar: number; a
       if (bars[mid] <= time) lo = mid;
       else hi = mid - 1;
     }
-    const length = (bars[lo + 1] ?? bars[lo]) - bars[lo] || bars[lo] - (bars[lo - 1] ?? 0) || 2;
+    // the last bar is as long as the one before it; with only one bar start the tempo says how long it is
+    const length = (bars[lo + 1] ?? bars[lo]) - bars[lo] || (lo > 0 ? bars[lo] - bars[lo - 1] : (meter * 60) / grid.bpm) || 2;
     return { bar: lo, at: Math.min(1, (time - bars[lo]) / length) };
   }
   const count = ((time - grid.start) * grid.bpm) / 60 / meter;

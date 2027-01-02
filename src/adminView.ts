@@ -391,15 +391,24 @@ export function mountAdmin(root: HTMLElement): () => void {
   let renamingReference: string | null = null;
   let renamingText = "";
   const uploadTokens = new Map<string, number>();
+  /** Stops the request itself, so a cancelled upload does not carry on and leave an unused file behind. */
+  const uploadStops = new Map<string, AbortController>();
   let uploadSerial = 0;
   const beginUpload = (slot: string): number => {
     const token = ++uploadSerial;
     uploadTokens.set(slot, token);
+    uploadStops.get(slot)?.abort();
+    uploadStops.set(slot, new AbortController());
     return token;
   };
   const isCurrentUpload = (slot: string, token: number): boolean =>
     uploadTokens.get(slot) === token;
   const cancelUploads = (slot?: string): void => {
+    for (const [name, stop] of uploadStops) {
+      if (slot && name !== slot) continue;
+      stop.abort();
+      uploadStops.delete(name);
+    }
     if (slot) uploadTokens.delete(slot);
     else uploadTokens.clear();
   };
@@ -1183,6 +1192,12 @@ export function mountAdmin(root: HTMLElement): () => void {
       `<button type="button" class="mashup-link insert-btn" data-action="insert" data-gap="${gap}" aria-label="Add a song here" ${busy ? "disabled" : ""}>${icon(icons.plus, 16)}<span>Song</span></button>`;
     let number = 0;
     let out = blocks.length ? `<li class="link-row gap-row">${insertButton(0)}</li>` : "";
+    const breakButton = (block: Block, index: number): string =>
+      `<button type="button" class="mashup-link break-btn${block.break ? " on" : ""}" data-action="break-block" data-index="${index}" aria-pressed="${block.break}" aria-label="${block.break ? "Break here. Tap to remove" : "Add a break here"}" ${busy ? "disabled" : ""}>${icon(icons.pause, 16)}<span>Break</span></button>`;
+    const breakName = (block: Block): string =>
+      block.break
+        ? `<input class="break-label" data-break-label="${esc(block.songs[block.songs.length - 1].id)}" maxlength="20" placeholder="Break" value="${esc(block.breakLabel ?? "")}" aria-label="Break name, for example Interval" ${busy ? "disabled" : ""} />`
+        : "";
     blocks.forEach((block, b) => {
       const start = number + 1;
       const rows = block.songs.map((song) => renderSongItem(song, number++, current, handleHtml(song))).join("");
@@ -1191,9 +1206,11 @@ export function mountAdmin(root: HTMLElement): () => void {
         ? `<li class="block mashup-block" data-block="${b}"><div class="mashup-head">${icon(icons.link, 16)}<span>Mashup · ${start}–${end}</span></div><ul class="member-list">${rows}</ul><div class="mashup-foot"><button type="button" class="btn small-btn" data-action="add-member" data-id="${esc(block.songs[block.songs.length - 1].id)}" ${busy ? "disabled" : ""}>${icon(icons.plus, 16)} <span>Add song</span></button><button type="button" class="btn small-btn" data-action="recording">${icon(icons.volume, 16)} <span>Recording</span></button></div></li>`
         : `<li class="block" data-block="${b}"><ul class="member-list">${rows}</ul></li>`;
       if (b < blocks.length - 1) {
-        const last = block.songs[block.songs.length - 1];
         const next = blocks[b + 1].songs[0].title || "Untitled";
-        out += `<li class="link-row gap-row${block.break ? " has-break" : ""}"><button type="button" class="mashup-link gap-toggle" data-action="gap-toggle" aria-expanded="false" aria-label="Song, Join or Break here" ${busy ? "disabled" : ""}>${icon(icons.plus, 18)}</button><span class="gap-actions">${insertButton(b + 1)}<button type="button" class="mashup-link" data-action="link-blocks" data-index="${b}" aria-label="Make a Mashup with ${esc(next)}" ${busy ? "disabled" : ""}>${icon(icons.link, 16)}<span>Join</span></button><button type="button" class="mashup-link break-btn${block.break ? " on" : ""}" data-action="break-block" data-index="${b}" aria-pressed="${block.break}" aria-label="${block.break ? "Break here. Tap to remove" : "Add a break here"}" ${busy ? "disabled" : ""}>${icon(icons.pause, 16)}<span>Break</span></button></span>${block.break ? `<input class="break-label" data-break-label="${esc(last.id)}" maxlength="20" placeholder="Break" value="${esc(block.breakLabel ?? "")}" aria-label="Break name, for example Interval" ${busy ? "disabled" : ""} />` : ""}</li>`;
+        out += `<li class="link-row gap-row${block.break ? " has-break" : ""}"><button type="button" class="mashup-link gap-toggle" data-action="gap-toggle" aria-expanded="false" aria-label="Song, Join or Break here" ${busy ? "disabled" : ""}>${icon(icons.plus, 18)}</button><span class="gap-actions">${insertButton(b + 1)}<button type="button" class="mashup-link" data-action="link-blocks" data-index="${b}" aria-label="Make a Mashup with ${esc(next)}" ${busy ? "disabled" : ""}>${icon(icons.link, 16)}<span>Join</span></button>${breakButton(block, b)}</span>${breakName(block)}</li>`;
+      } else {
+        // after the last block there is only the Break: "Add song" is what adds to the end
+        out += `<li class="link-row gap-row end-row${block.break ? " has-break" : ""}">${breakButton(block, b)}${breakName(block)}</li>`;
       }
     });
     return out;
@@ -2426,7 +2443,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         const label = document.getElementById(`upload-${safe}-label`);
         if (bar) bar.style.width = `${Math.round(fraction * 100)}%`;
         if (label) label.textContent = state.message;
-      });
+      }, uploadStops.get(slot)?.signal);
       if (!alive || !currentToken() || editing !== draft) return;
       if (readsDuration) {
         const state = target.state;
