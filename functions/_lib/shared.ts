@@ -115,7 +115,49 @@ export async function getMany(env: Env, names: readonly string[]): Promise<Map<s
 
 type StoredRecord<T> = { value: T } | { deleted: true };
 
-async function readSharedRecords<T>(env: Env, collection: string, strict: boolean, onlyIds?: readonly string[]): Promise<Record<string, StoredRecord<T>>> {
+export interface SharedRecordKeySnapshot {
+  readonly shared: ReadonlySet<string>;
+  readonly analysis: ReadonlySet<string>;
+}
+
+async function listKeyNames(env: Env, prefix: string): Promise<Set<string>> {
+  const names = new Set<string>();
+  let cursor: string | undefined;
+  try {
+    do {
+      const page = await env.STORE.list({ prefix, limit: 1000, ...(cursor ? { cursor } : {}) });
+      for (const key of page.keys) {
+        if (typeof key.name === 'string' && key.name.startsWith(prefix)) names.add(key.name);
+      }
+      if (page.list_complete) break;
+      if (!page.cursor || page.cursor === cursor) throw new StorageReadError(prefix);
+      cursor = page.cursor;
+    } while (cursor);
+  } catch (error) {
+    throw error instanceof StorageReadError ? error : new StorageReadError(prefix);
+  }
+  return names;
+}
+
+/**
+ * One request-local inventory of optional record keys. Listing key names first lets the set endpoint
+ * fetch only records that exist, instead of billing a KV read for every absent song/field combination.
+ */
+export async function readSharedRecordKeySnapshot(env: Env): Promise<SharedRecordKeySnapshot> {
+  const [shared, analysis] = await Promise.all([
+    listKeyNames(env, `${SHARED_RECORD_PREFIX}/`),
+    listKeyNames(env, ANALYSIS_PREFIX),
+  ]);
+  return { shared, analysis };
+}
+
+async function readSharedRecords<T>(
+  env: Env,
+  collection: string,
+  strict: boolean,
+  onlyIds?: readonly string[],
+  snapshot?: SharedRecordKeySnapshot,
+): Promise<Record<string, StoredRecord<T>>> {
   const prefix = sharedRecordPrefix(collection);
   const records: Record<string, StoredRecord<T>> = {};
   let cursor: string | undefined;
@@ -134,6 +176,35 @@ async function readSharedRecords<T>(env: Env, collection: string, strict: boolea
     if (strict) throw new StorageReadError(name);
     return null;
   };
+  if (snapshot) {
+    try {
+      const entries: { name: string; id: string }[] = [];
+      if (onlyIds) {
+        for (const id of new Set(onlyIds)) {
+          const name = sharedRecordKey(collection, id);
+          if (snapshot.shared.has(name)) entries.push({ name, id });
+        }
+      } else {
+        for (const name of snapshot.shared) {
+          if (!name.startsWith(prefix)) continue;
+          let id: string;
+          try {
+            id = decodeURIComponent(name.slice(prefix.length));
+          } catch {
+            if (strict) throw new StorageReadError(name);
+            continue;
+          }
+          entries.push({ name, id });
+        }
+      }
+      const raws = await getMany(env, entries.map(({ name }) => name));
+      const found = await Promise.all(entries.map(({ name, id }) => readOne(name, id, raws.get(name) ?? null)));
+      for (const item of found) if (item) records[item[0]] = item[1];
+    } catch (error) {
+      if (strict) throw error instanceof StorageReadError ? error : new StorageReadError(prefix);
+    }
+    return records;
+  }
   try {
     if (onlyIds) {
       const ids = [...new Set(onlyIds)];
