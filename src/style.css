@@ -2814,7 +2814,7 @@ textarea {
   padding: 4px 0 0;
 }
 .link-row:has(.break-label)::before {
-  top: 19px;
+  top: 22px;
 }
 .break-mark > span {
   padding: 8px 4px;
@@ -5105,12 +5105,12 @@ body:has(.float-player.on) .page {
   margin-top: 6px;
 }
 
-/* Setlist gaps: one labelled row on a hairline, always in the same order: Song, Join, Break. */
+/* Setlist gaps: a quiet row on a hairline, always in the same order: Song, Join, Break. */
 .gap-row {
   position: relative;
   justify-content: center;
-  gap: 6px;
-  height: 52px;
+  gap: 2px;
+  height: 44px;
 }
 .gap-row::before {
   display: block;
@@ -5119,30 +5119,35 @@ body:has(.float-player.on) .page {
   left: 0;
   right: 0;
   top: 50%;
-  border-top: 1px dashed var(--border);
+  border-top: 1px solid var(--border);
 }
 .gap-row.has-break::before {
-  border-top: 2px solid var(--accent);
+  border-top-color: var(--accent);
 }
 .gap-row .mashup-link {
   z-index: 1;
   min-height: 40px;
-  padding: 0 14px;
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  color: var(--text);
+  padding: 0 10px;
+  background: var(--panel);
+  border: 0;
+  border-radius: 10px;
+  color: var(--muted);
 }
 .gap-row .insert-btn {
   min-width: 0;
-  color: var(--text);
 }
 .gap-row .mashup-link.break-btn.on {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
+  color: var(--accent);
+  font-weight: 600;
 }
 .gap-row .break-label {
-  margin-top: 0;
+  width: min(100%, 220px);
+  min-height: 40px;
+  margin: 0 auto 8px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  font-size: 14px;
+  font-weight: 500;
 }
 .mashup-foot {
   margin: 6px 14px 0;
