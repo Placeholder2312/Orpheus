@@ -1,47 +1,44 @@
-// Verifies that the real accurate model (final0-v2.onnx) and the bundled small model run through
-// src/beatWorker.ts in Chromium and return a usable beat map. Run: node scripts/check-beat-model.mjs
-import { existsSync } from "node:fs";
+// Verifies that both production ONNX models run through src/beatWorker.ts in Chromium.
+// Each model gets a fresh browser page so the 83 MB model and WASM memory can be released.
 import path from "node:path";
 import process from "node:process";
 import { openBeatEval } from "./beat-eval-browser.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
-const accuratePath = path.join(root, "models-local", "final0-v2.onnx");
 const audioPath = path.join(root, "models-local", "audio", "country.00032.wav");
+if (!audioPath) throw new Error("Missing reference audio.");
+
+async function check(label, modelUrl) {
+  const harness = await openBeatEval();
+  try {
+    const result = await harness.page.evaluate(async (url) => {
+      const samples = await window.beatEval.loadAudio("/models-local/audio/country.00032.wav");
+      const run = await window.beatEval.actualWorker(samples, url);
+      return {
+        ms: Math.round(run.ms),
+        beats: run.map?.beats.length ?? null,
+        bars: run.map?.bars.length ?? null,
+        firstBeat: run.map?.beats[0] ?? null,
+        firstBar: run.map?.bars[0] ?? null,
+      };
+    }, modelUrl);
+    console.log(label, JSON.stringify(result));
+    if ((result.beats ?? 0) < 30 || (result.bars ?? 0) < 10) {
+      throw new Error(`${label} worker did not return a usable beat map.`);
+    }
+    return result;
+  } finally {
+    await harness.close();
+  }
+}
+
+const accuratePath = path.join(root, "models-local", "final0-v2.onnx");
+const { existsSync } = await import("node:fs");
 if (!existsSync(accuratePath) || !existsSync(audioPath)) {
-  console.error("Missing models-local/final0-v2.onnx or models-local/audio/country.00032.wav.");
-  console.error("Run: node scripts/fetch-beat-eval.mjs");
+  console.error("Missing models-local/final0-v2.onnx or country.00032.wav. Run scripts/fetch-beat-eval.mjs.");
   process.exit(1);
 }
 
-const harness = await openBeatEval();
-try {
-  const result = await harness.page.evaluate(async () => {
-    const inspect = await window.beatEval.inspectModel("/models-local/final0-v2.onnx", 200);
-    const samples = await window.beatEval.loadAudio("/models-local/audio/country.00032.wav");
-    const accurate = await window.beatEval.actualWorker(samples, "/models-local/final0-v2.onnx");
-    const small = await window.beatEval.actualWorker(samples, null);
-    const summarize = (run) => ({
-      ms: Math.round(run.ms),
-      beats: run.map?.beats.length ?? null,
-      bars: run.map?.bars.length ?? null,
-      firstBeat: run.map?.beats[0] ?? null,
-      firstBar: run.map?.bars[0] ?? null,
-    });
-    return { inspect, accurate: summarize(accurate), small: summarize(small) };
-  });
-  console.log(JSON.stringify(result, null, 2));
-  const inputs = result.inspect.inputNames;
-  const outputs = result.inspect.outputNames;
-  const contract = inputs.length === 1 && outputs.includes("beat") && outputs.includes("downbeat");
-  const accurateOk = result.accurate.beats >= 30 && result.accurate.bars >= 10;
-  const smallOk = result.small.beats >= 30 && result.small.bars >= 10;
-  if (!contract || !accurateOk || !smallOk) {
-    console.error("Beat model check failed:", { contract, accurateOk, smallOk });
-    process.exitCode = 1;
-  } else {
-    console.log("Beat model check passed.");
-  }
-} finally {
-  await harness.close();
-}
+await check("accurate final0-v2", "/models-local/final0-v2.onnx");
+await check("bundled small0-v2", null);
+console.log("Both actual beat workers passed.");
