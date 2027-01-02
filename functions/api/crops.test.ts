@@ -8,7 +8,7 @@ function fakeEnv() {
 }
 const run = (fn: unknown, context: unknown) => (fn as (c: unknown) => Promise<Response>)(context);
 const put = (env: never, body: unknown) => run(onRequestPut, { env, request: new Request('https://x.test/api/crops', { method: 'PUT', headers: { Origin: 'https://x.test' }, body: JSON.stringify(body) }) });
-const crops = async (env: never) => ((await (await run(onRequestGet, { env })).json()) as { crops: unknown }).crops;
+const crops = async (env: never) => ((await (await run(onRequestGet, { env, request: new Request('https://x.test/api/set') })).json()) as { crops: unknown }).crops;
 
 describe('crops', () => {
   it('keeps where a song starts and stops for everyone, and null puts it back', async () => {
