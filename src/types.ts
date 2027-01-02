@@ -47,6 +47,22 @@ export interface Medley {
   };
 }
 
+/** One part of the final track: a song or a break, starting at `start` seconds. */
+export interface FinalSection {
+  id: string;
+  kind: 'song' | 'break';
+  songId?: string;
+  label?: string;
+  start: number;
+}
+
+/** One long MP3 for the end of the set, with where each song and break starts in it. */
+export interface FinalTrack {
+  audio: string;
+  duration: number;
+  sections: FinalSection[];
+}
+
 /** Guitar chords for one song, and the key (0-11) they were typed in. */
 export interface ChordSheet {
   text: string;

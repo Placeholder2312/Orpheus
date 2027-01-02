@@ -50,5 +50,15 @@ export async function usedAudio(env: Env): Promise<Set<string>> {
   for (const reference of await readReferences(env)) {
     for (const track of reference.tracks) if (track.key) used.add(track.key);
   }
+  // The final track keeps its MP3 until the trainer removes the record.
+  try {
+    const raw = await env.STORE.get('final.json');
+    if (raw) {
+      const parsed = JSON.parse(raw) as { audio?: unknown } | null;
+      if (parsed && typeof parsed.audio === 'string' && parsed.audio) used.add(parsed.audio);
+    }
+  } catch {
+    // an unreadable final track record names no file
+  }
   return used;
 }

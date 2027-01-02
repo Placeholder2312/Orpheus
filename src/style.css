@@ -5318,3 +5318,29 @@ label,
   font: inherit;
   opacity: 0.8;
 }
+
+/* Final track screen */
+.final-row {
+  cursor: pointer;
+  align-items: center;
+  min-height: 44px;
+}
+
+.final-row.is-current {
+  background: var(--panel);
+  border-top-color: var(--accent);
+}
+
+.final-controls {
+  display: grid;
+  gap: 8px;
+}
+
+.final-controls input[type='range'] {
+  width: 100%;
+  min-height: 40px;
+}
+
+.final-bar .notice:empty {
+  display: none;
+}

@@ -28,4 +28,15 @@ describe('joined recordings', () => {
     const env = { STORE: { get: async (k: string) => data[k] ?? null, list: async ({ prefix }: { prefix: string }) => ({ keys: Object.keys(data).filter((key) => key.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) } };
     expect(await usedAudio(env as never)).toContain('audio/joined.mp3');
   });
+
+  it('keeps the final track MP3 in use, including when the record is missing', async () => {
+    const data: Record<string, string> = {
+      'set.json': JSON.stringify({ version: 1, songs: [] }),
+      'final.json': JSON.stringify({ audio: 'audio/final.mp3', duration: 100, sections: [{ id: 'a', kind: 'song', songId: 'x', start: 0 }] }),
+    };
+    const env = { STORE: { get: async (k: string) => data[k] ?? null, list: async ({ prefix }: { prefix: string }) => ({ keys: Object.keys(data).filter((key) => key.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) } };
+    expect(await usedAudio(env as never)).toContain('audio/final.mp3');
+    delete data['final.json'];
+    expect(await usedAudio(env as never)).not.toContain('audio/final.mp3');
+  });
 });

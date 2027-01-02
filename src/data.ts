@@ -1,6 +1,6 @@
 import { chainFor, medleyId } from './medley';
 import { replaceCrops } from './crop';
-import type { ChordSheet, Accidentals, Medley, OrpheusSet, ReferenceSong, Song } from './types';
+import type { ChordSheet, Accidentals, FinalSection, FinalTrack, Medley, OrpheusSet, ReferenceSong, Song } from './types';
 import { parseReferences } from './referenceModel';
 import type { KeyMode } from './key';
 
@@ -164,6 +164,115 @@ export async function saveMedley(
   const saved = readSavedSet();
   if (saved) saveSavedSet({ ...saved, medleys: { ...saved.medleys, [id]: medley } });
   return medley;
+}
+
+/** Checks a final track record from the server or the offline copy. */
+export function normalizeFinalTrack(raw: unknown): FinalTrack | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  if (typeof value.audio !== 'string' || !value.audio) return null;
+  const duration = Number(value.duration);
+  if (!Number.isFinite(duration) || duration <= 0) return null;
+  if (!Array.isArray(value.sections) || !value.sections.length || value.sections.length > 40) return null;
+  const sections: FinalSection[] = [];
+  const ids = new Set<string>();
+  let previous = -1;
+  for (const item of value.sections as unknown[]) {
+    if (!item || typeof item !== 'object') return null;
+    const section = item as Record<string, unknown>;
+    if (typeof section.id !== 'string' || !section.id || ids.has(section.id)) return null;
+    ids.add(section.id);
+    if (section.kind !== 'song' && section.kind !== 'break') return null;
+    const start = section.start;
+    if (typeof start !== 'number' || !Number.isFinite(start) || start < 0 || start >= duration) return null;
+    if (previous < 0 ? start !== 0 : !(start > previous)) return null;
+    previous = start;
+    const out: FinalSection = { id: section.id, kind: section.kind, start };
+    if (section.kind === 'song') {
+      if (typeof section.songId !== 'string' || !section.songId) return null;
+      out.songId = section.songId;
+    }
+    if (typeof section.label === 'string' && section.label) out.label = section.label.slice(0, 30);
+    sections.push(out);
+  }
+  return { audio: value.audio, duration, sections };
+}
+
+const FINAL_CACHE_KEY = 'orpheus.final.v1';
+
+/** Last final track fetched, used when the perform page is opened offline. */
+export function readCachedFinalTrack(): FinalTrack | null {
+  try {
+    const raw = localStorage.getItem(FINAL_CACHE_KEY);
+    return raw ? normalizeFinalTrack(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedFinalTrack(final: FinalTrack | null): void {
+  try {
+    if (final) localStorage.setItem(FINAL_CACHE_KEY, JSON.stringify(final));
+    else localStorage.removeItem(FINAL_CACHE_KEY);
+  } catch {
+    // offline copy is optional
+  }
+}
+
+/** Reads the final track from the server and keeps a copy for offline use. */
+export async function fetchFinalTrack(): Promise<FinalTrack | null> {
+  if (!navigator.onLine) throw new AppError('F-OFFLINE', 'You need to be online to load the final track.');
+  let response: Response;
+  try {
+    response = await fetch('/api/final', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+  } catch {
+    throw new AppError('F-NET', 'Could not reach the server.');
+  }
+  const body = (await response.json().catch(() => ({}))) as { final?: unknown; error?: unknown };
+  if (!response.ok) {
+    throw new AppError(`F-${response.status}`, typeof body.error === 'string' ? body.error : 'Could not load the final track.');
+  }
+  if (body.final === null || body.final === undefined) {
+    saveCachedFinalTrack(null);
+    return null;
+  }
+  const final = normalizeFinalTrack(body.final);
+  if (!final) throw new AppError('F-DATA', 'Stored final track is unavailable or invalid.');
+  saveCachedFinalTrack(final);
+  return final;
+}
+
+/** Final track for a page, falling back to the saved copy when offline. */
+export async function loadFinalTrack(): Promise<{ final: FinalTrack | null; offline: boolean }> {
+  try {
+    return { final: await fetchFinalTrack(), offline: false };
+  } catch {
+    return { final: readCachedFinalTrack(), offline: true };
+  }
+}
+
+/** Saves or removes the final track (needs the admin password). */
+export async function saveFinalTrack(final: FinalTrack | null, password: string): Promise<FinalTrack | null> {
+  if (!navigator.onLine) throw new AppError('F-OFFLINE', 'You need to be online to save.');
+  let response: Response;
+  try {
+    response = await fetch('/api/final', {
+      method: final ? 'PUT' : 'DELETE',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${password}` },
+      body: final ? JSON.stringify({ final }) : undefined,
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw new AppError('F-NET', 'Could not reach the server. Your changes were not saved.');
+  }
+  const body = (await response.json().catch(() => ({}))) as { error?: unknown; final?: unknown };
+  if (!response.ok) {
+    throw new AppError(`F-${response.status}`, typeof body.error === 'string' ? body.error : 'Could not save.');
+  }
+  const saved = final ? normalizeFinalTrack(body.final) : null;
+  if (final && !saved) throw new AppError('F-DATA', 'The server sent back an invalid final track.');
+  saveCachedFinalTrack(saved);
+  return saved;
 }
 
 /** The main set followed by the songs singers added. */
