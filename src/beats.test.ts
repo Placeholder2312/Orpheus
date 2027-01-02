@@ -105,6 +105,7 @@ describe('model grid', () => {
 describe('following', () => {
   const grid = { bpm: 120, start: 10 };
   it('says nothing before bar 1', () => expect(barAt(grid, 4, 9)).toBeNull());
+  it('times a lone bar start from the tempo, not from where it starts', () => expect(barAt({ bpm: 120, start: 30, bars: [30] }, 4, 31)).toEqual({ bar: 0, at: 0.5 }));
   it('counts bars from the start', () => {
     expect(barAt(grid, 4, 10)).toEqual({ bar: 0, at: 0 });
     expect(barAt(grid, 4, 13)).toEqual({ bar: 1, at: 0.5 });

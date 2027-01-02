@@ -90,3 +90,13 @@ describe('joined recordings', () => {
     for (const next of [separateSong(songs, 'b'), removeSong(songs, 'c'), linkBlocks(songs, 1), insertSong(songs, song('x'), 'b', true)]) expect(lostRecordings(songs, next, medleys)).toEqual([['b', 'c']]);
   });
 });
+
+describe('a Break after the last block', () => {
+  const plain = (id: string, transition = false) => ({ id, transition }) as never as Parameters<typeof setBreak>[0][number];
+  it('goes on the last song, or the whole last Mashup, and stays last when blocks move', () => {
+    const songs = setBreak([plain('a'), plain('b', true), plain('c')], 1, true, 'End');
+    expect([songs[2].breakAfter, songs[2].breakLabel]).toEqual([true, 'End']);
+    expect(moveBlock(songs, 1, 0).map((song) => [song.id, !!song.breakAfter])).toEqual([['b', false], ['c', false], ['a', true]]);
+    expect(setBreak(songs, 1, false).some((song) => song.breakAfter)).toBe(false);
+  });
+});
