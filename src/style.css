@@ -5806,3 +5806,54 @@ label,
   height: auto;
   gap: 6px;
 }
+
+/* Final track panel (Admin) */
+.final-panel .mashup-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.final-panel .mark-row {
+  margin-bottom: 14px;
+}
+
+.final-panel .mark-row:last-child {
+  margin-bottom: 0;
+}
+
+.final-panel .file-btn {
+  grid-column: 1 / -1;
+}
+
+.final-panel [data-track] .mark-head strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.final-panel audio {
+  width: 100%;
+}
+
+.final-panel .mark-head strong {
+  font-weight: 600;
+}
+
+.final-panel .mark-head span {
+  color: var(--muted);
+}
+
+.final-panel .mark-row:not([data-track]) .mark-head span {
+  color: var(--text);
+}
+
+.final-panel .editor-step + .muted {
+  margin: 12px 0 14px;
+}
+
+.final-panel .mashup-body > div:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 4px;
+}

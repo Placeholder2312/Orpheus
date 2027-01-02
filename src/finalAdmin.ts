@@ -68,7 +68,7 @@ function probeDuration(file: File): Promise<number> {
 
 export function createFinalPanel(password: () => string): FinalPanel {
   const element = document.createElement('details');
-  element.className = 'card fold mashup-section';
+  element.className = 'card fold mashup-section final-panel';
   element.hidden = true;
   const heading = document.createElement('summary');
   heading.innerHTML = '<h2>Final track</h2>';
