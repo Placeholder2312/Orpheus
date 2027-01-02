@@ -5356,9 +5356,42 @@ label,
 }
 
 .final-lyrics {
-  max-height: 38dvh;
+  flex: 0 0 auto;
+  height: 52dvh;
+  min-height: 220px;
+  max-height: 760px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+}
+
+@media (min-width: 700px), (orientation: landscape) {
+  .final-lyrics {
+    height: 64dvh;
+    min-height: 240px;
+  }
+}
+
+/* Perform choice screen */
+.stage-choice {
+  min-height: 100dvh;
+  max-width: 560px;
+  margin: 0 auto;
+  padding-bottom: 32px;
+}
+
+.stage-choice-main {
+  display: grid;
+  gap: 14px;
+  margin: auto 0;
+}
+
+.stage-choice-main .play-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 88px;
+  font-size: 22px;
 }
 
 .final-lyrics-song + .final-lyrics-song {

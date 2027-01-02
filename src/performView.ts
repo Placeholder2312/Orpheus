@@ -74,7 +74,7 @@ function writeSettings(settings: Settings): void {
   }
 }
 
-type Phase = 'loading' | 'ready' | 'live' | 'interlude' | 'done';
+type Phase = 'loading' | 'choice' | 'ready' | 'live' | 'interlude' | 'done';
 
 /** The final performance: every song in the set, one after another, on one calm screen. */
 const FADE = 0.8;
@@ -274,8 +274,7 @@ export function mountPerform(root: HTMLElement): () => void {
       <div class="stage-mix">${volumeRow('vocals', settings.vocals)}</div>
       <ol class="stage-list">${rows}</ol>
       <p class="muted small" id="stage-saved"></p>
-      <button type="button" class="primary play-btn" id="begin">${icon(icons.play, 22)} <span>${finalTrack ? 'Individual songs' : 'Begin the show'}</span></button>
-      ${finalTrack ? `<button type="button" class="primary play-btn" id="begin-final">${icon(icons.music, 22)} <span>Final track</span></button>` : ''}
+      <button type="button" class="primary play-btn" id="begin">${icon(icons.play, 22)} <span>Begin the show</span></button>
       <details class="stage-trim">
         <summary>Advanced: trim songs</summary>
         <p class="muted small">Choose where each song starts and stops in the show. The recording itself is not changed.</p>
@@ -363,14 +362,6 @@ export function mountPerform(root: HTMLElement): () => void {
       showStartedAt = Date.now();
       wake.set(true);
       startSong(0);
-    });
-    document.getElementById('begin-final')?.addEventListener('click', () => {
-      if (!finalTrack || !set || !alive) return;
-      finalCleanup?.();
-      finalCleanup = mountFinalTrack(root, finalTrack, set, () => {
-        finalCleanup = null;
-        if (alive) void renderReady();
-      });
     });
     paintRibbon(0);
     void checkSaved();
@@ -948,12 +939,27 @@ export function mountPerform(root: HTMLElement): () => void {
 
   // ---------- start ----------
 
-  async function start(): Promise<void> {
+  function renderChoice(notice = ''): void {
+    phase = 'choice';
+    root.innerHTML = `<main class="page stage stage-sing stage-choice">
+      <a class="stage-back" href="/" data-nav>${icon(icons.back, 18)}<span>Back to set</span></a>
+      <div class="stage-choice-main">
+        <h1 class="stage-h1">Performance</h1>
+        <p class="muted">Choose how to play the set.</p>
+        ${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ''}
+        <button type="button" class="primary play-btn" data-choice="songs">${icon(icons.set, 26)}<span>Individual songs</span></button>
+        <button type="button" class="primary play-btn" data-choice="final">${icon(icons.music, 26)}<span>Final track</span></button>
+      </div>
+    </main>`;
+    root.querySelector('[data-choice="songs"]')?.addEventListener('click', () => void startIndividual());
+    root.querySelector('[data-choice="final"]')?.addEventListener('click', () => void startFinal());
+  }
+
+  async function startIndividual(): Promise<void> {
     root.innerHTML = '<main class="page stage"><p class="muted">Getting the set ready...</p></main>';
-    const [result, finalResult] = await Promise.all([loadSetFast(), loadFinalTrack()]);
+    const result = await loadSetFast();
     if (!alive) return;
     set = result.set;
-    finalTrack = finalResult.final;
     // beats worked out elsewhere (the admin's "Process songs") are used here too
     for (const id of Object.keys(set.analysis ?? {})) seedAnalysis(set, id);
     plan = buildPerformPlan(set);
@@ -964,7 +970,24 @@ export function mountPerform(root: HTMLElement): () => void {
     void renderReady();
   }
 
-  void start();
+  async function startFinal(): Promise<void> {
+    root.innerHTML = '<main class="page stage"><p class="muted">Getting the final track ready...</p></main>';
+    const [result, finalResult] = await Promise.all([loadSetFast(), loadFinalTrack()]);
+    if (!alive) return;
+    set = result.set;
+    finalTrack = finalResult.final;
+    if (!finalTrack) {
+      renderChoice('No final track saved yet.');
+      return;
+    }
+    finalCleanup?.();
+    finalCleanup = mountFinalTrack(root, finalTrack, set, () => {
+      finalCleanup = null;
+      if (alive) renderChoice();
+    });
+  }
+
+  renderChoice();
   const removeKeys = onKeys({
     Space: () => {
       if (phase === 'live') void togglePlay();
