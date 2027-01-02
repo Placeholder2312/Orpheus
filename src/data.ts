@@ -619,10 +619,14 @@ export function uploadMp3(
   file: File,
   password: string,
   onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
 ): Promise<{ key: string }> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new AppError('U-STOP', 'Upload cancelled.'));
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/admin/upload');
+    signal?.addEventListener('abort', () => xhr.abort(), { once: true });
+    xhr.onabort = () => reject(new AppError('U-STOP', 'Upload cancelled.'));
     xhr.setRequestHeader('Authorization', `Bearer ${password}`);
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) {

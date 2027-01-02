@@ -391,15 +391,24 @@ export function mountAdmin(root: HTMLElement): () => void {
   let renamingReference: string | null = null;
   let renamingText = "";
   const uploadTokens = new Map<string, number>();
+  /** Stops the request itself, so a cancelled upload does not carry on and leave an unused file behind. */
+  const uploadStops = new Map<string, AbortController>();
   let uploadSerial = 0;
   const beginUpload = (slot: string): number => {
     const token = ++uploadSerial;
     uploadTokens.set(slot, token);
+    uploadStops.get(slot)?.abort();
+    uploadStops.set(slot, new AbortController());
     return token;
   };
   const isCurrentUpload = (slot: string, token: number): boolean =>
     uploadTokens.get(slot) === token;
   const cancelUploads = (slot?: string): void => {
+    for (const [name, stop] of uploadStops) {
+      if (slot && name !== slot) continue;
+      stop.abort();
+      uploadStops.delete(name);
+    }
     if (slot) uploadTokens.delete(slot);
     else uploadTokens.clear();
   };
@@ -2434,7 +2443,7 @@ export function mountAdmin(root: HTMLElement): () => void {
         const label = document.getElementById(`upload-${safe}-label`);
         if (bar) bar.style.width = `${Math.round(fraction * 100)}%`;
         if (label) label.textContent = state.message;
-      });
+      }, uploadStops.get(slot)?.signal);
       if (!alive || !currentToken() || editing !== draft) return;
       if (readsDuration) {
         const state = target.state;
