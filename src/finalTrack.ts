@@ -54,7 +54,9 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
       return `<li class="final-row-item"><button type="button" class="final-row" data-section="${i}"><span class="stage-n">${songNumber}</span><span class="stage-name">${esc(title)}</span><span class="stage-k">${esc(key)}</span></button></li>`;
     })
     .join('');
-  const lyricsHtml = set.songs
+  const lyricsHtml = record.sections
+    .map((section) => (section.kind === 'song' && section.songId ? songById.get(section.songId) : undefined))
+    .filter((song): song is NonNullable<typeof song> => !!song)
     .map((song) => {
       const body = lyricsBodyHtml(song.lyrics ?? '');
       return `<section class="final-lyrics-song"><h3 class="final-lyrics-title">${esc(song.title || 'Untitled')}</h3>${body || '<p class="muted small">No lyrics.</p>'}</section>`;
