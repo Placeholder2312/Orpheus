@@ -45,13 +45,13 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
   const rowsHtml = record.sections
     .map((section, i) => {
       if (section.kind === 'break') {
-        return `<li class="stage-row final-row" data-section="${i}" role="button" tabindex="0"><span class="stage-n"></span><span class="stage-name">${esc(section.label || 'Break')}</span><span class="stage-k"></span></li>`;
+        return `<li class="final-row-item"><button type="button" class="final-row is-break" data-section="${i}"><span class="stage-n" aria-hidden="true"></span><span class="stage-name">${esc(section.label || 'Break')}</span><span class="stage-k" aria-hidden="true"></span></button></li>`;
       }
       songNumber++;
       const song = section.songId ? songById.get(section.songId) : undefined;
       const title = song ? song.title || 'Untitled' : section.label || 'Untitled';
       const key = song ? songKeyLabel(song, set.accidentals) : '';
-      return `<li class="stage-row final-row" data-section="${i}" role="button" tabindex="0"><span class="stage-n">${songNumber}</span><span class="stage-name">${esc(title)}</span><span class="stage-k">${esc(key)}</span></li>`;
+      return `<li class="final-row-item"><button type="button" class="final-row" data-section="${i}"><span class="stage-n">${songNumber}</span><span class="stage-name">${esc(title)}</span><span class="stage-k">${esc(key)}</span></button></li>`;
     })
     .join('');
   const lyricsHtml = set.songs
@@ -67,20 +67,26 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
           .join('')}
       </div>`
     : '';
+  const songCount = record.sections.filter((section) => section.kind === 'song').length;
 
-  host.innerHTML = `<main class="page stage stage-sing final-stage">
-    <h1 class="stage-h1">Final track</h1>
-    <ol class="stage-list final-list">${rowsHtml}</ol>
-    <section class="stage-lyrics final-lyrics" aria-label="Lyrics">${lyricsHtml || '<p class="muted small">No lyrics in the set.</p>'}</section>
-    <div class="stage-bar final-bar">
-      <p class="notice" data-status role="status"></p>
-      <div class="final-controls">
-        <button type="button" class="primary play-btn" data-toggle aria-label="Play">${icon(icons.play, 22)}</button>
-        ${muteHtml}
-        <input type="range" data-seek min="0" max="${Math.max(1, Math.round(record.duration))}" step="1" value="0" aria-label="Position in the final track" />
-        <p class="muted small" data-time>0:00 / ${formatTime(record.duration)}</p>
+  host.innerHTML = `<main class="page final-stage">
+    <header class="final-head">
+      <button type="button" class="stage-back final-back" data-back>${icon(icons.back, 18)}<span>Back</span></button>
+      <div class="final-heading">
+        <h1 class="stage-h1" tabindex="-1">Final track</h1>
+        <p class="muted small final-meta">${songCount} song${songCount === 1 ? '' : 's'} · ${formatTime(record.duration)}</p>
       </div>
-      <button type="button" class="btn stage-back" data-back>${icon(icons.back, 18)}<span>Back</span></button>
+    </header>
+    <ol class="stage-list final-list" aria-label="Setlist">${rowsHtml}</ol>
+    <section class="stage-lyrics final-lyrics" aria-label="Lyrics" tabindex="0">${lyricsHtml || '<p class="muted small">No lyrics in the set.</p>'}</section>
+    <div class="stage-bar final-bar">
+      <p class="notice final-status" data-status role="status"></p>
+      <div class="final-controls">
+        <button type="button" class="primary play-btn final-play" data-toggle aria-label="Play">${icon(icons.play, 24)}</button>
+        ${muteHtml}
+        <input type="range" class="seek final-seek" data-seek min="0" max="${Math.max(1, Math.round(record.duration))}" step="1" value="0" aria-label="Position in the final track" />
+        <p class="muted small final-time" data-time>0:00 / ${formatTime(record.duration)}</p>
+      </div>
     </div>
   </main>`;
 
@@ -91,6 +97,7 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
   const timeEl = host.querySelector<HTMLElement>('[data-time]') as HTMLElement;
   const status = host.querySelector<HTMLElement>('[data-status]') as HTMLElement;
   const back = host.querySelector<HTMLButtonElement>('[data-back]') as HTMLButtonElement;
+  host.querySelector<HTMLElement>('.final-heading .stage-h1')?.focus({ preventScroll: true });
 
   function followerFor(kind: TrackKind): HTMLAudioElement | null {
     if (!dual) return null;
@@ -135,8 +142,12 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
     timeEl.textContent = `${formatTime(time)} / ${formatTime(total)}`;
     const next = sectionAt(time);
     if (next === current) return;
-    if (current >= 0) rows[current]?.classList.remove('is-current');
+    if (current >= 0) {
+      rows[current]?.classList.remove('is-current');
+      rows[current]?.removeAttribute('aria-current');
+    }
     rows[next]?.classList.add('is-current');
+    rows[next]?.setAttribute('aria-current', 'true');
     current = next;
     if (!finished) rows[next]?.scrollIntoView({ block: 'nearest' });
   }
@@ -196,6 +207,8 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
   }
 
   function showError(): void {
+    status.dataset.tone = 'error';
+    status.setAttribute('role', 'alert');
     status.textContent = 'Could not load the final track. Check your connection.';
     toggle.disabled = true;
     seek.disabled = true;
@@ -228,17 +241,6 @@ export function mountFinalTrack(host: HTMLElement, record: FinalTrack, set: Orph
     (event) => {
       const row = (event.target as HTMLElement).closest<HTMLElement>('[data-section]');
       if (row) seekTo(Number(row.dataset.section));
-    },
-    { signal },
-  );
-  list.addEventListener(
-    'keydown',
-    (event) => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
-      const row = (event.target as HTMLElement).closest<HTMLElement>('[data-section]');
-      if (!row) return;
-      event.preventDefault();
-      seekTo(Number(row.dataset.section));
     },
     { signal },
   );
