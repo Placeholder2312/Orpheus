@@ -5714,3 +5714,78 @@ label,
   background: none;
   padding: 0;
 }
+
+/* Tabs drawn as strings and fret chips */
+.tabs-view {
+  margin-top: 12px;
+  overflow-x: auto;
+  font: 15px/1.6 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  white-space: pre;
+}
+
+.tab-staff {
+  width: max-content;
+  min-width: 100%;
+  margin: 8px 0 14px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--accent);
+  background: #0f1115;
+  border-radius: 0 10px 10px 0;
+}
+
+.tab-row {
+  display: flex;
+  align-items: center;
+  height: 1.6em;
+}
+
+.tab-name {
+  width: 1.6ch;
+  margin-right: 1ch;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.tab-row i,
+.tab-row b,
+.tab-row u,
+.tab-row s {
+  display: inline-block;
+  width: 1ch;
+  text-align: center;
+  font-style: normal;
+  text-decoration: none;
+}
+
+.tab-row i {
+  height: 1px;
+  background: var(--border);
+}
+
+.tab-row u {
+  align-self: stretch;
+  width: 1ch;
+  color: var(--muted);
+}
+
+.tab-row b {
+  height: 1.3em;
+  line-height: 1.3em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--accent);
+}
+
+.tab-row s {
+  color: var(--muted);
+}
+
+.tab-note {
+  padding: 4px 0;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tab-gap {
+  height: 8px;
+}

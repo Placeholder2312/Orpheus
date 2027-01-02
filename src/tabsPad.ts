@@ -27,12 +27,41 @@ function writeDraft(id: string, draft: Draft): void {
   }
 }
 
+const ROW = /^\s*([A-Ga-g][#b]?)\s*\|(.*)$/;
+const esc = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Draws typed tabs: strings as thin lines, fret numbers as small coloured chips, everything else as plain notes. */
+export function tabsViewHtml(text: string): string {
+  const out: string[] = [];
+  let staff: string[] = [];
+  const flush = (): void => {
+    if (staff.length) out.push(`<div class="tab-staff">${staff.join('')}</div>`);
+    staff = [];
+  };
+  for (const line of text.split('\n')) {
+    const row = ROW.exec(line);
+    if (!row) {
+      flush();
+      out.push(line.trim() ? `<div class="tab-note">${esc(line)}</div>` : '<div class="tab-gap"></div>');
+      continue;
+    }
+    const body = [...row[2]]
+      .map((char) => (char === '-' ? '<i></i>' : /[0-9]/.test(char) ? `<b>${char}</b>` : char === '|' ? '<u>|</u>' : `<s>${esc(char)}</s>`))
+      .join('');
+    staff.push(`<div class="tab-row"><span class="tab-name">${esc(row[1])}</span>${body}</div>`);
+  }
+  flush();
+  return out.join('');
+}
+
 export function tabsCardHtml(): string {
   return `<details class="fold tabs-fold" id="tabs-fold">
     <summary>Tabs</summary>
+    <div class="tabs-view" id="tabs-view" hidden></div>
     <textarea id="tabs-text" class="tabs-text" maxlength="${MAX}" wrap="off" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Tabs" placeholder="Type or paste tabs here"></textarea>
     <div class="tabs-bar">
-      <button type="button" class="btn" id="tabs-staff">Add 6 lines</button>
+      <button type="button" class="btn" id="tabs-edit">Edit</button>
+      <button type="button" class="btn" id="tabs-staff" hidden>Add 6 lines</button>
       <span class="muted small" id="tabs-status" role="status"></span>
     </div>
   </details>`;
@@ -43,7 +72,28 @@ export function mountTabs(songId: string): void {
   const area = document.getElementById('tabs-text') as HTMLTextAreaElement | null;
   const status = document.getElementById('tabs-status');
   const staff = document.getElementById('tabs-staff');
-  if (!fold || !area || !status || !staff) return;
+  const view = document.getElementById('tabs-view');
+  const edit = document.getElementById('tabs-edit');
+  if (!fold || !area || !status || !staff || !view || !edit) return;
+
+  // Tabs that exist are drawn; an empty page opens straight into typing.
+  const show = (editing: boolean): void => {
+    const drawn = !editing && area.value.trim() !== '';
+    view.hidden = !drawn;
+    area.hidden = drawn;
+    staff.hidden = drawn;
+    edit.textContent = drawn ? 'Edit' : 'Done';
+    edit.hidden = !drawn && area.value.trim() === '';
+    if (drawn) view.innerHTML = tabsViewHtml(area.value);
+    else if (editing) area.focus();
+  };
+  edit.addEventListener('click', () => {
+    if (edit.textContent === 'Edit') show(true);
+    else {
+      void push();
+      show(false);
+    }
+  });
 
   let saved = '';
   let timer = 0;
@@ -122,7 +172,9 @@ export function mountTabs(songId: string): void {
   };
 
   fold.addEventListener('toggle', () => {
-    if (fold.open) void load();
+    if (!fold.open) return;
+    void load().then(() => show(false));
+    show(false);
   });
   // Tabs kept on this device show at once, and an unsent draft is sent without opening the box.
   const early = readDraft(songId);
@@ -132,6 +184,7 @@ export function mountTabs(songId: string): void {
   area.addEventListener('input', () => {
     writeDraft(songId, { text: area.value, dirty: true });
     say('Not saved yet');
+    edit.hidden = false;
     window.clearTimeout(timer);
     timer = window.setTimeout(() => void push(), 1500);
   });
