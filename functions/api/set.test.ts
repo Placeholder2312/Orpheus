@@ -167,7 +167,7 @@ describe('GET /api/set', () => {
 
     expect(body.chords).toEqual({ s1: { text: 'G', tonic: 7 } });
     expect(body.analysis).toEqual({ s1: { grid: { bpm: 120, start: 0 } } });
-    expect(listed).toEqual(expect.arrayContaining(['shared/v1', 'analysis/']));
+    expect(listed).toEqual(expect.arrayContaining(['shared/v1/', 'analysis/']));
     expect(store.list).toHaveBeenCalledTimes(2);
     expect(requested).not.toContain('shared/v1/chords/s2');
     expect(requested).not.toContain('analysis/s2/grid.json');
