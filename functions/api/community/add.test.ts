@@ -58,7 +58,7 @@ describe('community songs', () => {
     expect((await post(env, idA, 'First')).status).toBe(201);
     expect((await post(env, idA, 'Changed title')).status).toBe(409);
 
-    const set = (await (await (onRequestGet as unknown as (context: unknown) => Promise<Response>)({ env })).json()) as { community: { id: string; title: string }[] };
+    const set = (await (await (onRequestGet as unknown as (context: unknown) => Promise<Response>)({ env, request: new Request('https://x.test/api/set') })).json()) as { community: { id: string; title: string }[] };
     expect(set.community).toHaveLength(2);
     expect(set.community).toEqual(expect.arrayContaining([{ id: idA, title: 'First', addedBy: '', tonic: null, mode: null, instrumental: 'audio/a-11111111.mp3', vocals: '', duration: 30, lyrics: '', singers: [], added: expect.any(Number) }, { id: idB, title: 'Second', addedBy: '', tonic: null, mode: null, instrumental: 'audio/a-11111111.mp3', vocals: '', duration: 30, lyrics: '', singers: [], added: expect.any(Number) }]));
   });
