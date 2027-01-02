@@ -4,6 +4,7 @@ import { drawWaveform, PLACEHOLDER_PEAKS } from './waveform';
 import { loadReferences } from './data';
 import { referenceToSong } from './referenceModel';
 import { attachMiniPlayer } from './miniPlayer';
+import { saveEach } from './saveEach';
 import { mountChordBlock, type ChordBlock } from './chordBlock';
 import { mashupBars } from './mashupBars';
 import { mountStrip, type Strip } from './chordStrip';
@@ -721,7 +722,9 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
       }
       save.disabled = true;
       void (async () => {
-        for (const { item, value } of changed) item.lyrics = await saveLyrics(item.id, value);
+        await saveEach(changed, ({ item }) => item.title || 'Untitled', async ({ item, value }) => {
+          item.lyrics = await saveLyrics(item.id, value);
+        });
         if (alive) closeLyricsEditor();
       })().catch((caught: unknown) => {
         if (alive) fail(errorMessage(caught, 'Could not save the lyrics.'));
@@ -1114,7 +1117,12 @@ export function mountSong(root: HTMLElement, songId: string): () => void {
         // Tapping again on the spot where it is set puts that end back.
         const start = which === 'in' ? (now && Math.abs(now.start - at) < 1.5 ? 0 : at) : (now?.start ?? 0);
         const end = which === 'out' ? (now && Math.abs(now.end - at) < 1.5 ? length : at) : (now?.end ?? length);
-        writeCrop(song.id, clampCrop(start, end, length));
+        void writeCrop(song.id, clampCrop(start, end, length)).then((shared) => {
+          const notice = document.getElementById('player-notice');
+          if (!alive || !notice) return;
+          notice.hidden = shared;
+          if (!shared) notice.textContent = 'Trim saved on this device only. It will be sent again next time the set loads.';
+        });
         paintMarks();
       });
     }

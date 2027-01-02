@@ -29,20 +29,58 @@ export function readCrop(song: Song): Crop | null {
   return { start: c.start, end: duration > 0 ? Math.min(c.end, duration) : c.end };
 }
 
-/** What the server has is the truth: it is what every device sees. */
-export function replaceCrops(all: Record<string, Crop>): void {
+/** Trims the server has not accepted yet; `null` is a trim being removed. */
+const PENDING = 'orpheus.cropsPending';
+
+function readPending(): Record<string, Crop | null> {
   try {
-    localStorage.setItem(KEY, JSON.stringify(all));
+    return JSON.parse(localStorage.getItem(PENDING) ?? '{}') as Record<string, Crop | null>;
+  } catch {
+    return {};
+  }
+}
+
+function markPending(id: string, crop: Crop | null, waiting: boolean): void {
+  try {
+    const all = readPending();
+    if (waiting) all[id] = crop;
+    // a newer edit made while this one was being sent stays waiting
+    else if (JSON.stringify(all[id]) === JSON.stringify(crop)) delete all[id];
+    localStorage.setItem(PENDING, JSON.stringify(all));
+  } catch {
+    // without storage there is nothing to retry from
+  }
+}
+
+/** False when the server did not take it; the trim is then kept and sent again at the next load. */
+async function send(id: string, crop: Crop | null): Promise<boolean> {
+  if (!navigator.onLine) return false;
+  try {
+    const response = await fetch('/api/crops', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, crop }), signal: AbortSignal.timeout(15000) });
+    if (response.ok) markPending(id, crop, false);
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** What the server has is what every device sees, except a trim made here that it has not taken yet. */
+export function replaceCrops(all: Record<string, Crop>): void {
+  const merged = { ...all };
+  for (const [id, crop] of Object.entries(readPending())) {
+    if (crop) merged[id] = crop;
+    else delete merged[id];
+    void send(id, crop);
+  }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(merged));
   } catch {
     // kept only on the server
   }
 }
 
-/** `null` puts the whole song back, for everyone. */
-export function writeCrop(id: string, crop: Crop | null): void {
-  if (navigator.onLine) {
-    void fetch('/api/crops', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, crop }), signal: AbortSignal.timeout(15000) }).catch(() => undefined);
-  }
+/** `null` puts the whole song back, for everyone. Resolves false when it is only saved on this device so far. */
+export function writeCrop(id: string, crop: Crop | null): Promise<boolean> {
   try {
     const all = readAll();
     if (crop) all[id] = crop;
@@ -51,6 +89,8 @@ export function writeCrop(id: string, crop: Crop | null): void {
   } catch {
     // the trim simply is not remembered
   }
+  markPending(id, crop, true);
+  return send(id, crop);
 }
 
 /** How long the song plays in the show. */
