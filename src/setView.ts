@@ -387,7 +387,8 @@ export function mountSet(root: HTMLElement): () => void {
     // The saved copy is drawn at once; the server's is fetched behind it and redrawn only if it differs.
     const saved = readSavedSet();
     if (saved) show({ set: saved, offline: false });
-    const result = await loadSet();
+    // The shared copy (up to 30 s old) saves the server many reads; "Check for updates" always asks for the newest.
+    const result = await loadSet(true);
     if (!alive) return;
     const before = JSON.stringify(readCachedReferences());
     if (!result.offline) {
