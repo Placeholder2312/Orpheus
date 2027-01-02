@@ -176,6 +176,18 @@ describe('GET /api/set', () => {
     expect(requested.some((name) => name.startsWith('analysis/') && !values[name])).toBe(false);
   });
 
+  it('fails closed when the optional-record inventory cannot be listed', async () => {
+    const env = {
+      STORE: {
+        get: async (key: string) => key === 'set.json' ? STORED_SET : null,
+        list: async () => { throw new Error('KV list failed'); },
+      },
+    } as unknown as Env;
+    const response = await get(env);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: 'Stored set data is unavailable or invalid.' });
+  });
+
   it('serves a valid set and its valid auxiliary documents', async () => {
     const response = await get(fakeEnv({
       'set.json': STORED_SET,
