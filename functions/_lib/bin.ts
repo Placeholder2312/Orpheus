@@ -54,8 +54,12 @@ export async function usedAudio(env: Env): Promise<Set<string>> {
   try {
     const raw = await env.STORE.get('final.json');
     if (raw) {
-      const parsed = JSON.parse(raw) as { audio?: unknown } | null;
-      if (parsed && typeof parsed.audio === 'string' && parsed.audio) used.add(parsed.audio);
+      const parsed = JSON.parse(raw) as { audio?: unknown; vocals?: unknown; instruments?: unknown } | null;
+      if (parsed) {
+        for (const key of [parsed.audio, parsed.vocals, parsed.instruments]) {
+          if (typeof key === 'string' && key) used.add(key);
+        }
+      }
     }
   } catch {
     // an unreadable final track record names no file

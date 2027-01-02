@@ -17,6 +17,9 @@ export interface FinalPanel {
   update: (songs: readonly Song[], later?: readonly Song[]) => void;
 }
 
+type TrackKind = 'vocals' | 'instruments';
+const TRACK_LABEL: Record<TrackKind, string> = { vocals: 'Vocals', instruments: 'Instruments' };
+
 function defaultStart(songs: readonly Song[]): string | null {
   if (!songs.length) return null;
   return songs.length >= 6 ? songs[songs.length - 6].id : songs[0].id;
@@ -86,7 +89,11 @@ export function createFinalPanel(password: () => string): FinalPanel {
 
   let songs: Song[] = [];
   let saved: FinalTrack | null = null;
-  let audioKey = '';
+  let keys: Record<TrackKind, string> = { vocals: '', instruments: '' };
+  let lengths: Record<TrackKind, number> = { vocals: 0, instruments: 0 };
+  let status: Record<TrackKind, string> = { vocals: '', instruments: '' };
+  let uploading: Record<TrackKind, boolean> = { vocals: false, instruments: false };
+  let legacyKey = '';
   let duration = 0;
   let startSongId: string | null = null;
   let rows: Row[] = [];
@@ -96,6 +103,10 @@ export function createFinalPanel(password: () => string): FinalPanel {
   let dirty = false;
   const blobs = new Map<string, string>();
   const missing = new Set<string>();
+
+  const anyUploading = (): boolean => uploading.vocals || uploading.instruments;
+  const playerKey = (): string => keys.instruments || keys.vocals || legacyKey;
+  const tracksReady = (): boolean => !!keys.vocals && !!keys.instruments && lengths.vocals > 0 && lengths.instruments > 0;
 
   function rowStarts(): (number | null)[] {
     return rows.map((row, i) => (i === 0 ? 0 : marks.has(row.id) ? (marks.get(row.id) as number) : null));
@@ -116,13 +127,14 @@ export function createFinalPanel(password: () => string): FinalPanel {
   }
 
   function canSave(): boolean {
-    if (busy || !audioKey || !(duration > 0) || !rows.length) return false;
+    if (busy || anyUploading() || !tracksReady() || !(duration > 0) || !rows.length) return false;
     const starts = rowStarts();
     if (starts.some((start) => start === null)) return false;
     return !invalidOrder();
   }
 
   function ensureAudio(): void {
+    const audioKey = playerKey();
     if (!audioKey) {
       audioEl.hidden = true;
       return;
@@ -143,10 +155,10 @@ export function createFinalPanel(password: () => string): FinalPanel {
     void fetch(audioUrl(key))
       .then((response) => (response.ok ? response.blob() : Promise.reject(new Error())))
       .then((blob) => {
-        if (key !== audioKey) return;
+        if (playerKey() !== key) return;
         const url = blobs.get(key) ?? URL.createObjectURL(blob);
         blobs.set(key, url);
-        if (audioKey === key) audioEl.src = url;
+        if (playerKey() === key) audioEl.src = url;
       })
       .catch(() => {
         missing.add(key);
@@ -157,8 +169,15 @@ export function createFinalPanel(password: () => string): FinalPanel {
 
   function applySaved(record: FinalTrack | null): void {
     saved = record;
+    legacyKey = '';
     if (!record) return;
-    audioKey = record.audio;
+    keys = { vocals: record.vocals ?? '', instruments: record.instruments ?? '' };
+    legacyKey = record.audio ?? '';
+    lengths = {
+      vocals: keys.vocals ? record.duration : 0,
+      instruments: keys.instruments ? record.duration : 0,
+    };
+    status = { vocals: keys.vocals ? 'Uploaded' : '', instruments: keys.instruments ? 'Uploaded' : '' };
     duration = record.duration;
     const firstSong = record.sections.find((section) => section.kind === 'song' && section.songId && songs.some((song) => song.id === section.songId))?.songId;
     startSongId = firstSong ?? defaultStart(songs);
@@ -188,36 +207,58 @@ export function createFinalPanel(password: () => string): FinalPanel {
   }
 
   function renderUpload(): void {
-    uploadWrap.innerHTML = `<label class="btn file-btn${busy ? ' is-off' : ''}">${icon(icons.upload)}<span>${audioKey ? 'Replace MP3' : 'Add final track MP3'}</span>
-      <input class="sr-only" type="file" accept=".mp3,audio/mpeg" data-file ${busy ? 'disabled' : ''} /></label>`;
-    uploadWrap.querySelector<HTMLInputElement>('[data-file]')?.addEventListener('change', (event) => {
-      const input = event.target as HTMLInputElement;
-      const file = input.files?.[0];
-      if (!file) return;
-      busy = true;
-      message = 'Uploading 0%';
-      render();
-      void (async () => {
-        const length = await probeDuration(file);
-        const { key } = await uploadMp3(file, password(), (fraction) => {
-          message = `Uploading ${Math.round(fraction * 100)}%`;
+    const rowsHtml = (['vocals', 'instruments'] as const)
+      .map((kind) => {
+        const label = TRACK_LABEL[kind];
+        const text = status[kind] || (keys[kind] ? 'Uploaded' : 'Not added');
+        const off = uploading[kind] || busy;
+        return `<div class="mark-row" data-track="${kind}">
+          <div class="mark-head"><span>${label}</span><strong>${esc(text)}</strong></div>
+          <label class="btn file-btn${off ? ' is-off' : ''}">${icon(icons.upload)}<span>${keys[kind] ? `Replace ${label}` : `Add ${label}`}</span>
+            <input class="sr-only" type="file" accept=".mp3,audio/mpeg" data-file="${kind}" ${off ? 'disabled' : ''} /></label>
+        </div>`;
+      })
+      .join('');
+    const legacyNote =
+      legacyKey && !keys.vocals && !keys.instruments
+        ? '<p class="muted small">The saved single track is kept until both new MP3s are added.</p>'
+        : '';
+    uploadWrap.innerHTML = `${rowsHtml}${legacyNote}`;
+    uploadWrap.querySelectorAll<HTMLInputElement>('[data-file]').forEach((input) => {
+      input.addEventListener('change', () => {
+        const file = input.files?.[0];
+        const kind = input.dataset.file as TrackKind;
+        if (!file) return;
+        uploading[kind] = true;
+        status[kind] = 'Uploading 0%';
+        renderUpload();
+        renderActions();
+        void (async () => {
+          const length = await probeDuration(file);
+          const { key } = await uploadMp3(file, password(), (fraction) => {
+            status[kind] = `Uploading ${Math.round(fraction * 100)}%`;
+            renderUpload();
+          });
+          missing.delete(key);
+          const url = blobs.get(key) ?? URL.createObjectURL(file);
+          blobs.set(key, url);
+          keys[kind] = key;
+          lengths[kind] = length;
+          duration = Math.max(lengths.vocals, lengths.instruments);
+          uploading[kind] = false;
+          status[kind] = 'Uploaded';
+          dirty = true;
+          message =
+            keys.vocals && keys.instruments
+              ? 'Uploaded. Play it, mark where each song starts, then save.'
+              : `Uploaded ${TRACK_LABEL[kind]}. Add the other MP3 to save.`;
           render();
+        })().catch((caught: unknown) => {
+          uploading[kind] = false;
+          status[kind] = errorMessage(caught, 'Upload failed.');
+          renderUpload();
+          renderActions();
         });
-        missing.delete(key);
-        const url = blobs.get(key) ?? URL.createObjectURL(file);
-        blobs.set(key, url);
-        audioKey = key;
-        duration = length;
-        audioEl.dataset.key = key;
-        audioEl.src = url;
-        busy = false;
-        dirty = true;
-        message = 'Uploaded. Play it, mark where each song starts, then save.';
-        render();
-      })().catch((caught: unknown) => {
-        busy = false;
-        message = errorMessage(caught, 'Upload failed.');
-        render();
       });
     });
   }
@@ -231,7 +272,7 @@ export function createFinalPanel(password: () => string): FinalPanel {
     const options = songs
       .map((song) => `<option value="${esc(song.id)}"${song.id === startSongId ? ' selected' : ''}>${esc(song.title || 'Untitled')}</option>`)
       .join('');
-    const canMark = !!audioKey && !busy;
+    const canMark = !!playerKey() && !busy && !anyUploading();
     const rowHtml = rows
       .map((row, i) => {
         const start = starts[i];
@@ -248,7 +289,7 @@ export function createFinalPanel(password: () => string): FinalPanel {
       .join('');
     rowsWrap.innerHTML = `<fieldset class="editor-step"><legend>Track starts at</legend>
         <select data-start ${busy ? 'disabled' : ''}>${options}</select></fieldset>
-      ${audioKey ? `<p class="muted small">Pause where each song or break starts, then tap Mark here.</p>` : '<p class="muted small">Add the MP3 first, then mark where each song or break starts.</p>'}
+      ${playerKey() ? `<p class="muted small">Pause where each song or break starts, then tap Mark here.</p>` : '<p class="muted small">Add the MP3s first, then mark where each song or break starts.</p>'}
       ${rowHtml}`;
     rowsWrap.querySelector<HTMLSelectElement>('[data-start]')?.addEventListener('change', (event) => {
       chooseStart((event.target as HTMLSelectElement).value);
@@ -295,7 +336,11 @@ export function createFinalPanel(password: () => string): FinalPanel {
       void saveFinalTrack(null, password()).then(
         () => {
           saved = null;
-          audioKey = '';
+          keys = { vocals: '', instruments: '' };
+          lengths = { vocals: 0, instruments: 0 };
+          status = { vocals: '', instruments: '' };
+          uploading = { vocals: false, instruments: false };
+          legacyKey = '';
           duration = 0;
           marks = new Map();
           dirty = false;
@@ -329,7 +374,7 @@ export function createFinalPanel(password: () => string): FinalPanel {
       label: (row.label || (row.kind === 'break' ? 'Break' : 'Untitled')).slice(0, 30),
       start: starts[i] as number,
     }));
-    const record: FinalTrack = { audio: audioKey, duration, sections };
+    const record: FinalTrack = { vocals: keys.vocals, instruments: keys.instruments, duration, sections };
     busy = true;
     message = '';
     render();
@@ -359,7 +404,7 @@ export function createFinalPanel(password: () => string): FinalPanel {
   }
 
   const loaded = loadFinalTrack().then(({ final }) => {
-    if (!dirty && !busy) {
+    if (!dirty && !busy && !anyUploading()) {
       applySaved(final);
       render();
     }
@@ -370,9 +415,9 @@ export function createFinalPanel(password: () => string): FinalPanel {
       audioEl.pause();
       return;
     }
-    if (!dirty && !busy) {
+    if (!dirty && !busy && !anyUploading()) {
       void loaded.then(() => loadFinalTrack()).then(({ final }) => {
-        if (dirty || busy) return;
+        if (dirty || busy || anyUploading()) return;
         if (JSON.stringify(final) !== JSON.stringify(saved)) {
           applySaved(final);
           render();

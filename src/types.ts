@@ -56,9 +56,12 @@ export interface FinalSection {
   start: number;
 }
 
-/** One long MP3 for the end of the set, with where each song and break starts in it. */
+/** The end of the set record, with where each song and break starts in it. */
 export interface FinalTrack {
-  audio: string;
+  /** Older single mixed MP3, still accepted so saved records keep working. */
+  audio?: string;
+  vocals?: string;
+  instruments?: string;
   duration: number;
   sections: FinalSection[];
 }
